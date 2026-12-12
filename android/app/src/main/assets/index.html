@@ -3428,7 +3428,7 @@ Kopi susu 7k"
                 </button>
               </div>
               <div id="printerListContainer" class="flex flex-col gap-2"></div>
-              <p class="text-[10.5px] text-stone-500 leading-relaxed">Struk ke <b>Kasir</b>. Tiket ke <b>Dapur</b>. Laci ikut printer <b>Laci</b>.</p>
+              <p class="text-[10.5px] text-stone-500 leading-relaxed">Atur peran tiap printer untuk mencetak struk kasir, tiket dapur, atau membuka laci uang.</p>
             </div>
             <!-- Hardware Connection & Quick Test Card -->
             <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2">
@@ -3462,16 +3462,16 @@ Kopi susu 7k"
 
               <div class="grid grid-cols-2 gap-1.5 pt-2 border-t border-amber-200/60">
                 <button type="button" onclick="KasirApp.connectBluetoothPrinter()"
-                  data-tooltip="Hubungkan Bluetooth"
+                  data-tooltip="Sambungkan printer Bluetooth"
                   class="h-10 px-2.5 sm:px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <span class="material-symbols-rounded text-base text-blue-700">bluetooth</span>
-                  <span>Bluetooth (HP)</span>
+                  <span>Sambung Bluetooth</span>
                 </button>
                 <button type="button" onclick="KasirApp.connectWebUsbPrinter(true, true)"
-                  data-tooltip="Deteksi & sambungkan printer USB di PC/PWA"
+                  data-tooltip="Sambungkan printer USB"
                   class="h-10 px-2.5 sm:px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <span class="material-symbols-rounded text-base">usb</span>
-                  <span>Sambung USB (PC)</span>
+                  <span>Sambung USB</span>
                 </button>
               </div>
 
@@ -3501,26 +3501,26 @@ Kopi susu 7k"
                   <span class="material-symbols-rounded text-base">lock_open</span>
                   <span>Tes Buka Laci</span>
                 </button>
-                <p class="text-[10.5px] text-amber-900/80 leading-relaxed">1) Tekan <b>Tes Buka Laci</b>, lihat laci. 2) Jawab ya/tidak. 3) Kalau terbuka, pilih sinyal lalu <b>Simpan</b>. Kabel ke DRAWER. Printer nyala.</p>
+                <p class="text-[10.5px] text-amber-900/80 leading-relaxed">Pastikan kabel laci terpasang ke port printer dan printer menyala, lalu ketuk Tes Buka Laci dan jawab sesuai kondisi laci.</p>
               </div>
             </div>
 
-            <!-- Mitigasi Antrean Spooler Android -->
+            <!-- Mitigasi Antrean Cetak HP -->
             <div class="bg-sky-50/80 border border-sky-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-bold text-sky-950 flex items-center gap-1.5">
                   <span class="material-symbols-rounded text-base text-sky-700">info</span>
-                  Notifikasi "Ada Kesalahan Printer" di HP?
+                  Antrean Cetak HP Tersangkut?
                 </span>
               </div>
               <p class="text-[11px] text-sky-800 leading-relaxed">
-                Jika bilah notifikasi HP Anda menampilkan error antrean dari sistem Android (Print Spooler), ketuk tombol di bawah untuk membuka antrean dan membatalkannya.
+                Jika muncul pesan gagal cetak di bilah atas HP, buka antrean cetak sistem untuk menghapusnya.
               </p>
               <div>
                 <button type="button" onclick="window.KasirApp.openAndroidPrintSettings()"
                   class="h-9 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
                   <span class="material-symbols-rounded text-base">settings</span>
-                  <span>Buka Antrean Cetak HP</span>
+                  <span>Buka Antrean Cetak</span>
                 </button>
               </div>
             </div>
@@ -3531,11 +3531,11 @@ Kopi susu 7k"
                 <label class="block text-stone-800 font-black mb-1.5 text-xs">Metode Cetak:</label>
                 <select id="printerMethodSelect" onchange="KasirApp.handlePrinterMethodSelectChange()"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="browser">Driver Windows / Dialog Browser (Bisa Tanpa Dialog via --kiosk-printing)</option>
-                  <option value="webusb">Kabel USB Direct (WebUSB - Langsung Tanpa Dialog)</option>
-                  <option value="rawbt">Printer Bluetooth Kasir (HP Android / APK)</option>
-                  <option value="serial">Kabel USB Direct Serial/COM (Langsung Tanpa Dialog)</option>
-                  <option value="bluetooth">Web Bluetooth BLE (Langsung Tanpa Dialog)</option>
+                  <option value="browser">Driver Windows / Dialog Cetak Browser</option>
+                  <option value="webusb">Kabel USB Langsung (WebUSB)</option>
+                  <option value="rawbt">Printer Bluetooth HP (Aplikasi Android / RawBT)</option>
+                  <option value="serial">Kabel USB Port COM (Serial)</option>
+                  <option value="bluetooth">Bluetooth Browser (Langsung Cetak)</option>
                 </select>
               </div>
 
@@ -3549,55 +3549,54 @@ Kopi susu 7k"
               </div>
 
               <div>
-                <label class="block text-stone-800 font-black mb-1.5 text-xs">Celah Bawah (Jarak Sobek Pisau Printer):</label>
+                <label class="block text-stone-800 font-black mb-1.5 text-xs">Jarak Sobek Bawah:</label>
                 <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="1">Pas Pisau Sobek (4 Baris - Rekomendasi)</option>
-                  <option value="2">Standar Aman (5 Baris - Lebih Lega)</option>
-                  <option value="3">Ekstra Panjang (6 Baris - Mudah Dirobek)</option>
+                  <option value="1">Pas pisau sobek (4 baris)</option>
+                  <option value="2">Lebih lega (5 baris)</option>
+                  <option value="3">Ekstra panjang (6 baris)</option>
                 </select>
               </div>
 
-              <!-- Pengaturan Jarak Spasi & Desain Struk (Kustomisasi Tingkat Lanjut) -->
+              <!-- Pengaturan Jarak Spasi & Desain Struk -->
               <div class="bg-stone-50/90 p-3.5 rounded-2xl border border-stone-200 flex flex-col gap-3">
                 <div class="flex items-center justify-between">
                   <span class="text-xs font-black text-stone-900 flex items-center gap-1.5">
                     <span class="material-symbols-rounded text-base text-emerald-700">format_line_spacing</span>
-                    Spasi & Tata Letak Struk
+                    Tata Letak Struk
                   </span>
-                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Kustomisasi</span>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Jarak Antar Bagian (Section):</label>
+                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Jarak antar bagian:</label>
                     <select id="printerSectionSpacingSelect" onchange="KasirApp.updateLiveReceiptPreview()"
                       class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                      <option value="0">0 Baris (Sangat Rapat / Hemat Kertas)</option>
-                      <option value="1" selected>1 Baris (Standar Seimbang - Rapi)</option>
-                      <option value="2">2 Baris (Longgar / Lapang)</option>
+                      <option value="0">Rapat (0 baris)</option>
+                      <option value="1" selected>Normal (1 baris)</option>
+                      <option value="2">Longgar (2 baris)</option>
                     </select>
                   </div>
 
                   <div>
-                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Garis Pembatas Section:</label>
+                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Garis pembatas:</label>
                     <select id="printerDividerStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
                       class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                      <option value="dashed">Garis Putus-putus (----)</option>
-                      <option value="dotted">Garis Titik-titik (....)</option>
-                      <option value="double">Garis Ganda (====)</option>
-                      <option value="star">Garis Bintang (****)</option>
-                      <option value="solid">Garis Lurus (____)</option>
+                      <option value="dashed">Garis putus (----)</option>
+                      <option value="dotted">Garis titik (....)</option>
+                      <option value="double">Garis ganda (====)</option>
+                      <option value="star">Garis bintang (****)</option>
+                      <option value="solid">Garis lurus (____)</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Format Tampilan Menu & Harga:</label>
+                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Tampilan daftar menu:</label>
                   <select id="printerItemPriceStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
                     class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                    <option value="compact">Ringkas 1 Baris (2x Kopi Susu  30.000)</option>
-                    <option value="detailed">Rincian Harga Satuan (2x Kopi / @ 15.000)</option>
+                    <option value="compact">Ringkas 1 baris (2x Kopi Susu 30.000)</option>
+                    <option value="detailed">Tampilkan harga satuan (2x Kopi / @ 15.000)</option>
                   </select>
                 </div>
               </div>
@@ -3606,8 +3605,8 @@ Kopi susu 7k"
               <div class="pt-2 border-t border-stone-200 flex flex-col gap-2.5">
                 <label class="flex items-center justify-between cursor-pointer">
                   <div>
-                    <span class="text-xs font-black text-stone-800">Cetak Struk Kasir Otomatis</span>
-                    <p class="text-[11px] text-stone-500">Cetak struk pelanggan langsung setelah transaksi selesai</p>
+                    <span class="text-xs font-black text-stone-800">Cetak Struk Otomatis</span>
+                    <p class="text-[11px] text-stone-500">Langsung cetak struk pelanggan begitu pembayaran selesai</p>
                   </div>
                   <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-600 cursor-pointer">
                 </label>
@@ -3616,7 +3615,7 @@ Kopi susu 7k"
                   <label class="flex items-center justify-between cursor-pointer">
                     <div>
                       <span class="text-xs font-black text-stone-800">Cetak Tiket Dapur Otomatis</span>
-                      <p class="text-[11px] text-stone-500">Cetak lembar antrian koki dengan checklist pesanan</p>
+                      <p class="text-[11px] text-stone-500">Langsung cetak daftar pesanan untuk bagian dapur</p>
                     </div>
                     <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-600 cursor-pointer">
                   </label>
@@ -3626,7 +3625,7 @@ Kopi susu 7k"
                   <label class="flex items-center justify-between cursor-pointer">
                     <div>
                       <span class="text-xs font-black text-stone-800">Buka Laci Otomatis</span>
-                      <p class="text-[11px] text-stone-500">Buka laci uang saat pembayaran tunai</p>
+                      <p class="text-[11px] text-stone-500">Buka laci kasir otomatis pada transaksi tunai</p>
                     </div>
                     <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-600 cursor-pointer">
                   </label>
@@ -3635,8 +3634,8 @@ Kopi susu 7k"
                 <div class="border-t border-stone-200/80 pt-2">
                   <label class="flex items-center justify-between cursor-pointer">
                     <div>
-                      <span class="text-xs font-black text-stone-800">Cetak Nomor Antrian Besar di Bawah</span>
-                      <p class="text-[11px] text-stone-500">Tampilkan banner nomor antrian besar di akhir struk</p>
+                      <span class="text-xs font-black text-stone-800">Cetak Nomor Antrian Besar</span>
+                      <p class="text-[11px] text-stone-500">Tampilkan nomor antrian berukuran besar di bagian bawah struk</p>
                     </div>
                     <input type="checkbox" id="printerShowQueueBottom" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-5 h-5 accent-emerald-600 cursor-pointer">
                   </label>
@@ -4097,26 +4096,26 @@ Kopi susu 7k"
       <!-- Content Body -->
       <div class="p-5 flex flex-col gap-4">
         <p id="btTroubleMsg" class="text-xs text-stone-600 font-medium leading-relaxed">
-          Ikuti panduan berikut agar printer thermal dapat dipindai oleh Google Chrome di HP Anda:
+          Periksa empat hal berikut bila printer Bluetooth belum muncul saat dipindai:
         </p>
 
         <!-- Steps List -->
         <ul id="btTroubleList" class="flex flex-col gap-2.5 bg-stone-50 p-3.5 rounded-2xl border border-stone-200">
           <li class="flex items-start gap-2.5 text-xs text-stone-700">
             <span class="w-5 h-5 rounded-full bg-blue-100 text-blue-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-            <span>Nyalakan <strong>Bluetooth</strong> di menu pengaturan atas HP Anda.</span>
+            <span>Nyalakan Bluetooth dari menu pengaturan HP atau laptop.</span>
           </li>
           <li class="flex items-start gap-2.5 text-xs text-stone-700">
             <span class="w-5 h-5 rounded-full bg-blue-100 text-blue-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-            <span>Nyalakan <strong>LOKASI / GPS</strong> di HP Anda (wajib oleh sistem Android untuk scan Bluetooth).</span>
+            <span>Pada HP Android, nyalakan juga Lokasi (GPS) agar browser bisa memindai perangkat sekitar.</span>
           </li>
           <li class="flex items-start gap-2.5 text-xs text-stone-700">
             <span class="w-5 h-5 rounded-full bg-blue-100 text-blue-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-            <span>Buka <strong>Pengaturan HP &gt; Aplikasi &gt; Chrome &gt; Izin</strong> &gt; Izinkan <strong>"Perangkat di Sekitar"</strong>.</span>
+            <span>Di pengaturan aplikasi browser HP, izinkan akses Perangkat di Sekitar.</span>
           </li>
           <li class="flex items-start gap-2.5 text-xs text-stone-700">
             <span class="w-5 h-5 rounded-full bg-blue-100 text-blue-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">4</span>
-            <span>Pastikan printer thermal dalam kondisi <strong>MENYALA</strong> (lampu biru/hijau menyala).</span>
+            <span>Pastikan printer menyala dan sedang tidak tersambung ke perangkat lain.</span>
           </li>
         </ul>
 
@@ -4124,12 +4123,12 @@ Kopi susu 7k"
         <div class="flex items-center gap-2 pt-2">
           <button type="button" onclick="KasirApp.closeBluetoothTroubleshootModal()"
             class="flex-1 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 text-xs transition">
-            Saya Mengerti
+            Tutup
           </button>
           <button type="button" onclick="KasirApp.closeBluetoothTroubleshootModal(); KasirApp.connectBluetoothPrinter();"
             class="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-black text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5">
             <span class="material-symbols-rounded text-sm">refresh</span>
-            <span>Coba Scan Lagi</span>
+            <span>Pindai Ulang</span>
           </button>
         </div>
       </div>
@@ -5273,7 +5272,7 @@ Kopi susu 7k"
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-black tracking-tight" id="updateModalTitle">Pembaruan Aplikasi Tersedia!</h3>
-              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.108</span>
+              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.109</span>
             </div>
             <p id="updateModalCurrentVersion" class="text-emerald-100 text-xs mt-0.5">Versi Anda saat ini: v1.1.3</p>
           </div>
@@ -5442,7 +5441,7 @@ Kopi susu 7k"
     <button id="btnNavPosDesktop"></button>
     <button id="btnNavReportDesktop"></button>
     <button id="btnNavAdminDesktop"></button>
-    <span id="appVersionBadge" class="hidden">v1.2.108</span>
+    <span id="appVersionBadge" class="hidden">v1.2.109</span>
   </div>
 
   <!-- Main JavaScript App Module -->

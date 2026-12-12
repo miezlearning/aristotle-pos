@@ -1,9 +1,9 @@
 {
-  "versionCode": 157,
-  "versionName": "1.2.108",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.108/Aristotle-POS.apk",
+  "versionCode": 158,
+  "versionName": "1.2.109",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.109/Aristotle-POS.apk",
   "changelog": [
-    "Hapus jeda NO ANTRIAN Bluetooth (hapus pulsa laci ganda & DLE 800ms sebelum ESC d)"
+    "Perbaikan penulisan panduan printer dan pengaturan cetak agar lebih ringkas dan jelas"
   ],
   "releaseDate": "2026-12-12"
 }

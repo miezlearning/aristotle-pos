@@ -1394,15 +1394,15 @@ export function openBluetoothTroubleshootModal(details = {}) {
   const msgEl = document.getElementById('btTroubleMsg');
   const listEl = document.getElementById('btTroubleList');
 
-  if (titleEl) titleEl.innerText = details.title || 'Panduan Izin Bluetooth HP';
-  if (msgEl) msgEl.innerText = details.message || 'Ikuti langkah berikut agar printer terdeteksi lancar:';
+  if (titleEl) titleEl.innerText = details.title || 'Panduan Izin Bluetooth';
+  if (msgEl) msgEl.innerText = details.message || 'Periksa langkah berikut bila printer belum muncul saat dipindai:';
   
   if (listEl) {
     const steps = details.steps || [
-      'Nyalakan Bluetooth di menu pengaturan atas HP Anda.',
-      'Nyalakan LOKASI / GPS di HP Anda (wajib oleh sistem Android).',
-      'Buka Pengaturan HP > Aplikasi > Chrome > Izin > Izinkan "Perangkat di Sekitar".',
-      'Pastikan web ini dibuka dengan HTTPS (bukan http:// biasa).'
+      'Nyalakan Bluetooth di menu pengaturan HP.',
+      'Nyalakan Lokasi (GPS) agar sistem Android mengizinkan pemindaian Bluetooth.',
+      'Di pengaturan aplikasi Chrome HP, aktifkan izin Perangkat di Sekitar.',
+      'Pastikan halaman dibuka melalui tautan HTTPS.'
     ];
     listEl.innerHTML = steps.map((s, idx) => `
       <li class="flex items-start gap-2.5 text-xs text-stone-700">
@@ -1572,7 +1572,7 @@ export function addWindowsUsbPrinter() {
   syncDesktopMethodState('browser');
   renderPrinterList();
   if (added) {
-    showToast('Printer USB Driver Windows ditambahkan. Gunakan --kiosk-printing atau Port COM jika ingin tanpa dialog.', 'info', 4500);
+    showToast('Printer Driver Windows ditambahkan ke daftar.', 'info', 3500);
   }
   return added;
 }
@@ -1763,51 +1763,39 @@ export function renderPrinterList() {
   const desktopChooserHtml = (showDesktopAddChooser && !window.AndroidBridge) ? `
     <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black text-emerald-950">Pilih Jenis Printer di PC / Laptop:</span>
+        <span class="text-xs font-black text-emerald-950">Pilih cara menyambungkan printer:</span>
         <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
       </div>
       <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-300 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">cable</span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <p class="text-xs font-black text-stone-900">Kabel USB Serial / Port COM</p>
-            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black">Tanpa Dialog</span>
-          </div>
-          <p class="text-[10.5px] text-stone-600">Langsung cetak ESC/POS seperti Bluetooth bila muncul port COM</p>
+          <p class="text-xs font-black text-stone-900">Kabel USB Port COM (Langsung Cetak)</p>
+          <p class="text-[10.5px] text-stone-600">Pakai opsi ini jika printer terbaca sebagai port COM di PC.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.connectWebUsbPrinter(true, true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-sky-700 shrink-0">usb</span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <p class="text-xs font-black text-stone-900">Kabel USB Direct (WebUSB)</p>
-            <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[9.5px] font-black">Tanpa Dialog (WinUSB)</span>
-          </div>
-          <p class="text-[10.5px] text-stone-600">Cari & sandingkan USB langsung di browser tanpa dialog cetak</p>
+          <p class="text-xs font-black text-stone-900">Kabel USB Langsung (WebUSB)</p>
+          <p class="text-[10.5px] text-stone-600">Sambungkan printer USB langsung di browser tanpa driver Windows.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.addWindowsUsbPrinter()"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">print</span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <p class="text-xs font-black text-stone-900">Printer USB Driver Windows (RPP02N / POS-58)</p>
-            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9.5px] font-black">Dialog / Kiosk</span>
-          </div>
-          <p class="text-[10.5px] text-stone-600">Pakai driver RPP02N (langsung cetak bila pakai flag --kiosk-printing)</p>
+          <p class="text-xs font-black text-stone-900">Printer Driver Windows (RPP02N / POS-58)</p>
+          <p class="text-[10.5px] text-stone-600">Memakai driver printer Windows. Mendukung cetak langsung lewat mode kiosk.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <p class="text-xs font-black text-stone-900">Bluetooth (Web BLE)</p>
-            <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 text-[9.5px] font-black">Tanpa Dialog</span>
-          </div>
-          <p class="text-[10.5px] text-stone-600">Langsung cetak tanpa dialog setelah dipasangkan di browser</p>
+          <p class="text-xs font-black text-stone-900">Bluetooth</p>
+          <p class="text-[10.5px] text-stone-600">Langsung mencetak tanpa dialog setelah printer dipasangkan.</p>
         </div>
       </button>
     </div>` : '';
@@ -1819,8 +1807,8 @@ export function renderPrinterList() {
       <div class="flex items-start gap-2">
         <span class="material-symbols-rounded text-base text-amber-700 shrink-0 mt-0.5">bolt</span>
         <div class="min-w-0 flex-1">
-          <p class="text-[11px] font-black text-amber-950">Ingin USB langsung cetak tanpa dialog seperti Bluetooth?</p>
-          <p class="text-[10px] text-amber-900/90 leading-relaxed">Chrome selalu membuka dialog untuk Driver Windows kecuali memakai Port COM/WinUSB atau shortcut <code>--kiosk-printing</code>.</p>
+          <p class="text-[11px] font-black text-amber-950">Masih muncul jendela cetak Windows saat memakai USB?</p>
+          <p class="text-[10px] text-amber-900/90 leading-relaxed">Coba sambungan Port COM atau buat shortcut kasir otomatis agar cetak USB langsung keluar tanpa dialog.</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5 flex-wrap pl-6">
@@ -1837,8 +1825,8 @@ export function renderPrinterList() {
 
   if (list.length === 0) {
     const emptyHint = window.AndroidBridge
-      ? 'Ketuk <b>+ Tambah</b>, lalu pilih printer.'
-      : 'Ketuk <b>+ Tambah</b> untuk memilih <b>Printer USB (Driver Windows / RPP02N)</b>, USB Serial, atau Bluetooth.';
+      ? 'Ketuk Tambah di atas untuk memilih printer.'
+      : 'Ketuk Tambah di atas untuk memilih sambungan USB atau Bluetooth.';
     box.innerHTML = desktopChooserHtml + desktopSilentBannerHtml + `
       <div class="text-center py-4 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-300">
         <p class="text-xs font-bold text-stone-600">Belum ada printer.</p>
@@ -1927,14 +1915,13 @@ export function openDeviceBluetoothSettings() {
 
 export function openNativeBluetoothPairingHelpModal() {
   openBluetoothTroubleshootModal({
-    title: 'Belum Ada Printer Bluetooth di HP',
-    message: 'HP ini belum memiliki printer thermal yang dipasangkan (paired) di Bluetooth sistem.',
+    title: 'Belum Ada Printer Bluetooth Tersimpan',
+    message: 'Pasangkan printer di pengaturan Bluetooth HP terlebih dahulu.',
     steps: [
-      'Nyalakan printer thermal kasir Anda (pastikan lampu indikator menyala).',
-      'Buka Pengaturan HP > Bluetooth > Nyalakan Bluetooth.',
-      'Pindai & ketuk nama printer kasir Anda (misal: RPP02N, VSC, POS-58, dll).',
-      'Masukkan PIN Bluetooth jika diminta (biasanya 0000 atau 1234).',
-      'Setelah printer terpasang di HP, kembali ke kasir dan klik "Sambung Bluetooth" lagi.'
+      'Nyalakan printer kasir sampai lampu indikator aktif.',
+      'Buka pengaturan Bluetooth HP lalu pindai nama printer Anda (misalnya RPP02N, VSC, atau POS-58).',
+      'Masukkan PIN pasangan jika diminta, biasanya 0000 atau 1234.',
+      'Kembali ke aplikasi kasir lalu ketuk Sambung Bluetooth lagi.'
     ]
   });
 }
@@ -2108,12 +2095,12 @@ export async function connectBluetoothPrinter(addToList = false) {
     // Jika ada error izin Android atau adapter
     if (err.message?.includes('adapter') || err.message?.includes('Location') || err.name === 'SecurityError') {
       openBluetoothTroubleshootModal({
-        title: 'Izin Bluetooth / Lokasi Belum Lengkap',
-        message: 'Chrome tidak diizinkan memindai printer karena aturan privasi Android.',
+        title: 'Izin Bluetooth dan Lokasi Diperlukan',
+        message: 'Sistem Android membutuhkan izin lokasi dan perangkat sekitar agar browser bisa memindai printer.',
         steps: [
-          'Pastikan GPS / Lokasi di HP dalam kondisi MENYALA.',
-          'Buka Pengaturan HP > Aplikasi > Chrome > Izin > Izinkan "Perangkat di Sekitar".',
-          'Pastikan printer dalam kondisi hidup (lampu indikator menyala).'
+          'Nyalakan Lokasi (GPS) pada bilah cepat HP.',
+          'Buka pengaturan aplikasi Chrome lalu izinkan Perangkat di Sekitar.',
+          'Pastikan printer menyala dan dekat dengan HP.'
         ]
       });
     } else {
@@ -2288,7 +2275,7 @@ export async function connectWebUsbPrinter(addToList = false, showSilentGuideOnD
         }
         syncDesktopMethodState('browser');
         renderPrinterList();
-        showToast(`${usbLabel} memakai Driver Windows (butuh --kiosk-printing agar tanpa dialog).`, 'info', 5500);
+        showToast(`${usbLabel} memakai Driver Windows. Buka panduan PC bila ingin cetak langsung tanpa dialog.`, 'info', 4500);
         if (showSilentGuideOnDriverLock) {
           openUsbTroubleshootModal('windows_silent_usb', { label: usbLabel });
         }
@@ -2420,27 +2407,27 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
   const printerName = state.printerConfig?.bluetoothName || state.printerConfig?.bluetoothAddress || 'Printer Kasir';
 
   if (mode === 'windows_silent_usb') {
-    const usbLabel = escapeHtml(extra?.label || 'Printer USB (RPP02N / POS-58)');
+    const usbLabel = escapeHtml(extra?.label || 'Printer USB');
     if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0';
     if (icon) icon.textContent = 'bolt';
-    if (title) title.textContent = 'Cetak USB Tanpa Dialog (Seperti Bluetooth)';
-    if (subtitle) subtitle.textContent = 'Penyesuaian khusus PWA di Laptop / PC Windows';
+    if (title) title.textContent = 'Cetak USB Tanpa Dialog di Windows';
+    if (subtitle) subtitle.textContent = 'Berlaku untuk semua PC dan laptop Windows';
     if (msg) {
-      msg.innerHTML = `<b>${usbLabel}</b> sedang memakai Driver Printer Windows (<code>usbprint</code>), sehingga browser Chrome/Edge selalu memunculkan dialog cetak. Gunakan salah satu cara di bawah agar langsung cetak tanpa dialog:`;
+      msg.innerHTML = `${usbLabel} memakai driver bawaan Windows sehingga browser menampilkan jendela cetak. Pilih salah satu cara berikut agar bisa mencetak langsung:`;
     }
     if (list) {
       list.innerHTML = `
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-          <span><strong>Setup Otomatis Semua PC Windows (1x Saja):</strong> Klik <strong>"Salin Setup Shortcut PC"</strong> di bawah > tekan tombol <strong>Windows</strong>, ketik <code>powershell</code> &gt; Enter > tempel (<code>Ctrl+V</code>) &gt; Enter. Otomatis membuat ikon kasir tanpa dialog di Desktop &amp; membuka pengaturan printer untuk menyetel <strong>Default Printer (58mm)</strong>.</span>
+          <span>Ketuk tombol Salin Setup Shortcut PC di bawah, buka aplikasi PowerShell di Windows, tempel perintah yang tersalin, lalu tekan Enter. Setelah ikon Aristotle POS muncul di Desktop, tetapkan printer Anda sebagai Default Printer Windows berukuran kertas 58mm.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-          <span><strong>Atau Pakai Port COM / USB Serial:</strong> Jika kabel USB printer memunculkan <strong>Port COM</strong> (misal COM3/COM4), klik <strong>Coba Port COM</strong> di bawah untuk cetak langsung dari browser tanpa ubah shortcut.</span>
+          <span>Jika kabel USB printer terbaca sebagai port COM, ketuk Coba Port COM di bawah untuk mencetak langsung tanpa membuat shortcut.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-          <span><strong>Edit Manual Shortcut:</strong> Bisa juga klik <strong>Salin <code>--kiosk-printing</code></strong> lalu tempel di akhir kolom <strong>Target</strong> pada Properties shortcut PWA yang sudah ada.</span>
+          <span>Jika sudah ada shortcut kasir di Desktop, ketuk Salin --kiosk-printing lalu tempel di paling akhir baris Target pada Properties shortcut.</span>
         </li>
       `;
     }
@@ -2450,7 +2437,7 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
       statusBox.className = 'p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-medium flex items-start gap-2.5';
       statusText.innerHTML = `
         <div class="flex flex-col gap-2 w-full">
-          <div class="font-bold text-[11px] leading-snug">Aksi Cepat Setup PC Apa Saja (Lenovo AIO / PC Biasa / Laptop):</div>
+          <div class="font-bold text-[11px] leading-snug">Pilihan setup untuk PC dan laptop Windows:</div>
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" onclick="KasirApp.copyWindowsShortcutSetupCommand()"
               class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black transition cursor-pointer">
@@ -2462,7 +2449,7 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
             </button>
             <button type="button" onclick="KasirApp.closeUsbTroubleshootModal(); KasirApp.connectSerialPrinter(true);"
               class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-[11px] font-black transition cursor-pointer">
-              Coba Port COM / Serial
+              Coba Port COM
             </button>
           </div>
         </div>
@@ -2482,33 +2469,33 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
     if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0';
     if (icon) icon.textContent = 'usb';
     if (title) title.textContent = 'Printer USB Belum Terdeteksi';
-    if (subtitle) subtitle.textContent = 'Panduan sambung kabel USB ke HP / USB Hub Android';
-    if (msg) msg.textContent = 'Aristotle POS mendukung cetak via kabel USB Hub / OTG di HP Android. Saat ini printer USB belum terdeteksi oleh sistem HP Anda.';
+    if (subtitle) subtitle.textContent = 'Panduan sambung kabel USB di HP Android';
+    if (msg) msg.textContent = 'Printer kabel melalui USB Hub atau OTG belum terbaca oleh HP ini.';
     
     if (list) {
       list.innerHTML = `
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-          <span>Pastikan <strong>kabel USB dari printer</strong> sudah tercolok kencang ke port <strong>USB Hub</strong>.</span>
+          <span>Pastikan kabel USB dari printer terpasang rapat ke USB Hub.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-          <span>Pastikan <strong>USB Hub menancap di port Type-C HP</strong> dan printer thermal dalam kondisi <strong>MENYALA</strong>.</span>
+          <span>Pastikan USB Hub terhubung ke HP dan sakelar printer dalam keadaan menyala.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-          <span>Khusus HP <strong>Oppo, Vivo, Realme</strong>: Buka Pengaturan HP &gt; Pengaturan Tambahan &gt; Aktifkan <strong>"Koneksi OTG"</strong>.</span>
+          <span>Untuk HP Oppo, Vivo, atau Realme, aktifkan fitur Koneksi OTG di pengaturan HP.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-amber-100 text-amber-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">4</span>
-          <span>Jika muncul jendela pop-up izin USB di layar HP, pilih <strong>"Selalu Izinkan / OK"</strong>.</span>
+          <span>Jika muncul jendela izin USB di layar HP, ketuk OK atau Selalu Izinkan.</span>
         </li>
       `;
     }
 
     if (statusBox && statusText) {
       if (hasBluetoothPrinter) {
-        statusText.innerHTML = `Opsi Nirkabel: Anda juga bisa menyalakan Bluetooth HP untuk mencetak nirkabel ke (${escapeHtml(printerName)}).`;
+        statusText.innerHTML = `Anda juga dapat menyalakan Bluetooth HP untuk mencetak ke ${escapeHtml(printerName)}.`;
         statusBox.classList.remove('hidden');
       } else {
         statusBox.classList.add('hidden');
@@ -2527,27 +2514,27 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
   } else if (mode === 'port_locked') {
     if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center shrink-0';
     if (icon) icon.textContent = 'lock';
-    if (title) title.textContent = 'Port USB Terkunci (Ada Aplikasi Lain)';
-    if (subtitle) subtitle.textContent = 'Port printer sedang dipakai atau dikunci program lain';
-    if (msg) msg.textContent = 'Di Windows / PC, kabel USB printer hanya dapat diakses oleh 1 aplikasi dalam satu waktu. Jika ada aplikasi POS lain atau software utilitas printer yang sempat dibuka, Windows akan mengunci port tersebut.';
+    if (title) title.textContent = 'Port Printer Sedang Dipakai';
+    if (subtitle) title.textContent = 'Kabel USB dikunci oleh program lain';
+    if (msg) msg.textContent = 'Di Windows, satu port kabel printer hanya dapat dipakai satu program dalam waktu bersamaan.';
 
     if (list) {
       list.innerHTML = `
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-rose-100 text-rose-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-          <span><strong>Tutup total aplikasi POS lain</strong> yang tadi sempat Anda buka. Periksa System Tray dekat jam di kanan bawah atau Task Manager.</span>
+          <span>Tutup aplikasi kasir atau program bawaan printer lain yang masih berjalan.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-rose-100 text-rose-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-          <span><strong>Cabut kabel USB printer</strong> dari laptop/PC, tunggu 3-5 detik, lalu <strong>colokkan kembali</strong> agar Windows me-reset port USB.</span>
+          <span>Cabut kabel USB printer dari komputer selama beberapa detik, lalu pasang kembali.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-rose-100 text-rose-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-          <span>Matikan sakelar printer thermal Anda lalu nyalakan kembali.</span>
+          <span>Matikan sakelar printer lalu nyalakan ulang.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-rose-100 text-rose-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">4</span>
-          <span>Setelah selesai, klik tombol <strong>"Coba Sambungkan Lagi"</strong> di bawah.</span>
+          <span>Ketuk Coba Sambungkan Lagi di bawah setelah langkah tadi selesai.</span>
         </li>
       `;
     }
@@ -2567,23 +2554,23 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
     // unsupported_browser
     if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0';
     if (icon) icon.textContent = 'browser_updated';
-    if (title) title.textContent = 'Browser Belum Mendukung Web Serial';
+    if (title) title.textContent = 'Browser Belum Mendukung USB Langsung';
     if (subtitle) subtitle.textContent = 'Gunakan Google Chrome atau Microsoft Edge di PC';
-    if (msg) msg.textContent = 'Fitur komunikasi kabel USB langsung (Web Serial) membutuhkan browser modern berbasis Chromium di perangkat desktop (PC / Laptop).';
+    if (msg) msg.textContent = 'Sambungan kabel USB langsung membutuhkan browser Chrome atau Edge versi komputer.';
 
     if (list) {
       list.innerHTML = `
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-          <span>Buka aplikasi kasir ini di <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong> di PC/Laptop Anda.</span>
+          <span>Buka aplikasi kasir memakai Google Chrome atau Microsoft Edge di PC.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-          <span>Pastikan printer thermal tersambung kabel USB dan dalam kondisi menyala.</span>
+          <span>Pastikan kabel USB terpasang ke komputer dan printer menyala.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-          <span>Klik tombol <strong>"Kabel USB (PC/Hub)"</strong> lalu pilih nama printer Anda di jendela pop-up browser.</span>
+          <span>Ketuk Sambung USB lalu pilih nama printer pada jendela yang muncul.</span>
         </li>
       `;
     }
@@ -2594,7 +2581,7 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
       primaryBtn.className = 'flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-black text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5';
       primaryBtn.onclick = () => { closeUsbTroubleshootModal(); };
       if (primaryBtnIcon) primaryBtnIcon.textContent = 'check';
-      if (primaryBtnText) primaryBtnText.textContent = 'Saya Mengerti';
+      if (primaryBtnText) primaryBtnText.textContent = 'Tutup';
     }
   }
 
@@ -2629,8 +2616,8 @@ async function copyTextOrPrompt(text, toastMessage, promptTitle) {
 export async function copyKioskPrintingFlag() {
   return copyTextOrPrompt(
     '--kiosk-printing',
-    'Flag "--kiosk-printing" tersalin! Tempel di Target shortcut PWA (beri spasi di depan).',
-    'Salin flag berikut lalu tempel di akhir kolom Target shortcut Chrome/Edge PWA:'
+    'Flag "--kiosk-printing" tersalin. Tempel di akhir kolom Target pada Properties shortcut.',
+    'Salin flag berikut lalu tempel di akhir kolom Target pada Properties shortcut:'
   );
 }
 
@@ -2642,8 +2629,8 @@ export async function copyWindowsShortcutSetupCommand() {
   const cmd = `$u='${safeUrl}';$b=(gp 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe','HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe' -EA 0|Select -First 1 -Expand '(default)');if(!$b){$b='msedge.exe'};$s=(New-Object -Com WScript.Shell).CreateShortcut("$HOME\\Desktop\\Aristotle POS.lnk");$s.TargetPath=$b;$s.Arguments="--app=$u --kiosk-printing";$s.Save();Start-Process ms-settings:printers`;
   return copyTextOrPrompt(
     cmd,
-    'Perintah setup tersalin! Tekan Windows > ketik powershell > Enter > Ctrl+V > Enter.',
-    'Salin perintah PowerShell berikut lalu jalankan di PowerShell Windows:'
+    'Perintah tersalin. Buka PowerShell di Windows, tempel dengan Ctrl+V, lalu tekan Enter.',
+    'Salin perintah ini lalu jalankan di PowerShell Windows:'
   );
 }
 
@@ -3458,7 +3445,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('Bluetooth print gagal:', e);
         if (!isMobileBrowser()) {
-          showToast('Printer Bluetooth terputus — membuka dialog cetak browser agar struk tetap keluar.', 'info', 3500);
+          showToast('Bluetooth terputus, membuka jendela cetak browser agar struk tetap tercetak.', 'info', 3500);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
@@ -3475,7 +3462,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('WebUSB print gagal:', e);
         if (!isMobileBrowser()) {
-          showToast('WebUSB belum aktif — membuka dialog cetak Windows. Gunakan Port COM / --kiosk-printing untuk cetak tanpa dialog.', 'info', 4500);
+          showToast('USB langsung belum aktif, membuka jendela cetak Windows.', 'info', 3500);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
@@ -3492,7 +3479,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('Serial print gagal:', e);
         if (!isMobileBrowser()) {
-          showToast('Port COM/Serial belum terhubung — membuka dialog cetak Windows.', 'info', 4000);
+          showToast('Port COM belum terhubung, membuka jendela cetak Windows.', 'info', 3500);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
