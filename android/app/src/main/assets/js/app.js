@@ -3233,6 +3233,7 @@ const KasirApp = {
   closeUsbTroubleshootModal: printer.closeUsbTroubleshootModal,
   openUsbSilentPrintGuide: printer.openUsbSilentPrintGuide,
   copyKioskPrintingFlag: printer.copyKioskPrintingFlag,
+  copyWindowsShortcutSetupCommand: printer.copyWindowsShortcutSetupCommand,
   handlePrinterMethodSelectChange: printer.handlePrinterMethodSelectChange,
   savePrinterSettings: printer.savePrinterSettings,
   updateLiveReceiptPreview: printer.updateLiveReceiptPreview,

@@ -30,6 +30,11 @@ let usbDevice = null;
 let usbEndpointOut = null;
 let usbInterfaceNumber = null;
 
+// Cache runtime agar cetak Bluetooth langsung kilat tanpa delay/scan ulang
+const bleCharLocatorCache = new Map();
+const bleChunkSizeCache = new Map();
+let logoRasterCache = { key: '', bytes: null };
+
 // State sesi cetak aktif & pembatalan (Batal Cetak)
 let currentPrintSessionId = 0;
 let cancelledPrintSessionId = 0;
@@ -87,7 +92,7 @@ function endPrintSession(sessionId) {
   }
 }
 
-export function scheduleAutoPrintTask(fn, delayMs = 40) {
+export function scheduleAutoPrintTask(fn, delayMs = 0) {
   const sessionAnchor = currentPrintSessionId;
   const id = setTimeout(() => {
     pendingAutoPrintTimers.delete(id);
@@ -501,15 +506,18 @@ export function sendNativeKickDrawerAsync() {
  * Menghasilkan cetakan logo yang sangat tajam, halus, dan bertekstur pada printer thermal (58mm / 80mm)
  */
 export async function convertImageToEscPosRaster(base64Data, maxWidth = null) {
+  const paperWidth = state.printerConfig?.paperWidth || '58mm';
+  const resolvedMaxWidth = maxWidth || (paperWidth === '80mm' ? 384 : 288);
+  const cacheKey = base64Data ? `${resolvedMaxWidth}:${base64Data}` : '';
+  if (cacheKey && logoRasterCache.key === cacheKey && logoRasterCache.bytes) {
+    return logoRasterCache.bytes;
+  }
+
   return new Promise((resolve) => {
     if (!base64Data) return resolve(new Uint8Array(0));
     const img = new Image();
     img.crossOrigin = 'Anonymous';
     img.onload = () => {
-      // Tentukan batas lebar optimal: 288 dot untuk 58mm (36 byte) atau 384 dot untuk 80mm
-      const paperWidth = state.printerConfig?.paperWidth || '58mm';
-      const resolvedMaxWidth = maxWidth || (paperWidth === '80mm' ? 384 : 288);
-
       let w = img.width;
       let h = img.height;
       if (w > resolvedMaxWidth) {
@@ -622,7 +630,11 @@ export async function convertImageToEscPosRaster(base64Data, maxWidth = null) {
       // Pulihkan mode text murni
       rasterBytes.push(0x1B, 0x40);
       rasterBytes.push(0x1B, 0x74, 0x00);
-      resolve(new Uint8Array(rasterBytes));
+      const out = new Uint8Array(rasterBytes);
+      if (cacheKey) {
+        logoRasterCache = { key: cacheKey, bytes: out };
+      }
+      resolve(out);
     };
     img.onerror = () => resolve(new Uint8Array(0));
     img.src = base64Data;
@@ -1836,7 +1848,7 @@ export function renderPrinterList() {
         </button>
         <button type="button" onclick="KasirApp.openUsbSilentPrintGuide()"
           class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-black transition cursor-pointer">
-          Panduan Tanpa Dialog
+          Setup Mudah PC Windows
         </button>
       </div>
     </div>` : '';
@@ -1945,6 +1957,75 @@ export function openNativeBluetoothPairingHelpModal() {
   });
 }
 
+async function resolveWritableBleCharacteristic(server, device) {
+  const devKey = device?.id || device?.name || 'default';
+  const cachedLoc = bleCharLocatorCache.get(devKey);
+  if (cachedLoc && server) {
+    try {
+      const srv = await server.getPrimaryService(cachedLoc.serviceUuid);
+      const chr = await srv.getCharacteristic(cachedLoc.charUuid);
+      if (chr && (chr.properties?.writeWithoutResponse || chr.properties?.write)) {
+        return chr;
+      }
+    } catch (_) {
+      bleCharLocatorCache.delete(devKey);
+    }
+  }
+
+  const services = await server.getPrimaryServices();
+  let primaryChar = null;
+  let primaryServiceUuid = null;
+  let fallbackChar = null;
+  let fallbackServiceUuid = null;
+
+  await Promise.all(services.map(async (service) => {
+    try {
+      const characteristics = await service.getCharacteristics();
+      for (const char of characteristics) {
+        if (char.properties.writeWithoutResponse && !primaryChar) {
+          primaryChar = char;
+          primaryServiceUuid = service.uuid;
+        } else if (char.properties.write && !fallbackChar) {
+          fallbackChar = char;
+          fallbackServiceUuid = service.uuid;
+        }
+      }
+    } catch (_) {}
+  }));
+
+  const resolved = primaryChar || fallbackChar;
+  const resolvedServiceUuid = primaryChar ? primaryServiceUuid : fallbackServiceUuid;
+  if (resolved && resolvedServiceUuid && resolved.uuid) {
+    bleCharLocatorCache.set(devKey, { serviceUuid: resolvedServiceUuid, charUuid: resolved.uuid });
+  }
+  return resolved;
+}
+
+export async function autoReconnectBluetooth() {
+  if (typeof navigator === 'undefined' || !navigator.bluetooth || typeof navigator.bluetooth.getDevices !== 'function') {
+    return false;
+  }
+  try {
+    const devices = await navigator.bluetooth.getDevices();
+    if (!devices || devices.length === 0) return false;
+    for (const dev of devices) {
+      try {
+        if (!dev?.gatt) continue;
+        const server = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+        const chr = await resolveWritableBleCharacteristic(server, dev);
+        if (chr) {
+          bluetoothDevice = dev;
+          bluetoothCharacteristic = chr;
+          updatePrinterStatusBadge('bluetooth', dev.name || 'Bluetooth Printer');
+          updatePrinterUIStatus(true);
+          return true;
+        }
+      } catch (_) {}
+    }
+  } catch (_) {}
+  return false;
+}
+
 /**
  * Koneksi ke Printer Thermal via Web Bluetooth API atau Native Android Bridge
  */
@@ -2007,24 +2088,7 @@ export async function connectBluetoothPrinter(addToList = false) {
 
     showToast(`Menghubungkan ke ${bluetoothDevice.name || 'Printer'}...`, 'info');
     const server = await bluetoothDevice.gatt.connect();
-    
-    // Cari characteristic yang writable: utamakan writeWithoutResponse agar cetak cepat tanpa delay ACK
-    const services = await server.getPrimaryServices();
-    let fallbackWriteChar = null;
-    bluetoothCharacteristic = null;
-    await Promise.all(services.map(async (service) => {
-      try {
-        const characteristics = await service.getCharacteristics();
-        for (const char of characteristics) {
-          if (char.properties.writeWithoutResponse && !bluetoothCharacteristic) {
-            bluetoothCharacteristic = char;
-          } else if (char.properties.write && !fallbackWriteChar) {
-            fallbackWriteChar = char;
-          }
-        }
-      } catch (_) {}
-    }));
-    if (!bluetoothCharacteristic) bluetoothCharacteristic = fallbackWriteChar;
+    bluetoothCharacteristic = await resolveWritableBleCharacteristic(server, bluetoothDevice);
 
     if (!bluetoothCharacteristic) {
       throw new Error('Printer tidak menyediakan port tulis BLE. Di Windows Laptop, silakan gunakan kabel USB.');
@@ -2078,7 +2142,7 @@ export async function connectBluetoothPrinter(addToList = false) {
 }
 
 /**
- * Kirim data raw ke printer Bluetooth (dioptimalkan tanpa delay berlebih)
+ * Kirim data raw ke printer Bluetooth (No-Delay Streaming: tanpa setTimeout antar chunk)
  */
 async function sendBluetoothData(bytes, sessionId = null) {
   if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
@@ -2086,22 +2150,7 @@ async function sendBluetoothData(bytes, sessionId = null) {
     try {
       const server = await bluetoothDevice.gatt.connect();
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
-      const services = await server.getPrimaryServices();
-      let fallbackChar = null;
-      bluetoothCharacteristic = null;
-      await Promise.all(services.map(async (service) => {
-        try {
-          const chars = await service.getCharacteristics();
-          for (const char of chars) {
-            if (char.properties.writeWithoutResponse && !bluetoothCharacteristic) {
-              bluetoothCharacteristic = char;
-            } else if (char.properties.write && !fallbackChar) {
-              fallbackChar = char;
-            }
-          }
-        } catch (_) {}
-      }));
-      if (!bluetoothCharacteristic) bluetoothCharacteristic = fallbackChar;
+      bluetoothCharacteristic = await resolveWritableBleCharacteristic(server, bluetoothDevice);
     } catch (connErr) {
       if (connErr?.name === 'AbortError') throw connErr;
       bluetoothCharacteristic = null;
@@ -2111,18 +2160,24 @@ async function sendBluetoothData(bytes, sessionId = null) {
   if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
 
   if (!bluetoothCharacteristic) {
-    const ok = await connectBluetoothPrinter();
-    if (!ok) {
-      throw new Error('Bluetooth printer tidak terhubung.');
+    const reconnected = await autoReconnectBluetooth();
+    if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
+    if (!reconnected || !bluetoothCharacteristic) {
+      const ok = await connectBluetoothPrinter();
+      if (!ok || !bluetoothCharacteristic) {
+        throw new Error('Bluetooth printer tidak terhubung.');
+      }
     }
   }
 
+  const devKey = bluetoothDevice?.id || bluetoothDevice?.name || 'default';
   try {
     const canWriteNoResp = Boolean(
       bluetoothCharacteristic.properties?.writeWithoutResponse
       && typeof bluetoothCharacteristic.writeValueWithoutResponse === 'function'
     );
-    let chunkSize = 120;
+    const probeSizes = canWriteNoResp ? [180, 120, 64, 20] : [120, 64, 20];
+    let chunkSize = bleChunkSizeCache.get(devKey) || probeSizes[0];
     const writeChunk = async (chunk) => {
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       if (canWriteNoResp) {
@@ -2132,28 +2187,24 @@ async function sendBluetoothData(bytes, sessionId = null) {
       }
     };
 
-    for (let i = 0; i < bytes.length; i += chunkSize) {
+    for (let i = 0; i < bytes.length;) {
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       const chunk = bytes.slice(i, i + chunkSize);
       try {
         await writeChunk(chunk);
+        if (!bleChunkSizeCache.has(devKey)) {
+          bleChunkSizeCache.set(devKey, chunkSize);
+        }
+        i += chunk.length;
       } catch (chunkErr) {
         if (chunkErr?.name === 'AbortError') throw chunkErr;
-        // Jika MTU device kecil (misal 20 byte), otomatis perkecil chunk dan lanjut
-        if (chunkSize > 20) {
-          chunkSize = 20;
-          for (let j = 0; j < chunk.length; j += 20) {
-            if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
-            await writeChunk(chunk.slice(j, j + 20));
-            if (canWriteNoResp) await new Promise(r => setTimeout(r, 4));
-          }
+        const smallerIdx = probeSizes.findIndex(s => s < chunkSize);
+        if (smallerIdx !== -1) {
+          chunkSize = probeSizes[smallerIdx];
+          bleChunkSizeCache.set(devKey, chunkSize);
           continue;
         }
         throw chunkErr;
-      }
-      // writeValue() sudah menunggu ACK GATT; hanya beri jeda mikro 6ms untuk writeWithoutResponse
-      if (canWriteNoResp && i + chunkSize < bytes.length) {
-        await new Promise(r => setTimeout(r, 6));
       }
     }
     return true;
@@ -2161,6 +2212,7 @@ async function sendBluetoothData(bytes, sessionId = null) {
     if (e?.name === 'AbortError') throw e;
     console.error('Kirim Bluetooth gagal:', e);
     bluetoothCharacteristic = null;
+    bleChunkSizeCache.delete(devKey);
     throw e;
   }
 }
@@ -2346,7 +2398,10 @@ if (typeof navigator !== 'undefined') {
     setTimeout(() => { autoReconnectSerial().catch(() => {}); }, 400);
   }
   if (navigator.usb) {
-    setTimeout(() => { autoReconnectWebUsb().catch(() => {}); }, 450);
+    setTimeout(() => { autoReconnectWebUsb().catch(() => {}); }, 200);
+  }
+  if (navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function') {
+    setTimeout(() => { autoReconnectBluetooth().catch(() => {}); }, 250);
   }
 }
 
@@ -2395,15 +2450,15 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
       list.innerHTML = `
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
-          <span><strong>Tetap Pakai Driver RPP02N (Paling Mudah):</strong> Setel RPP02N sebagai <strong>Default Printer</strong> di Windows (kertas 58mm), tutup semua jendela PWA/Chrome/Edge, klik kanan shortcut <strong>Aristotle POS</strong> &gt; <strong>Properties</strong> &gt; tambahkan spasi lalu <code>--kiosk-printing</code> di akhir kolom <strong>Target</strong> &gt; <strong>OK</strong>.</span>
+          <span><strong>Setup Otomatis Semua PC Windows (1x Saja):</strong> Klik <strong>"Salin Setup Shortcut PC"</strong> di bawah > tekan tombol <strong>Windows</strong>, ketik <code>powershell</code> &gt; Enter > tempel (<code>Ctrl+V</code>) &gt; Enter. Otomatis membuat ikon kasir tanpa dialog di Desktop &amp; membuka pengaturan printer untuk menyetel <strong>Default Printer (58mm)</strong>.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-          <span><strong>Pakai Port COM / USB Serial:</strong> Jika kabel USB printer memunculkan <strong>Port COM</strong> (misal COM3/COM4), klik <strong>Coba Port COM</strong> di bawah agar mencetak langsung dari browser tanpa dialog.</span>
+          <span><strong>Atau Pakai Port COM / USB Serial:</strong> Jika kabel USB printer memunculkan <strong>Port COM</strong> (misal COM3/COM4), klik <strong>Coba Port COM</strong> di bawah untuk cetak langsung dari browser tanpa ubah shortcut.</span>
         </li>
         <li class="flex items-start gap-2.5 text-xs text-stone-700">
           <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-          <span><strong>WebUSB Murni (WinUSB):</strong> Mode WebUSB langsung juga bebas dialog jika driver USB interface diubah ke <strong>WinUSB</strong> (via Zadig), namun driver RPP02N Windows biasa akan digantikan.</span>
+          <span><strong>Edit Manual Shortcut:</strong> Bisa juga klik <strong>Salin <code>--kiosk-printing</code></strong> lalu tempel di akhir kolom <strong>Target</strong> pada Properties shortcut PWA yang sudah ada.</span>
         </li>
       `;
     }
@@ -2413,8 +2468,12 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
       statusBox.className = 'p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-medium flex items-start gap-2.5';
       statusText.innerHTML = `
         <div class="flex flex-col gap-2 w-full">
-          <div class="font-bold text-[11px] leading-snug">Aksi Cepat Setup Windows PWA:</div>
+          <div class="font-bold text-[11px] leading-snug">Aksi Cepat Setup PC Apa Saja (Lenovo AIO / PC Biasa / Laptop):</div>
           <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="KasirApp.copyWindowsShortcutSetupCommand()"
+              class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black transition cursor-pointer">
+              Salin Setup Shortcut PC
+            </button>
             <button type="button" onclick="KasirApp.copyKioskPrintingFlag()"
               class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-black transition cursor-pointer">
               Salin --kiosk-printing
@@ -2429,9 +2488,9 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
     }
     if (primaryBtn) {
       primaryBtn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5';
-      primaryBtn.onclick = () => { copyKioskPrintingFlag(); };
+      primaryBtn.onclick = () => { copyWindowsShortcutSetupCommand(); };
       if (primaryBtnIcon) primaryBtnIcon.textContent = 'content_copy';
-      if (primaryBtnText) primaryBtnText.textContent = 'Salin --kiosk-printing';
+      if (primaryBtnText) primaryBtnText.textContent = 'Salin Setup Shortcut PC';
     }
     modal.classList.remove('hidden');
     return;
@@ -2573,17 +2632,37 @@ export function handlePrinterMethodSelectChange() {
   renderPrinterList();
 }
 
-export async function copyKioskPrintingFlag() {
-  const flag = '--kiosk-printing';
+async function copyTextOrPrompt(text, toastMessage, promptTitle) {
   try {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(flag);
-      showToast('Flag "--kiosk-printing" tersalin! Tempel di Target shortcut PWA (beri spasi di depan).', 'success', 4500);
+      await navigator.clipboard.writeText(text);
+      showToast(toastMessage, 'success', 5500);
       return true;
     }
   } catch (_) {}
-  window.prompt('Salin flag berikut lalu tempel di akhir kolom Target shortcut Chrome/Edge PWA:', flag);
+  window.prompt(promptTitle, text);
   return false;
+}
+
+export async function copyKioskPrintingFlag() {
+  return copyTextOrPrompt(
+    '--kiosk-printing',
+    'Flag "--kiosk-printing" tersalin! Tempel di Target shortcut PWA (beri spasi di depan).',
+    'Salin flag berikut lalu tempel di akhir kolom Target shortcut Chrome/Edge PWA:'
+  );
+}
+
+export async function copyWindowsShortcutSetupCommand() {
+  const baseUrl = (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin))
+    ? `${window.location.origin}${window.location.pathname}`
+    : 'https://miezlearning.github.io/aristotle-pos/';
+  const safeUrl = String(baseUrl).replace(/'/g, '');
+  const cmd = `$u='${safeUrl}';$b=(gp 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe','HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\chrome.exe','HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\msedge.exe' -EA 0|Select -First 1 -Expand '(default)');if(!$b){$b='msedge.exe'};$s=(New-Object -Com WScript.Shell).CreateShortcut("$HOME\\Desktop\\Aristotle POS.lnk");$s.TargetPath=$b;$s.Arguments="--app=$u --kiosk-printing";$s.Save();Start-Process ms-settings:printers`;
+  return copyTextOrPrompt(
+    cmd,
+    'Perintah setup tersalin! Tekan Windows > ketik powershell > Enter > Ctrl+V > Enter.',
+    'Salin perintah PowerShell berikut lalu jalankan di PowerShell Windows:'
+  );
 }
 
 /**
@@ -3315,10 +3394,9 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
   const cfg = getEffectivePrinterConfig();
   const method = forceMethod || cfg.printMethod || 'browser';
 
-  renderPrintableReceiptArea(tx, cfg);
-
   // Jalur Browser / Dialog Windows RPP02N harus sinkron tanpa beginPrintSession async
   if (!window.AndroidBridge && (method === 'browser' || (method === 'rawbt' && !isMobileBrowser()))) {
+    renderPrintableReceiptArea(tx, cfg);
     if (isMobileBrowser()) {
       if (forceMethod === 'browser') {
         triggerBrowserPrint('receipt', cfg.paperWidth);
@@ -3331,6 +3409,8 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
     return true;
   }
 
+  // Jalur langsung Bluetooth / USB / APK: kirim ESC/POS seketika tanpa tunggu re-render DOM
+  queueMicrotask(() => { try { renderPrintableReceiptArea(tx, cfg); } catch (_) {} });
   const sessionId = beginPrintSession('Mencetak struk kasir...');
   try {
     // 0. Jalur Utama APK Native (Bebas Dialog, Bebas RawBT, Zero UI Freeze)

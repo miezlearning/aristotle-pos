@@ -1270,13 +1270,13 @@ public class MainActivity extends AppCompatActivity {
         String targetName = targetDevice.getName() != null ? targetDevice.getName() : targetDevice.getAddress();
         Log.d(TAG, "Membuka koneksi Bluetooth ke printer: " + targetName + " (" + targetDevice.getAddress() + ")");
 
-        // Hentikan proses scanning discovery agar radio Bluetooth stabil
+        // Hentikan proses scanning discovery hanya jika sedang aktif agar koneksi instan tanpa jeda
         try {
             if (bluetoothAdapter.isDiscovering()) {
                 bluetoothAdapter.cancelDiscovery();
+                try { Thread.sleep(30); } catch (InterruptedException ignored) {}
             }
         } catch (SecurityException ignored) {}
-        try { Thread.sleep(120); } catch (InterruptedException ignored) {}
 
         BluetoothSocket socket = null;
         IOException lastEx = null;
@@ -1657,21 +1657,18 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void writeDataChunked(OutputStream out, byte[] data) throws IOException {
-        int chunkSize = 256;
+        int chunkSize = 1024;
         for (int i = 0; i < data.length; i += chunkSize) {
             if (printCancelRequested) {
                 throw new IOException("Pencetakan dibatalkan oleh pengguna.");
             }
             int len = Math.min(chunkSize, data.length - i);
             out.write(data, i, len);
-            out.flush();
-            if (i + chunkSize < data.length) {
-                try {
-                    Thread.sleep(25); // Pacing 25ms agar mikrokontroler printer thermal VSC tidak overflow
-                } catch (InterruptedException ignored) {}
-            }
         }
-        try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+        if (printCancelRequested) {
+            throw new IOException("Pencetakan dibatalkan oleh pengguna.");
+        }
+        out.flush();
     }
 
     // Halaman WebView saat ini wajib first-party (anti penyalahgunaan bridge dari konten asing).

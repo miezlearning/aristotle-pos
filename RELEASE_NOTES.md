@@ -1,10 +1,10 @@
-# Aristotle POS v1.2.106 Release Notes
+# Aristotle POS v1.2.107 Release Notes
 
 **Tanggal Rilis:** 2026-12-12
 
 ### Catatan Pembaruan:
-- Sinkronisasi cetak USB Serial & WebUSB langsung tanpa dialog
-- Panduan cetak USB tanpa dialog (--kiosk-printing) di PWA PC
+- Hapus jeda/delay cetak Bluetooth APK & PWA (no-delay streaming + cache logo)
+- Tambah setup shortcut PC Windows 1-klik universal
 
 ---
 *Pembaruan ini dapat diunduh dan dipasang langsung dari dalam aplikasi (In-App Auto-Updater).*
