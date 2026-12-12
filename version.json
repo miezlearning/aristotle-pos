@@ -1,11 +1,10 @@
 {
-  "versionCode": 154,
-  "versionName": "1.2.105",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.105/Aristotle-POS.apk",
+  "versionCode": 155,
+  "versionName": "1.2.106",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.106/Aristotle-POS.apk",
   "changelog": [
-    "Perbaikan cetak struk USB terisolasi (anti-banyak halaman)",
-    "Tambah fitur Batal Cetak dari aplikasi",
-    "Optimasi WebUSB & kecepatan Bluetooth"
+    "Sinkronisasi cetak USB Serial & WebUSB langsung tanpa dialog",
+    "Panduan cetak USB tanpa dialog (--kiosk-printing) di PWA PC"
   ],
   "releaseDate": "2026-12-12"
 }

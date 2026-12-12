@@ -1542,6 +1542,31 @@ export function cancelDesktopAddPrinter() {
   renderPrinterList();
 }
 
+function syncDesktopMethodState(method) {
+  if (window.AndroidBridge || !method) return;
+  const sel = document.getElementById('printerMethodSelect');
+  if (sel) sel.value = method;
+  if (!state.printerConfig) state.printerConfig = {};
+  if (state.printerConfig.printMethod !== method) {
+    state.printerConfig.printMethod = method;
+    try { savePrinterConfig(state.printerConfig); } catch (_) {}
+  }
+  updatePrinterUIStatus(true);
+}
+
+function syncDesktopMethodFromPrinterList() {
+  if (window.AndroidBridge || isMobileBrowser()) return;
+  const receiptTargets = getPrintersByRole('receipt');
+  const preferred =
+    receiptTargets.find(p => p.transport === 'webusb') ||
+    receiptTargets.find(p => p.transport === 'serial') ||
+    receiptTargets.find(p => p.transport === 'bluetooth') ||
+    receiptTargets.find(p => p.transport === 'browser');
+  if (preferred && ['webusb', 'serial', 'bluetooth', 'browser'].includes(preferred.transport)) {
+    syncDesktopMethodState(preferred.transport);
+  }
+}
+
 export function addWindowsUsbPrinter() {
   playClick('tap');
   showDesktopAddChooser = false;
@@ -1550,14 +1575,10 @@ export function addWindowsUsbPrinter() {
     address: 'windows-usb-driver',
     transport: 'browser'
   });
-  const sel = document.getElementById('printerMethodSelect');
-  if (sel) sel.value = 'browser';
-  if (!state.printerConfig) state.printerConfig = {};
-  state.printerConfig.printMethod = 'browser';
-  try { savePrinterConfig(state.printerConfig); } catch (_) {}
+  syncDesktopMethodState('browser');
   renderPrinterList();
   if (added) {
-    showToast('Printer USB Driver Windows ditambahkan. Pilih printer Anda (misal RPP02N) saat dialog cetak muncul.', 'success', 4000);
+    showToast('Printer USB Driver Windows ditambahkan. Gunakan --kiosk-printing atau Port COM jika ingin tanpa dialog.', 'info', 4500);
   }
   return added;
 }
@@ -1634,6 +1655,7 @@ export function togglePrinterRole(id, role) {
   }
   playClick('tap');
   savePrinterList(list);
+  syncDesktopMethodFromPrinterList();
   renderPrinterList();
 }
 
@@ -1644,6 +1666,7 @@ export function togglePrinterEnabled(id) {
   entry.enabled = !entry.enabled;
   playClick('tap');
   savePrinterList(list);
+  syncDesktopMethodFromPrinterList();
   renderPrinterList();
 }
 
@@ -1660,6 +1683,7 @@ export async function deletePrinterEntry(id) {
   });
   if (!ok) return;
   savePrinterList(list.filter(p => p.id !== id));
+  syncDesktopMethodFromPrinterList();
   renderPrinterList();
   showToast('Printer dihapus dari daftar.', 'info');
 }
@@ -1748,45 +1772,80 @@ export function renderPrinterList() {
         <span class="text-xs font-black text-emerald-950">Pilih Jenis Printer di PC / Laptop:</span>
         <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
       </div>
-      <button type="button" onclick="KasirApp.addWindowsUsbPrinter()"
+      <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-300 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">usb</span>
+        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">cable</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Printer USB (Driver Windows: RPP02N / POS-58)</p>
-          <p class="text-[10.5px] text-stone-600">Pakai driver printer yang sudah terinstal di Windows via dialog cetak</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="text-xs font-black text-stone-900">Kabel USB Serial / Port COM</p>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black">Tanpa Dialog</span>
+          </div>
+          <p class="text-[10.5px] text-stone-600">Langsung cetak ESC/POS seperti Bluetooth bila muncul port COM</p>
         </div>
       </button>
-      <button type="button" onclick="KasirApp.connectWebUsbPrinter(true)"
+      <button type="button" onclick="KasirApp.connectWebUsbPrinter(true, true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-sky-700 shrink-0">usb</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Kabel USB Direct (WebUSB — Deteksi Semua USB)</p>
-          <p class="text-[10.5px] text-stone-600">Cari & sandingkan printer USB langsung di dialog browser</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="text-xs font-black text-stone-900">Kabel USB Direct (WebUSB)</p>
+            <span class="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[9.5px] font-black">Tanpa Dialog (WinUSB)</span>
+          </div>
+          <p class="text-[10.5px] text-stone-600">Cari & sandingkan USB langsung di browser tanpa dialog cetak</p>
         </div>
       </button>
-      <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
+      <button type="button" onclick="KasirApp.addWindowsUsbPrinter()"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">cable</span>
+        <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">print</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Kabel USB Serial / Port COM</p>
-          <p class="text-[10.5px] text-stone-600">Cetak langsung ESC/POS bila printer muncul sebagai port COM</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="text-xs font-black text-stone-900">Printer USB Driver Windows (RPP02N / POS-58)</p>
+            <span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[9.5px] font-black">Dialog / Kiosk</span>
+          </div>
+          <p class="text-[10.5px] text-stone-600">Pakai driver RPP02N (langsung cetak bila pakai flag --kiosk-printing)</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Bluetooth (Web BLE)</p>
-          <p class="text-[10.5px] text-stone-600">Sandingkan printer Bluetooth BLE dari browser</p>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <p class="text-xs font-black text-stone-900">Bluetooth (Web BLE)</p>
+            <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-900 text-[9.5px] font-black">Tanpa Dialog</span>
+          </div>
+          <p class="text-[10.5px] text-stone-600">Langsung cetak tanpa dialog setelah dipasangkan di browser</p>
         </div>
       </button>
+    </div>` : '';
+
+  const curMethodVal = document.getElementById('printerMethodSelect')?.value || state.printerConfig?.printMethod || 'browser';
+  const showDesktopSilentBanner = (!window.AndroidBridge && !isMobileBrowser() && (curMethodVal === 'browser' || list.some(p => p && p.enabled && p.transport === 'browser')));
+  const desktopSilentBannerHtml = showDesktopSilentBanner ? `
+    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col gap-1.5">
+      <div class="flex items-start gap-2">
+        <span class="material-symbols-rounded text-base text-amber-700 shrink-0 mt-0.5">bolt</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-[11px] font-black text-amber-950">Ingin USB langsung cetak tanpa dialog seperti Bluetooth?</p>
+          <p class="text-[10px] text-amber-900/90 leading-relaxed">Chrome selalu membuka dialog untuk Driver Windows kecuali memakai Port COM/WinUSB atau shortcut <code>--kiosk-printing</code>.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 flex-wrap pl-6">
+        <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
+          class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-[10.5px] font-black transition cursor-pointer">
+          Coba Port COM
+        </button>
+        <button type="button" onclick="KasirApp.openUsbSilentPrintGuide()"
+          class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-black transition cursor-pointer">
+          Panduan Tanpa Dialog
+        </button>
+      </div>
     </div>` : '';
 
   if (list.length === 0) {
     const emptyHint = window.AndroidBridge
       ? 'Ketuk <b>+ Tambah</b>, lalu pilih printer.'
       : 'Ketuk <b>+ Tambah</b> untuk memilih <b>Printer USB (Driver Windows / RPP02N)</b>, USB Serial, atau Bluetooth.';
-    box.innerHTML = desktopChooserHtml + `
+    box.innerHTML = desktopChooserHtml + desktopSilentBannerHtml + `
       <div class="text-center py-4 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-300">
         <p class="text-xs font-bold text-stone-600">Belum ada printer.</p>
         <p class="text-[11px] text-stone-500 mt-1 leading-relaxed">${emptyHint}</p>
@@ -1794,7 +1853,7 @@ export function renderPrinterList() {
     return;
   }
   const stats = getPrinterStats();
-  box.innerHTML = desktopChooserHtml + list.map(entry => {
+  box.innerHTML = desktopChooserHtml + desktopSilentBannerHtml + list.map(entry => {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
     const transportBadge = entry.transport === 'browser'
       ? 'Driver Windows (USB)'
@@ -1980,10 +2039,8 @@ export async function connectBluetoothPrinter(addToList = false) {
         address: bluetoothDevice.id || 'web-bluetooth',
         transport: 'bluetooth'
       });
-      const sel = document.getElementById('printerMethodSelect');
-      if (sel) sel.value = 'bluetooth';
     }
-    updatePrinterUIStatus(true);
+    syncDesktopMethodState('bluetooth');
     showToast(`Terhubung ke printer: ${bluetoothDevice.name || 'Printer Thermal'}`, 'success');
     return true;
   } catch (err) {
@@ -2168,7 +2225,7 @@ export async function autoReconnectWebUsb() {
   return false;
 }
 
-export async function connectWebUsbPrinter(addToList = false) {
+export async function connectWebUsbPrinter(addToList = false, showSilentGuideOnDriverLock = false) {
   if (window.AndroidBridge) {
     return connectSerialPrinter(addToList);
   }
@@ -2187,7 +2244,6 @@ export async function connectWebUsbPrinter(addToList = false) {
       const lockedByWindowsDriver = claimErr?.name === 'SecurityError' || claimErr?.name === 'NetworkError' || msg.includes('access denied') || msg.includes('claim') || msg.includes('protected');
       if (lockedByWindowsDriver && !isMobileBrowser()) {
         showDesktopAddChooser = false;
-        const addr = `windows-usb-${selected.vendorId || 0}-${selected.productId || 0}`;
         const hasWinEntry = getPrinterList().some(p => p && p.transport === 'browser');
         if (!hasWinEntry) {
           addPrinterEntry({
@@ -2196,14 +2252,12 @@ export async function connectWebUsbPrinter(addToList = false) {
             transport: 'browser'
           });
         }
-        const sel = document.getElementById('printerMethodSelect');
-        if (sel) sel.value = 'browser';
-        if (!state.printerConfig) state.printerConfig = {};
-        state.printerConfig.printMethod = 'browser';
-        try { savePrinterConfig(state.printerConfig); } catch (_) {}
+        syncDesktopMethodState('browser');
         renderPrinterList();
-        updatePrinterUIStatus(true);
-        showToast(`${usbLabel} terdeteksi! Karena memakai Driver Windows, otomatis disetel ke Driver Windows / Dialog Browser.`, 'info', 5500);
+        showToast(`${usbLabel} memakai Driver Windows (butuh --kiosk-printing agar tanpa dialog).`, 'info', 5500);
+        if (showSilentGuideOnDriverLock) {
+          openUsbTroubleshootModal('windows_silent_usb', { label: usbLabel });
+        }
         return true;
       }
       throw claimErr;
@@ -2221,14 +2275,9 @@ export async function connectWebUsbPrinter(addToList = false) {
     } else {
       renderPrinterList();
     }
-    const sel = document.getElementById('printerMethodSelect');
-    if (sel) sel.value = 'webusb';
-    if (!state.printerConfig) state.printerConfig = {};
-    state.printerConfig.printMethod = 'webusb';
-    try { savePrinterConfig(state.printerConfig); } catch (_) {}
+    syncDesktopMethodState('webusb');
     updatePrinterStatusBadge('usb', usbLabel);
-    updatePrinterUIStatus(true);
-    showToast(`Printer USB terhubung langsung (WebUSB): ${usbLabel}`, 'success', 3500);
+    showToast(`Printer USB terhubung langsung tanpa dialog (WebUSB): ${usbLabel}`, 'success', 3500);
     return true;
   } catch (err) {
     if (err.name === 'NotFoundError' || err.message?.includes('No device selected')) {
@@ -2246,7 +2295,7 @@ async function sendWebUsbData(bytes, sessionId = null) {
     const reconnected = await autoReconnectWebUsb();
     if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
     if (!reconnected) {
-      const ok = await connectWebUsbPrinter(true);
+      const ok = await connectWebUsbPrinter(true, false);
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       if (!ok || !usbDevice || usbEndpointOut === null) {
         throw new Error('Printer WebUSB tidak terhubung.');
@@ -2305,9 +2354,9 @@ if (typeof navigator !== 'undefined') {
 
 /**
  * Tampilkan modal panduan & diagnostik koneksi USB
- * @param {'mobile' | 'mobile_no_usb' | 'port_locked' | 'unsupported_browser'} mode
+ * @param {'mobile' | 'mobile_no_usb' | 'port_locked' | 'unsupported_browser' | 'windows_silent_usb'} mode
  */
-export function openUsbTroubleshootModal(mode = 'mobile') {
+export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
   playClick('pop');
   const modal = document.getElementById('usbTroubleshootModal');
   if (!modal) return;
@@ -2324,8 +2373,69 @@ export function openUsbTroubleshootModal(mode = 'mobile') {
   const primaryBtnIcon = document.getElementById('usbTroublePrimaryBtnIcon');
   const primaryBtnText = document.getElementById('usbTroublePrimaryBtnText');
 
+  if (statusBox) {
+    statusBox.className = 'hidden p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-medium flex items-center gap-2.5';
+    const statusIcon = document.getElementById('usbTroubleStatusIcon');
+    if (statusIcon) statusIcon.textContent = 'check_circle';
+  }
+
   const hasBluetoothPrinter = !!(state.printerConfig?.bluetoothAddress || (window.AndroidBridge && typeof window.AndroidBridge.getPreferredPrinter === 'function' && window.AndroidBridge.getPreferredPrinter()));
   const printerName = state.printerConfig?.bluetoothName || state.printerConfig?.bluetoothAddress || 'Printer Kasir';
+
+  if (mode === 'windows_silent_usb') {
+    const usbLabel = escapeHtml(extra?.label || 'Printer USB (RPP02N / POS-58)');
+    if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0';
+    if (icon) icon.textContent = 'bolt';
+    if (title) title.textContent = 'Cetak USB Tanpa Dialog (Seperti Bluetooth)';
+    if (subtitle) subtitle.textContent = 'Penyesuaian khusus PWA di Laptop / PC Windows';
+    if (msg) {
+      msg.innerHTML = `<b>${usbLabel}</b> sedang memakai Driver Printer Windows (<code>usbprint</code>), sehingga browser Chrome/Edge selalu memunculkan dialog cetak. Gunakan salah satu cara di bawah agar langsung cetak tanpa dialog:`;
+    }
+    if (list) {
+      list.innerHTML = `
+        <li class="flex items-start gap-2.5 text-xs text-stone-700">
+          <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+          <span><strong>Tetap Pakai Driver RPP02N (Paling Mudah):</strong> Setel RPP02N sebagai <strong>Default Printer</strong> di Windows (kertas 58mm), tutup semua jendela PWA/Chrome/Edge, klik kanan shortcut <strong>Aristotle POS</strong> &gt; <strong>Properties</strong> &gt; tambahkan spasi lalu <code>--kiosk-printing</code> di akhir kolom <strong>Target</strong> &gt; <strong>OK</strong>.</span>
+        </li>
+        <li class="flex items-start gap-2.5 text-xs text-stone-700">
+          <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-900 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+          <span><strong>Pakai Port COM / USB Serial:</strong> Jika kabel USB printer memunculkan <strong>Port COM</strong> (misal COM3/COM4), klik <strong>Coba Port COM</strong> di bawah agar mencetak langsung dari browser tanpa dialog.</span>
+        </li>
+        <li class="flex items-start gap-2.5 text-xs text-stone-700">
+          <span class="w-5 h-5 rounded-full bg-stone-200 text-stone-800 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+          <span><strong>WebUSB Murni (WinUSB):</strong> Mode WebUSB langsung juga bebas dialog jika driver USB interface diubah ke <strong>WinUSB</strong> (via Zadig), namun driver RPP02N Windows biasa akan digantikan.</span>
+        </li>
+      `;
+    }
+    if (statusBox && statusText) {
+      const statusIcon = document.getElementById('usbTroubleStatusIcon');
+      if (statusIcon) statusIcon.textContent = 'bolt';
+      statusBox.className = 'p-3 rounded-2xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-medium flex items-start gap-2.5';
+      statusText.innerHTML = `
+        <div class="flex flex-col gap-2 w-full">
+          <div class="font-bold text-[11px] leading-snug">Aksi Cepat Setup Windows PWA:</div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button type="button" onclick="KasirApp.copyKioskPrintingFlag()"
+              class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-black transition cursor-pointer">
+              Salin --kiosk-printing
+            </button>
+            <button type="button" onclick="KasirApp.closeUsbTroubleshootModal(); KasirApp.connectSerialPrinter(true);"
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-[11px] font-black transition cursor-pointer">
+              Coba Port COM / Serial
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    if (primaryBtn) {
+      primaryBtn.className = 'flex-1 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs shadow-md transition active:scale-95 flex items-center justify-center gap-1.5';
+      primaryBtn.onclick = () => { copyKioskPrintingFlag(); };
+      if (primaryBtnIcon) primaryBtnIcon.textContent = 'content_copy';
+      if (primaryBtnText) primaryBtnText.textContent = 'Salin --kiosk-printing';
+    }
+    modal.classList.remove('hidden');
+    return;
+  }
 
   if (mode === 'mobile_no_usb' || mode === 'mobile') {
     if (iconBox) iconBox.className = 'w-11 h-11 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center shrink-0';
@@ -2455,6 +2565,27 @@ export function closeUsbTroubleshootModal() {
   if (modal) modal.classList.add('hidden');
 }
 
+export function openUsbSilentPrintGuide(label = '') {
+  openUsbTroubleshootModal('windows_silent_usb', { label });
+}
+
+export function handlePrinterMethodSelectChange() {
+  renderPrinterList();
+}
+
+export async function copyKioskPrintingFlag() {
+  const flag = '--kiosk-printing';
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(flag);
+      showToast('Flag "--kiosk-printing" tersalin! Tempel di Target shortcut PWA (beri spasi di depan).', 'success', 4500);
+      return true;
+    }
+  } catch (_) {}
+  window.prompt('Salin flag berikut lalu tempel di akhir kolom Target shortcut Chrome/Edge PWA:', flag);
+  return false;
+}
+
 /**
  * Koneksi ke Printer via Web Serial (USB Port di PC) atau Native USB Host (di Android APK)
  */
@@ -2515,9 +2646,8 @@ export async function connectSerialPrinter(addToList = false) {
     } else {
       renderPrinterList();
     }
-    const sel = document.getElementById('printerMethodSelect');
-    if (sel) sel.value = 'serial';
-    showToast('Berhasil terhubung ke Printer Serial (COM / USB)!', 'success');
+    syncDesktopMethodState('serial');
+    showToast('Berhasil terhubung ke Printer Serial (COM / USB)! Langsung cetak tanpa dialog.', 'success');
     return true;
   } catch (err) {
     if (err.name === 'NotFoundError' || err.message?.includes('No port selected')) {
@@ -2753,6 +2883,9 @@ export function isLocalPrinterReady() {
   if (serialWriter && serialPort && serialPort.writable) {
     return true;
   }
+  if (!isMobileBrowser() && getPrinterList().some(p => p && p.enabled && ['browser', 'webusb', 'serial', 'bluetooth'].includes(p.transport))) {
+    return true;
+  }
   return false;
 }
 
@@ -2935,15 +3068,35 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets, se
   }
 }
 
+function resolveDesktopPrintMethod(rawMethod) {
+  if (window.AndroidBridge || isMobileBrowser()) return rawMethod || 'browser';
+  const receiptTargets = getPrintersByRole('receipt');
+  const findActiveDirectTransport = () => {
+    if (usbDevice && usbDevice.opened && usbEndpointOut !== null) return 'webusb';
+    if (serialWriter && serialPort && serialPort.writable) return 'serial';
+    if (bluetoothCharacteristic && bluetoothDevice?.gatt?.connected) return 'bluetooth';
+    const listed = receiptTargets.find(p => ['webusb', 'serial', 'bluetooth'].includes(p.transport));
+    return listed ? listed.transport : null;
+  };
+  if (rawMethod === 'rawbt' || !rawMethod) {
+    return findActiveDirectTransport() || 'browser';
+  }
+  if (rawMethod === 'browser') {
+    const hasBrowserReceipt = receiptTargets.some(p => p.transport === 'browser');
+    if (!hasBrowserReceipt && receiptTargets.length > 0) {
+      return findActiveDirectTransport() || 'browser';
+    }
+  }
+  return rawMethod;
+}
+
 function getEffectivePrinterConfig() {
   const base = state.printerConfig || {};
   const modal = document.getElementById('printerConfigModal');
   const rawMethod = (modal && !modal.classList.contains('hidden'))
     ? (document.getElementById('printerMethodSelect')?.value || base.printMethod || 'browser')
     : (base.printMethod || 'browser');
-  const resolvedMethod = (!window.AndroidBridge && !isMobileBrowser() && rawMethod === 'rawbt')
-    ? 'browser'
-    : rawMethod;
+  const resolvedMethod = resolveDesktopPrintMethod(rawMethod);
 
   if (!modal || modal.classList.contains('hidden')) {
     return resolvedMethod === base.printMethod ? base : { ...base, printMethod: resolvedMethod };
@@ -3243,6 +3396,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('Bluetooth print gagal:', e);
         if (!isMobileBrowser()) {
+          showToast('Printer Bluetooth terputus — membuka dialog cetak browser agar struk tetap keluar.', 'info', 3500);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
@@ -3259,6 +3413,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('WebUSB print gagal:', e);
         if (!isMobileBrowser()) {
+          showToast('WebUSB belum aktif — membuka dialog cetak Windows. Gunakan Port COM / --kiosk-printing untuk cetak tanpa dialog.', 'info', 4500);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
@@ -3275,6 +3430,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('Serial print gagal:', e);
         if (!isMobileBrowser()) {
+          showToast('Port COM/Serial belum terhubung — membuka dialog cetak Windows.', 'info', 4000);
           triggerBrowserPrint('receipt', cfg.paperWidth);
           return true;
         }
