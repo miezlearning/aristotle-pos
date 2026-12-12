@@ -195,7 +195,7 @@ html.fonts-loading .material-symbols-rounded {
 .receipt-divider {
   width: 100%;
   border-top: 1px dashed #d6d3d1;
-  margin: 2px 0;
+  margin: 0;
 }
 
 .receipt-divider.receipt-divider-star {
@@ -400,7 +400,7 @@ html.fonts-loading .material-symbols-rounded {
   .receipt-divider {
     border-color: #000000 !important;
     color: #000000 !important;
-    margin: 2px 0 !important;
+    margin: 0 !important;
   }
 
   .receipt-divider.receipt-divider-star {

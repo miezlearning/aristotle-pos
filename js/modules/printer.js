@@ -564,7 +564,6 @@ export function getDividerString(style, width = 32) {
 export function generateReceiptPlainText(tx, customConfig = null) {
   const cfg = customConfig || state.printerConfig || {};
   const width = cfg.paperWidth === '80mm' ? 48 : 32;
-  const sectionSpacing = cfg.sectionSpacing !== undefined ? Number(cfg.sectionSpacing) : 1;
   const dividerStyle = cfg.dividerStyle || 'dashed';
   const itemStyle = cfg.itemPriceStyle || 'compact';
   const divider = getDividerString(dividerStyle, width);
@@ -606,9 +605,6 @@ export function generateReceiptPlainText(tx, customConfig = null) {
   if (address) lines.push(padCenter(address));
   if (phone) lines.push(padCenter(phone));
   lines.push(padCenter(`No. Kwitansi   #${tx.id ? tx.id.replace('TX-', '') : '001'}`));
-  if (sectionSpacing > 0) {
-    for (let s = 0; s < sectionSpacing; s++) lines.push('');
-  }
 
   // 2. Waktu Pesan & Kasir
   lines.push(padBetween('Waktu Pesan', txDate));
@@ -705,9 +701,6 @@ export function generateReceiptPlainText(tx, customConfig = null) {
     lines.push(padBetween(`${tx.tax.label || 'PBJT'} (${tx.tax.taxPct}%)`, `+${formatRp(tx.tax.taxAmt)}`));
   }
   lines.push(padBetween('TOTAL', formatRp(tx.total)));
-  if (sectionSpacing > 0) {
-    for (let s = 0; s < sectionSpacing; s++) lines.push('');
-  }
 
   if (method === 'TUNAI') {
     lines.push(padBetween('Cash', formatRp(tx.cashGiven || tx.total)));
@@ -720,9 +713,7 @@ export function generateReceiptPlainText(tx, customConfig = null) {
   }
 
   // 5. Info Sosmed & Ucapan Terima Kasih (Center)
-  if (sectionSpacing > 0) {
-    for (let s = 0; s < sectionSpacing; s++) lines.push('');
-  }
+  lines.push(divider);
   if (cfg.footerSocial) {
     lines.push(padCenter(cfg.footerSocial));
   }
@@ -731,7 +722,6 @@ export function generateReceiptPlainText(tx, customConfig = null) {
   // Watermark Khusus Akun Demo
   const licStatusText = getStoreLicenseStatus(state.storeId);
   if (!licStatusText.isLicensed) {
-    lines.push('');
     lines.push(padCenter('** AKUN DEMO PERCOBAAN **'));
     lines.push(padCenter('Aristotle POS - Maksimal 25 Tx'));
   }
@@ -829,7 +819,6 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   const width = cfg.paperWidth === '80mm' ? 48 : 32;
   const divider = getDividerString(cfg.dividerStyle || 'dashed', width) + '\n';
   const sectionSpacing = cfg.sectionSpacing !== undefined ? Number(cfg.sectionSpacing) : 1;
-  const gap = '\n'.repeat(sectionSpacing);
   const itemStyle = cfg.itemPriceStyle || 'compact';
 
   // Sesuaikan kerapatan baris (Line Pitch) native printer ESC/POS
@@ -853,7 +842,6 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   if (address) addText(address + '\n');
   if (phone) addText(phone + '\n');
   addText(`No. Kwitansi   #${tx.id ? tx.id.replace('TX-', '') : '001'}\n`);
-  if (sectionSpacing > 0) addText(gap);
 
   // 5. Waktu & Kasir (Align Left)
   addBytes(0x1B, 0x61, 0x00); // Align Left
@@ -953,7 +941,6 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   addBytes(0x1B, 0x45, 0x01); // Bold ON
   addText(padBetween('TOTAL', formatRp(tx.total), width) + '\n');
   addBytes(0x1B, 0x45, 0x00); // Bold OFF
-  if (sectionSpacing > 0) addText(gap);
 
   // 8. Cash / QRIS & Kembalian
   if (method === 'TUNAI') {
@@ -967,7 +954,8 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   }
 
   // 9. Info Sosmed & Ucapan Terima Kasih (Align Center)
-  if (sectionSpacing > 0) addText(gap);
+  addBytes(0x1B, 0x61, 0x00); // Align Left
+  addText(divider);
   addBytes(0x1B, 0x61, 0x01); // Align Center
   if (social) {
     addText(social + '\n');
@@ -980,7 +968,7 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   const licStatusEsc = getStoreLicenseStatus(state.storeId);
   if (!licStatusEsc.isLicensed) {
     addBytes(0x1B, 0x61, 0x01); // Align Center
-    addText('\n** AKUN DEMO PERCOBAAN **\n');
+    addText('** AKUN DEMO PERCOBAAN **\n');
     addText('Aristotle POS - Maksimal 25 Tx\n');
   }
 
@@ -1187,6 +1175,15 @@ export function buildKitchenTicketEscPosBytes(tx, kickDrawer = false) {
   // 1. Inisialisasi printer (ESC @ dan PC437)
   addBytes(0x1B, 0x40);
   addBytes(0x1B, 0x74, 0x00);
+
+  const kitchenSpacing = cfg.sectionSpacing !== undefined ? Number(cfg.sectionSpacing) : 1;
+  if (kitchenSpacing === 0) {
+    addBytes(0x1B, 0x33, 24);
+  } else if (kitchenSpacing === 2) {
+    addBytes(0x1B, 0x33, 34);
+  } else {
+    addBytes(0x1B, 0x32);
+  }
 
   // Jika diminta buka laci kasir saat cetak tiket dapur
   if (kickDrawer) {
@@ -3800,7 +3797,7 @@ export function renderPrintableReceiptArea(tx, cfg = null) {
     if (sectionSpacing === 0) {
       printArea.classList.add('gap-1', 'leading-tight');
     } else if (sectionSpacing === 2) {
-      printArea.classList.add('gap-3', 'leading-relaxed');
+      printArea.classList.add('gap-2', 'leading-relaxed');
     } else {
       printArea.classList.add('gap-1.5', 'leading-normal');
     }
@@ -4328,7 +4325,7 @@ function _renderLiveReceiptPreviewInternal() {
     if (sectionSpacing === 0) {
       livePaper.classList.add('gap-1', 'leading-tight');
     } else if (sectionSpacing === 2) {
-      livePaper.classList.add('gap-3', 'leading-relaxed');
+      livePaper.classList.add('gap-2', 'leading-relaxed');
     } else {
       livePaper.classList.add('gap-1.5', 'leading-normal');
     }
@@ -5172,6 +5169,15 @@ export async function buildShiftZReportEscPosBytes(shiftSummary) {
   addBytes(0x1B, 0x40);
   addBytes(0x1B, 0x74, 0x00);
 
+  const zSpacing = cfg.sectionSpacing !== undefined ? Number(cfg.sectionSpacing) : 1;
+  if (zSpacing === 0) {
+    addBytes(0x1B, 0x33, 24);
+  } else if (zSpacing === 2) {
+    addBytes(0x1B, 0x33, 34);
+  } else {
+    addBytes(0x1B, 0x32);
+  }
+
   const storeName = cfg.headerStoreName || state.storeProfile?.name || 'TOKO UTAMA';
   const cashier = shiftSummary.cashierName || state.auth?.ownerName || 'Kasir';
 
@@ -5245,9 +5251,10 @@ export async function buildShiftZReportEscPosBytes(shiftSummary) {
   addBytes(0x1B, 0x61, 0x01); // Center
   addText('Dicetak Otomatis • Aristotle POS\n\n');
   addText('(___________________)\n');
-  addText(`Ttd. Kasir (${cashier})\n\n`);
+  addText(`Ttd. Kasir (${cashier})\n`);
 
-  addBytes(0x1B, 0x64, 0x03); // Feed 3 baris
+  const zFeeds = Math.max(1, Math.min(3, Number(cfg.feedLines !== undefined ? cfg.feedLines : 1)));
+  addBytes(0x1B, 0x64, zFeeds);
   return new Uint8Array(commands);
 }
 
