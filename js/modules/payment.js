@@ -829,28 +829,28 @@ export async function completeTransaction() {
           printKitchenTicket(newTx, false);
           setTimeout(() => {
             printReceipt(newTx, shouldKick);
-          }, 700);
-        }, 300);
+          }, 250);
+        }, 40);
       } else if (printerCfg.autoPrintKitchen) {
         setTimeout(() => {
           printKitchenTicket(newTx, shouldKick);
           if (shouldKick) {
-            setTimeout(() => kickCashDrawer(), 500);
+            setTimeout(() => kickCashDrawer(), 200);
           }
-        }, 300);
+        }, 40);
       } else if (printerCfg.autoPrint) {
         setTimeout(() => {
           printReceipt(newTx, shouldKick);
-        }, 300);
+        }, 40);
       } else if (shouldKick) {
         setTimeout(() => {
           kickCashDrawer();
-        }, 300);
+        }, 40);
       }
     } else {
       // Perangkat HP tanpa printer aktif: Lewati pencetakan agar tidak memicu Print Spooler Android
       if (shouldKick) {
-        setTimeout(() => kickCashDrawer(), 300);
+        setTimeout(() => kickCashDrawer(), 40);
       }
       if (printerCfg.autoPrint || printerCfg.autoPrintKitchen) {
         console.log('Cetak otomatis dilewati: printer belum terhubung di perangkat HP ini.');

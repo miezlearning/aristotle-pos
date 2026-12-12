@@ -26,6 +26,9 @@ let bluetoothDevice = null;
 let bluetoothCharacteristic = null;
 let serialPort = null;
 let serialWriter = null;
+let usbDevice = null;
+let usbEndpointOut = null;
+let usbInterfaceNumber = null;
 
 // Listener hasil print & drawer asinkron dari Native Android Bridge (Zero UI Freeze)
 let lastNativeBluetoothError = '';
@@ -317,6 +320,9 @@ export async function probePrinterEntry(id) {
   if (!window.AndroidBridge || typeof window.AndroidBridge.probeBluetoothPrinterAsync !== 'function') {
     if (entry.transport === 'browser') {
       showToast(`${entry.name || 'Printer USB'}: siap dipakai lewat dialog cetak browser.`, 'success', 3000);
+    } else if (entry.transport === 'webusb') {
+      const ok = Boolean(usbDevice && usbDevice.opened && usbEndpointOut !== null);
+      showToast(ok ? `${entry.name}: WebUSB terhubung.` : `${entry.name}: WebUSB belum tersambung.`, ok ? 'success' : 'warning', 3000);
     } else if (entry.transport === 'serial') {
       const ok = Boolean(serialWriter && serialPort && serialPort.writable);
       showToast(ok ? `${entry.name}: port USB Serial terhubung.` : `${entry.name}: port USB Serial belum tersambung.`, ok ? 'success' : 'warning', 3000);
@@ -1592,6 +1598,18 @@ export async function testPrinterEntry(id) {
     }
     return await testPrintReceipt();
   }
+  if (entry.transport === 'webusb') {
+    showToast(`Tes ke ${entry.name || 'WebUSB'}...`, 'info', 1500);
+    try {
+      await sendWebUsbData(buildPrinterSelfTestBytes(entry));
+      recordPrintResult(entry.address, true);
+      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+    } catch (e) {
+      recordPrintResult(entry.address, false);
+      showToast(`Tes gagal: ${e.message || 'Printer WebUSB tidak terhubung.'}`, 'error', 3500);
+    }
+    return;
+  }
   if (entry.transport === 'serial') {
     showToast(`Tes ke ${entry.name || 'USB Serial'}...`, 'info', 1500);
     try {
@@ -1642,6 +1660,14 @@ export function renderPrinterList() {
           <p class="text-[10.5px] text-stone-600">Pakai driver printer yang sudah terinstal di Windows via dialog cetak</p>
         </div>
       </button>
+      <button type="button" onclick="KasirApp.connectWebUsbPrinter(true)"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-sky-700 shrink-0">usb</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Kabel USB Direct (WebUSB — Deteksi Semua USB)</p>
+          <p class="text-[10.5px] text-stone-600">Cari & sandingkan printer USB langsung di dialog browser</p>
+        </div>
+      </button>
       <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
         class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-2.5 transition cursor-pointer">
         <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">cable</span>
@@ -1676,8 +1702,8 @@ export function renderPrinterList() {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
     const transportBadge = entry.transport === 'browser'
       ? 'Driver Windows (USB)'
-      : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth');
-    const iconName = entry.transport === 'browser' ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
+      : (entry.transport === 'webusb' ? 'WebUSB Direct' : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth'));
+    const iconName = (entry.transport === 'browser' || entry.transport === 'webusb') ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
     let statusHtml = '';
     if (probingPrinterId === entry.id) {
       statusHtml = `<p class="text-[10.5px] text-sky-700 font-bold flex items-center gap-1 mt-0.5"><span class="material-symbols-rounded text-xs animate-spin">sync</span>Cek sambungan...</p>`;
@@ -1827,23 +1853,26 @@ export async function connectBluetoothPrinter(addToList = false) {
     showToast(`Menghubungkan ke ${bluetoothDevice.name || 'Printer'}...`, 'info');
     const server = await bluetoothDevice.gatt.connect();
     
-    // Cari characteristic yang writable di seluruh service
+    // Cari characteristic yang writable: utamakan writeWithoutResponse agar cetak cepat tanpa delay ACK
     const services = await server.getPrimaryServices();
-    for (const service of services) {
+    let fallbackWriteChar = null;
+    bluetoothCharacteristic = null;
+    await Promise.all(services.map(async (service) => {
       try {
         const characteristics = await service.getCharacteristics();
         for (const char of characteristics) {
-          if (char.properties.write || char.properties.writeWithoutResponse) {
+          if (char.properties.writeWithoutResponse && !bluetoothCharacteristic) {
             bluetoothCharacteristic = char;
-            break;
+          } else if (char.properties.write && !fallbackWriteChar) {
+            fallbackWriteChar = char;
           }
         }
       } catch (_) {}
-      if (bluetoothCharacteristic) break;
-    }
+    }));
+    if (!bluetoothCharacteristic) bluetoothCharacteristic = fallbackWriteChar;
 
     if (!bluetoothCharacteristic) {
-      throw new Error('Printer tidak menyediakan port tulis BLE. Di Windows Laptop, silakan gunakan tombol "Pilih Port USB" (COM10).');
+      throw new Error('Printer tidak menyediakan port tulis BLE. Di Windows Laptop, silakan gunakan kabel USB.');
     }
 
     updatePrinterStatusBadge('bluetooth', bluetoothDevice.name || 'Bluetooth Printer');
@@ -1858,11 +1887,20 @@ export async function connectBluetoothPrinter(addToList = false) {
       const sel = document.getElementById('printerMethodSelect');
       if (sel) sel.value = 'bluetooth';
     }
+    updatePrinterUIStatus(true);
     showToast(`Terhubung ke printer: ${bluetoothDevice.name || 'Printer Thermal'}`, 'success');
     return true;
   } catch (err) {
     btPickerAddMode = false;
     if (err.name === 'NotFoundError' || err.message?.includes('User cancelled') || err.message?.includes('cancelled')) {
+      try {
+        if (navigator.bluetooth && typeof navigator.bluetooth.getAvailability === 'function') {
+          const avail = await navigator.bluetooth.getAvailability();
+          if (!avail && !isMobileBrowser()) {
+            showToast('Bluetooth laptop/PC tidak aktif atau tidak tersedia.', 'warning', 4000);
+          }
+        }
+      } catch (_) {}
       return false; // Pengguna membatalkan dialog
     }
     
@@ -1887,9 +1925,33 @@ export async function connectBluetoothPrinter(addToList = false) {
 }
 
 /**
- * Kirim data raw ke printer Bluetooth
+ * Kirim data raw ke printer Bluetooth (dioptimalkan tanpa delay berlebih)
  */
 async function sendBluetoothData(bytes) {
+  if (bluetoothDevice && bluetoothDevice.gatt && !bluetoothDevice.gatt.connected) {
+    try {
+      const server = await bluetoothDevice.gatt.connect();
+      const services = await server.getPrimaryServices();
+      let fallbackChar = null;
+      bluetoothCharacteristic = null;
+      await Promise.all(services.map(async (service) => {
+        try {
+          const chars = await service.getCharacteristics();
+          for (const char of chars) {
+            if (char.properties.writeWithoutResponse && !bluetoothCharacteristic) {
+              bluetoothCharacteristic = char;
+            } else if (char.properties.write && !fallbackChar) {
+              fallbackChar = char;
+            }
+          }
+        } catch (_) {}
+      }));
+      if (!bluetoothCharacteristic) bluetoothCharacteristic = fallbackChar;
+    } catch (_) {
+      bluetoothCharacteristic = null;
+    }
+  }
+
   if (!bluetoothCharacteristic) {
     const ok = await connectBluetoothPrinter();
     if (!ok) {
@@ -1898,11 +1960,39 @@ async function sendBluetoothData(bytes) {
   }
 
   try {
-    const CHUNK_SIZE = 100;
-    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
-      const chunk = bytes.slice(i, i + CHUNK_SIZE);
-      await bluetoothCharacteristic.writeValue(chunk);
-      await new Promise(r => setTimeout(r, 25)); // Buffer safety delay
+    const canWriteNoResp = Boolean(
+      bluetoothCharacteristic.properties?.writeWithoutResponse
+      && typeof bluetoothCharacteristic.writeValueWithoutResponse === 'function'
+    );
+    let chunkSize = 120;
+    const writeChunk = async (chunk) => {
+      if (canWriteNoResp) {
+        await bluetoothCharacteristic.writeValueWithoutResponse(chunk);
+      } else {
+        await bluetoothCharacteristic.writeValue(chunk);
+      }
+    };
+
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      const chunk = bytes.slice(i, i + chunkSize);
+      try {
+        await writeChunk(chunk);
+      } catch (chunkErr) {
+        // Jika MTU device kecil (misal 20 byte), otomatis perkecil chunk dan lanjut
+        if (chunkSize > 20) {
+          chunkSize = 20;
+          for (let j = 0; j < chunk.length; j += 20) {
+            await writeChunk(chunk.slice(j, j + 20));
+            if (canWriteNoResp) await new Promise(r => setTimeout(r, 4));
+          }
+          continue;
+        }
+        throw chunkErr;
+      }
+      // writeValue() sudah menunggu ACK GATT; hanya beri jeda mikro 6ms untuk writeWithoutResponse
+      if (canWriteNoResp && i + chunkSize < bytes.length) {
+        await new Promise(r => setTimeout(r, 6));
+      }
     }
     return true;
   } catch (e) {
@@ -1910,6 +2000,159 @@ async function sendBluetoothData(bytes) {
     bluetoothCharacteristic = null;
     throw e;
   }
+}
+
+function findWebUsbOutEndpoint(device) {
+  if (!device || !device.configuration || !Array.isArray(device.configuration.interfaces)) return null;
+  let fallback = null;
+  for (const iface of device.configuration.interfaces) {
+    for (const alt of iface.alternates || []) {
+      for (const ep of alt.endpoints || []) {
+        if (ep.direction === 'out' && ep.type === 'bulk') {
+          if (alt.interfaceClass === 7) {
+            return { interfaceNumber: iface.interfaceNumber, alternateSetting: alt.alternateSetting, endpointNumber: ep.endpointNumber };
+          }
+          if (!fallback) {
+            fallback = { interfaceNumber: iface.interfaceNumber, alternateSetting: alt.alternateSetting, endpointNumber: ep.endpointNumber };
+          }
+        }
+      }
+    }
+  }
+  return fallback;
+}
+
+async function openAndClaimWebUsbDevice(device) {
+  if (!device) return false;
+  if (!device.opened) {
+    await device.open();
+  }
+  if (!device.configuration) {
+    await device.selectConfiguration(1);
+  }
+  const ep = findWebUsbOutEndpoint(device);
+  if (!ep) {
+    throw new Error('Perangkat USB ini tidak memiliki endpoint printer (Bulk OUT).');
+  }
+  await device.claimInterface(ep.interfaceNumber);
+  if (ep.alternateSetting > 0 && typeof device.selectAlternateInterface === 'function') {
+    try { await device.selectAlternateInterface(ep.interfaceNumber, ep.alternateSetting); } catch (_) {}
+  }
+  usbDevice = device;
+  usbInterfaceNumber = ep.interfaceNumber;
+  usbEndpointOut = ep.endpointNumber;
+  return true;
+}
+
+export async function autoReconnectWebUsb() {
+  if (typeof navigator === 'undefined' || !navigator.usb) return false;
+  try {
+    const devices = await navigator.usb.getDevices();
+    if (devices && devices.length > 0) {
+      for (const dev of devices) {
+        try {
+          await openAndClaimWebUsbDevice(dev);
+          updatePrinterStatusBadge('usb', dev.productName || 'WebUSB Printer');
+          updatePrinterUIStatus(true);
+          return true;
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  return false;
+}
+
+export async function connectWebUsbPrinter(addToList = false) {
+  if (window.AndroidBridge) {
+    return connectSerialPrinter(addToList);
+  }
+  if (!navigator.usb) {
+    showToast('Browser tidak mendukung WebUSB. Gunakan Chrome/Edge via HTTPS atau pilih Driver Windows.', 'warning', 4000);
+    return false;
+  }
+  try {
+    const selected = await navigator.usb.requestDevice({ filters: [] });
+    if (!selected) return false;
+    const usbLabel = (selected.productName || selected.manufacturerName || 'Printer USB').trim();
+    try {
+      await openAndClaimWebUsbDevice(selected);
+    } catch (claimErr) {
+      const msg = (claimErr?.message || '').toLowerCase();
+      const lockedByWindowsDriver = claimErr?.name === 'SecurityError' || claimErr?.name === 'NetworkError' || msg.includes('access denied') || msg.includes('claim') || msg.includes('protected');
+      if (lockedByWindowsDriver && !isMobileBrowser()) {
+        showDesktopAddChooser = false;
+        const addr = `windows-usb-${selected.vendorId || 0}-${selected.productId || 0}`;
+        const hasWinEntry = getPrinterList().some(p => p && p.transport === 'browser');
+        if (!hasWinEntry) {
+          addPrinterEntry({
+            name: `${usbLabel} (Driver Win)`.slice(0, 32),
+            address: 'windows-usb-driver',
+            transport: 'browser'
+          });
+        }
+        const sel = document.getElementById('printerMethodSelect');
+        if (sel) sel.value = 'browser';
+        if (!state.printerConfig) state.printerConfig = {};
+        state.printerConfig.printMethod = 'browser';
+        try { savePrinterConfig(state.printerConfig); } catch (_) {}
+        renderPrinterList();
+        updatePrinterUIStatus(true);
+        showToast(`${usbLabel} terdeteksi! Karena memakai Driver Windows, otomatis disetel ke Driver Windows / Dialog Browser.`, 'info', 5500);
+        return true;
+      }
+      throw claimErr;
+    }
+
+    showDesktopAddChooser = false;
+    const addr = `webusb:${selected.vendorId}:${selected.productId}`;
+    const hasEntry = getPrinterList().some(p => p && p.address === addr);
+    if (addToList || !hasEntry) {
+      addPrinterEntry({
+        name: usbLabel.slice(0, 32),
+        address: addr,
+        transport: 'webusb'
+      });
+    } else {
+      renderPrinterList();
+    }
+    const sel = document.getElementById('printerMethodSelect');
+    if (sel) sel.value = 'webusb';
+    if (!state.printerConfig) state.printerConfig = {};
+    state.printerConfig.printMethod = 'webusb';
+    try { savePrinterConfig(state.printerConfig); } catch (_) {}
+    updatePrinterStatusBadge('usb', usbLabel);
+    updatePrinterUIStatus(true);
+    showToast(`Printer USB terhubung langsung (WebUSB): ${usbLabel}`, 'success', 3500);
+    return true;
+  } catch (err) {
+    if (err.name === 'NotFoundError' || err.message?.includes('No device selected')) {
+      return false;
+    }
+    console.warn('WebUSB connection warning:', err);
+    showToast(`USB: ${err.message || 'Gagal menyambungkan USB'}`, 'warning', 4000);
+    return false;
+  }
+}
+
+async function sendWebUsbData(bytes) {
+  if (!usbDevice || !usbDevice.opened || usbEndpointOut === null) {
+    const reconnected = await autoReconnectWebUsb();
+    if (!reconnected) {
+      const ok = await connectWebUsbPrinter(true);
+      if (!ok || !usbDevice || usbEndpointOut === null) {
+        throw new Error('Printer WebUSB tidak terhubung.');
+      }
+    }
+  }
+  const CHUNK_SIZE = 512;
+  for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    const chunk = bytes.slice(i, i + CHUNK_SIZE);
+    const res = await usbDevice.transferOut(usbEndpointOut, chunk);
+    if (res && res.status !== 'ok') {
+      throw new Error(`Transfer USB gagal (${res.status})`);
+    }
+  }
+  return true;
 }
 
 /**
@@ -1936,8 +2179,13 @@ export async function autoReconnectSerial() {
 }
 
 // Inisialisasi auto-reconnect saat script dimuat
-if (typeof navigator !== 'undefined' && navigator.serial) {
-  setTimeout(() => { autoReconnectSerial().catch(() => {}); }, 500);
+if (typeof navigator !== 'undefined') {
+  if (navigator.serial) {
+    setTimeout(() => { autoReconnectSerial().catch(() => {}); }, 400);
+  }
+  if (navigator.usb) {
+    setTimeout(() => { autoReconnectWebUsb().catch(() => {}); }, 450);
+  }
 }
 
 // ==================== USB SERIAL PRINTER TROUBLESHOOT MODAL ====================
@@ -2379,6 +2627,9 @@ export function isLocalPrinterReady() {
   if (bluetoothCharacteristic && bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
     return true;
   }
+  if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
+    return true;
+  }
   if (serialWriter && serialPort && serialPort.writable) {
     return true;
   }
@@ -2471,7 +2722,18 @@ export async function executeDirectLocalKickDrawer() {
     }
   }
 
-  // 2. Mode USB Serial
+  // 2. Mode USB (WebUSB / USB Serial)
+  if (method === 'webusb') {
+    try {
+      const bytes = buildOpenDrawerBytes();
+      await sendWebUsbData(bytes);
+      showToast('Sinyal terkirim (WebUSB). Cek laci.', 'success');
+      return true;
+    } catch (e) {
+      console.warn('WebUSB kick error:', e);
+      return false;
+    }
+  }
   if (method === 'serial') {
     try {
       const bytes = buildOpenDrawerBytes();
@@ -2755,6 +3017,21 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
       showToast('Gagal cetak: Printer Bluetooth terputus atau belum aktif. Struk aman tersimpan.', 'error', 4000);
       return false;
     }
+  } else if (method === 'webusb') {
+    try {
+      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+      await sendWebUsbData(bytes);
+      showToast('Struk berhasil dicetak (WebUSB)!', 'success');
+      return true;
+    } catch (e) {
+      console.warn('WebUSB print gagal:', e);
+      if (!isMobileBrowser()) {
+        triggerBrowserPrint('receipt', cfg.paperWidth);
+        return true;
+      }
+      showToast('Gagal cetak: Printer WebUSB tidak terdeteksi.', 'warning', 3000);
+      return false;
+    }
   } else if (method === 'serial') {
     try {
       const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
@@ -2866,7 +3143,18 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
     }
   }
 
-  // 3. USB Serial
+  // 3. WebUSB Direct
+  if (method === 'webusb' || (usbDevice && usbDevice.opened && usbEndpointOut !== null)) {
+    try {
+      await sendWebUsbData(bytes);
+      showToast('Tiket dapur tercetak (WebUSB)!', 'success');
+      return true;
+    } catch (e) {
+      console.warn('WebUSB kitchen print note:', e);
+    }
+  }
+
+  // 4. USB Serial
   if (method === 'serial' || serialWriter) {
     try {
       await sendSerialData(bytes);
@@ -3449,6 +3737,22 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (typeof window.AndroidBridge.getConnectedPrinterInfo === 'function') {
       printerName = window.AndroidBridge.getConnectedPrinterInfo();
     }
+  } else {
+    // Deteksi status printer desktop/PWA (WebUSB, USB Serial, Web Bluetooth, atau Driver Windows)
+    if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
+      isUsbConnected = true;
+      usbName = usbDevice.productName || 'WebUSB Printer';
+    } else if (serialWriter && serialPort && serialPort.writable) {
+      isUsbConnected = true;
+      usbName = 'USB Serial (COM)';
+    } else if (bluetoothCharacteristic && bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
+      printerName = bluetoothDevice.name || 'Bluetooth BLE';
+    } else {
+      const winUsb = getPrinterList().find(p => p && p.enabled && p.transport === 'browser');
+      if (winUsb) {
+        printerName = winUsb.name || 'Driver Windows (USB)';
+      }
+    }
   }
 
   // Header badges
@@ -3500,10 +3804,12 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     } else if (isUsbConnected) {
       const uLabel = usbName || 'USB Printer';
       displayName = `USB: ${uLabel}`;
-      badgeHtml = `<span class="text-emerald-700 font-bold text-[11px]">Terhubung (USB Hub)</span>`;
+      badgeHtml = `<span class="text-emerald-700 font-bold text-[11px]">Terhubung (${escapeHtml(uLabel)})</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0';
       cardClass = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2';
-      descText = `Terhubung langsung via USB Hub (${uLabel}). Menerima pesanan cetak dari HP staf.`;
+      descText = window.AndroidBridge
+        ? `Terhubung langsung via USB Hub (${uLabel}). Menerima pesanan cetak dari HP staf.`
+        : `Terhubung langsung via kabel USB (${uLabel}). Siap cetak instan tanpa dialog.`;
       hardwareLabel = `Hardware: ${uLabel}`;
     } else if (hasUsbAttached) {
       displayName = 'USB Terdeteksi';
@@ -5378,7 +5684,19 @@ export async function printShiftZReport(shiftSummary) {
     }
   }
 
-  // 3. Cek koneksi USB Serial
+  // 3. Cek koneksi WebUSB Direct
+  if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
+    try {
+      const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+      await sendWebUsbData(bytes);
+      showToast('Laporan Z tercetak (WebUSB)!', 'success');
+      return true;
+    } catch (e) {
+      console.warn('WebUSB print Z-Report gagal:', e);
+    }
+  }
+
+  // 4. Cek koneksi USB Serial
   if (serialWriter) {
     try {
       const bytes = await buildShiftZReportEscPosBytes(shiftSummary);

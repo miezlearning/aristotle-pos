@@ -3219,6 +3219,8 @@ const KasirApp = {
   probePrinterEntry: printer.probePrinterEntry,
   openDeviceBluetoothSettings: printer.openDeviceBluetoothSettings,
   connectSerialPrinter: printer.connectSerialPrinter,
+  connectWebUsbPrinter: printer.connectWebUsbPrinter,
+  autoReconnectWebUsb: printer.autoReconnectWebUsb,
   autoReconnectSerial: printer.autoReconnectSerial,
   disconnectSerialPrinter: printer.disconnectSerialPrinter,
   disconnectBluetoothPrinter: printer.disconnectBluetoothPrinter,
