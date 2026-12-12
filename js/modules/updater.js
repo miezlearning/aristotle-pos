@@ -68,8 +68,8 @@ export async function checkForAppUpdates(manual = false) {
     const data = await res.json();
     updateInfo = data;
 
-    // Hanya native APK yang otomatis popup bandingkan versionCode.
-    const isNewer = current.isNative
+    // Hanya native app (Android APK / Windows Desktop) yang auto-cek versionCode.
+    const isNewer = (current.isNative || current.isWindowsApp)
       ? (Number(data.versionCode) > Number(current.code))
       : (manual && data.versionName !== current.name);
 
@@ -217,7 +217,9 @@ export function installDownloadedUpdate() {
  */
 export function startAppUpdate() {
   playClick('pop');
-  if (!updateInfo || !updateInfo.apkUrl) {
+  const isWindows = Boolean(window.WindowsBridge) || !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  const targetWinUrl = updateInfo.windowsMsiUrl || updateInfo.windowsSetupUrl || updateInfo.windowsUrl;
+  if (!updateInfo || (!updateInfo.apkUrl && !targetWinUrl)) {
     showToast('Tautan pembaruan tidak valid.', 'error');
     return;
   }
@@ -267,8 +269,24 @@ export function startAppUpdate() {
       a.remove();
       closeUpdateModal();
     }, 1500);
+  } else if (window.WindowsBridge || (isWindows && targetWinUrl)) {
+    const dlUrl = targetWinUrl || updateInfo.apkUrl;
+    const dlName = (dlUrl || '').endsWith('.msi')
+      ? 'Aristotle-POS-Windows.msi'
+      : ((dlUrl || '').includes('Setup') ? 'Aristotle-POS-Setup.exe' : 'Aristotle-POS-Windows.exe');
+    if (statusText) statusText.textContent = 'Mengunduh installer pembaruan Windows...';
+    const a = document.createElement('a');
+    a.href = dlUrl;
+    a.download = dlName;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => {
+      a.remove();
+      closeUpdateModal();
+      showToast('Installer pembaruan Windows sedang diunduh. Jalankan file tersebut setelah selesai.', 'info', 5000);
+    }, 1000);
   } else {
-    // 3. Mode Web Browser / Laptop
+    // 3. Mode Browser HP
     if (statusText) statusText.textContent = 'Mengunduh APK pembaruan via browser...';
     const a = document.createElement('a');
     a.href = updateInfo.apkUrl;

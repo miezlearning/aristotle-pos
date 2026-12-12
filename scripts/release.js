@@ -54,6 +54,8 @@ const updatedVersionData = {
   versionName: targetVersion,
   apkUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS.apk`,
   windowsUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows.exe`,
+  windowsMsiUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows.msi`,
+  windowsSetupUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Setup.exe`,
   changelog: changelog,
   releaseDate: today
 };

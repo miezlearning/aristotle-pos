@@ -52,7 +52,7 @@ public sealed class WindowsBridgeHost : IDisposable
         return $"{v.Major}.{v.Minor}.{v.Build}";
     }
 
-    public int GetAppVersionCode() => 159;
+    public int GetAppVersionCode() => 160;
 
     public string GetInstalledPrinters()
     {

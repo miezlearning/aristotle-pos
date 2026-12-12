@@ -1907,6 +1907,28 @@ export function renderPrinterList() {
           <p class="text-[10.5px] text-stone-600">Pakai bila ingin mencetak lewat Bluetooth nirkabel.</p>
         </div>
       </button>
+    </div>` : (isMobileBrowser() ? `
+    <div class="p-3 rounded-2xl bg-blue-50/80 border border-blue-200 flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black text-blue-950">Pilih sambungan printer di browser HP:</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+      </div>
+      <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Bluetooth</p>
+          <p class="text-[10.5px] text-stone-600">Pasangkan printer Bluetooth langsung dari Chrome di HP.</p>
+        </div>
+      </button>
+      <button type="button" onclick="window.open('https://github.com/miezlearning/aristotle-pos/releases/latest', '_blank', 'noopener,noreferrer')"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">android</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Gunakan Aplikasi Android (APK)</p>
+          <p class="text-[10.5px] text-stone-600">Untuk kabel USB OTG dan semua printer Bluetooth tanpa perlu RawBT.</p>
+        </div>
+      </button>
     </div>` : `
     <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
@@ -1945,7 +1967,7 @@ export function renderPrinterList() {
           <p class="text-[10.5px] text-stone-600">Langsung mencetak tanpa dialog setelah printer dipasangkan.</p>
         </div>
       </button>
-    </div>`
+    </div>`)
   ) : '';
 
   const curMethodVal = document.getElementById('printerMethodSelect')?.value || state.printerConfig?.printMethod || 'browser';
@@ -3059,6 +3081,148 @@ export function isMobileBrowser() {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || !!window.AndroidBridge;
 }
 
+export function getRuntimeEnvironment() {
+  const hasWindows = Boolean(typeof window !== 'undefined' && window.WindowsBridge);
+  const hasAndroid = Boolean(typeof window !== 'undefined' && window.AndroidBridge);
+  const mobileOs = isMobileBrowser();
+  let standalonePwa = false;
+  try {
+    standalonePwa = Boolean(
+      window.matchMedia?.('(display-mode: standalone)')?.matches
+      || window.matchMedia?.('(display-mode: window-controls-overlay)')?.matches
+      || window.navigator?.standalone === true
+    );
+  } catch (_) {}
+
+  if (hasWindows) {
+    return {
+      platform: 'windows-app',
+      isDesktopOS: true,
+      isMobileOS: false,
+      isStandalonePwa: true,
+      label: 'Aplikasi Desktop Windows',
+      summary: 'Printer USB Windows seperti RPP02N mencetak langsung tanpa jendela dialog.'
+    };
+  }
+  if (hasAndroid) {
+    return {
+      platform: 'android-app',
+      isDesktopOS: false,
+      isMobileOS: true,
+      isStandalonePwa: true,
+      label: 'Aplikasi Android (APK)',
+      summary: 'Mendukung printer Bluetooth dan kabel USB OTG langsung tanpa dialog.'
+    };
+  }
+  if (mobileOs) {
+    return {
+      platform: standalonePwa ? 'pwa-mobile' : 'web-mobile',
+      isDesktopOS: false,
+      isMobileOS: true,
+      isStandalonePwa: standalonePwa,
+      label: standalonePwa ? 'PWA Browser HP' : 'Browser HP',
+      summary: 'Mendukung printer Bluetooth dan RawBT. Untuk kabel USB OTG langsung, gunakan Aplikasi Android (APK).'
+    };
+  }
+  return {
+    platform: standalonePwa ? 'pwa-desktop' : 'web-desktop',
+    isDesktopOS: true,
+    isMobileOS: false,
+    isStandalonePwa: standalonePwa,
+    label: standalonePwa ? 'PWA Browser PC' : 'Browser PC',
+    summary: 'Bluetooth langsung mencetak tanpa dialog. Untuk USB RPP02N tanpa dialog, gunakan Aplikasi Windows (.msi / Setup) atau port COM.'
+  };
+}
+
+export function syncRuntimeEnvironmentUI() {
+  const env = getRuntimeEnvironment();
+  const card = document.getElementById('runtimeEnvCard');
+  const icon = document.getElementById('runtimeEnvIcon');
+  const title = document.getElementById('runtimeEnvTitle');
+  const summary = document.getElementById('runtimeEnvSummary');
+  const actionBtn = document.getElementById('runtimeEnvActionBtn');
+
+  if (title) title.textContent = env.label;
+  if (summary) summary.textContent = env.summary;
+  if (icon) {
+    icon.textContent = env.platform === 'windows-app'
+      ? 'desktop_windows'
+      : (env.platform === 'android-app' ? 'android' : (env.isMobileOS ? 'smartphone' : 'language'));
+  }
+  if (card) {
+    card.className = (env.platform === 'windows-app' || env.platform === 'android-app')
+      ? 'bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2'
+      : 'bg-sky-50/70 border border-sky-200 rounded-2xl p-3 flex flex-col gap-2';
+  }
+  if (actionBtn) {
+    if (env.platform === 'windows-app' || env.platform === 'android-app') {
+      actionBtn.classList.add('hidden');
+      actionBtn.onclick = null;
+    } else {
+      actionBtn.classList.remove('hidden');
+      actionBtn.textContent = env.isMobileOS ? 'Unduh APK Android' : 'Unduh Aplikasi Windows';
+      actionBtn.onclick = () => {
+        window.open('https://github.com/miezlearning/aristotle-pos/releases/latest', '_blank', 'noopener,noreferrer');
+      };
+    }
+  }
+
+  const spoolerCard = document.getElementById('androidSpoolerHelpCard');
+  if (spoolerCard) {
+    spoolerCard.classList.toggle('hidden', !env.isMobileOS);
+  }
+
+  const btnBt = document.getElementById('quickBtnBluetooth');
+  const btnBtLabel = document.getElementById('quickBtnBluetoothLabel');
+  const btnUsb = document.getElementById('quickBtnUsb');
+  const btnUsbLabel = document.getElementById('quickBtnUsbLabel');
+  if (btnBt && btnBtLabel && btnUsb && btnUsbLabel) {
+    if (env.platform === 'windows-app') {
+      btnBtLabel.textContent = 'Sambung Bluetooth';
+      btnBt.onclick = () => connectBluetoothPrinter();
+      btnUsbLabel.textContent = 'Pilih Printer USB';
+      btnUsb.onclick = () => connectWebUsbPrinter(true, false);
+    } else if (env.platform === 'android-app') {
+      btnBtLabel.textContent = 'Pilih Bluetooth';
+      btnBt.onclick = () => connectBluetoothPrinter();
+      btnUsbLabel.textContent = 'Sambung USB OTG';
+      btnUsb.onclick = () => connectSerialPrinter();
+    } else if (env.isMobileOS) {
+      btnBtLabel.textContent = 'Sambung Bluetooth';
+      btnBt.onclick = () => connectBluetoothPrinter();
+      btnUsbLabel.textContent = 'Info Kabel USB HP';
+      btnUsb.onclick = () => openUsbTroubleshootModal('mobile_no_usb');
+    } else {
+      btnBtLabel.textContent = 'Sambung Bluetooth';
+      btnBt.onclick = () => connectBluetoothPrinter();
+      btnUsbLabel.textContent = 'Sambung USB';
+      btnUsb.onclick = () => connectWebUsbPrinter(true, true);
+    }
+  }
+
+  const methodSelect = document.getElementById('printerMethodSelect');
+  if (methodSelect) {
+    const allowedByPlatform = {
+      'windows-app': ['winspool', 'bluetooth'],
+      'android-app': ['rawbt', 'browser'],
+      'pwa-mobile': ['bluetooth', 'rawbt', 'browser'],
+      'web-mobile': ['bluetooth', 'rawbt', 'browser'],
+      'pwa-desktop': ['browser', 'serial', 'webusb', 'bluetooth'],
+      'web-desktop': ['browser', 'serial', 'webusb', 'bluetooth']
+    };
+    const allowed = allowedByPlatform[env.platform] || ['browser', 'bluetooth'];
+    Array.from(methodSelect.options || []).forEach(opt => {
+      opt.hidden = !allowed.includes(opt.value);
+    });
+    if (!allowed.includes(methodSelect.value)) {
+      methodSelect.value = allowed[0];
+    }
+    try { syncCustomSelect(methodSelect); } catch (_) {}
+  }
+
+  return env;
+}
+
 /**
  * Buka layar Pengaturan Cetak Android langsung untuk membatalkan antrean Print Spooler yang nyangkut
  */
@@ -3314,7 +3478,10 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets, se
 }
 
 function resolveDesktopPrintMethod(rawMethod) {
-  if (window.AndroidBridge || isMobileBrowser()) return rawMethod || 'browser';
+  if (window.AndroidBridge) return rawMethod || 'rawbt';
+  if (isMobileBrowser()) {
+    return ['winspool', 'webusb', 'serial'].includes(rawMethod) ? 'bluetooth' : (rawMethod || 'bluetooth');
+  }
   const receiptTargets = getPrintersByRole('receipt');
   if (window.WindowsBridge) {
     const hasWinspoolReceipt = receiptTargets.some(p => p.transport === 'winspool');
@@ -5222,19 +5389,19 @@ export function openPrinterConfigModal() {
     ensureWindowsBridgePrinterSeeded();
   }
   if (printMethodSelect) {
-    const winOpt = printMethodSelect.querySelector('option[value="winspool"]');
-    if (winOpt) winOpt.hidden = !window.WindowsBridge;
     if (window.AndroidBridge) {
       printMethodSelect.value = (cfg.printMethod && cfg.printMethod !== 'serial') ? cfg.printMethod : 'rawbt';
     } else if (window.WindowsBridge) {
       printMethodSelect.value = resolveDesktopPrintMethod(cfg.printMethod || 'winspool');
+    } else if (isMobileBrowser() && ['winspool', 'webusb', 'serial'].includes(cfg.printMethod)) {
+      printMethodSelect.value = 'bluetooth';
     } else if (!isMobileBrowser() && (cfg.printMethod === 'rawbt' || cfg.printMethod === 'winspool')) {
       printMethodSelect.value = resolveDesktopPrintMethod(cfg.printMethod);
     } else {
       printMethodSelect.value = cfg.printMethod || 'browser';
     }
-    try { syncCustomSelect(printMethodSelect); } catch (_) {}
   }
+  syncRuntimeEnvironmentUI();
   if (feedLinesSelect) feedLinesSelect.value = String(cfg.feedLines !== undefined ? cfg.feedLines : 1);
   if (sectionSpacingSelect) sectionSpacingSelect.value = String(cfg.sectionSpacing !== undefined ? cfg.sectionSpacing : 1);
   if (dividerStyleSelect) dividerStyleSelect.value = cfg.dividerStyle || 'dashed';

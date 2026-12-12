@@ -217,33 +217,66 @@ jobs:
           $v = (Get-Content version.json -Raw | ConvertFrom-Json)
           echo "version_name=$($v.versionName)" >> $env:GITHUB_OUTPUT
 
-      - name: Publish Standalone Windows EXE
+      - name: Publish Standalone Windows EXE & Installers (MSI + Setup)
         shell: pwsh
         run: |
+          $ver = "${{ steps.win_meta.outputs.version_name }}"
           dotnet publish windows/AristotlePOS.csproj `
             -c Release `
             -r win-x64 `
             --self-contained true `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:Version=${{ steps.win_meta.outputs.version_name }} `
+            -p:Version=$ver `
             -o dist-windows
-          $exe = Join-Path "dist-windows" "Aristotle-POS-Windows.exe"
+          $distDir = (Resolve-Path "dist-windows").Path
+          $exe = Join-Path $distDir "Aristotle-POS-Windows.exe"
           if (-not (Test-Path $exe)) { throw "Aristotle-POS-Windows.exe tidak ditemukan" }
-          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  Aristotle-POS-Windows.exe" | Set-Content (Join-Path "dist-windows" "Aristotle-POS-Windows.exe.sha256") -NoNewline
 
-      - name: Upload Windows EXE to GitHub Artifacts
+          # Build MSI via WiX Toolset v5
+          dotnet tool install --global wix --version 5.0.2
+          $iconPath = (Resolve-Path "windows/app.ico").Path
+          wix build windows/installer/Package.wxs `
+            -arch x64 `
+            -d "AppVersion=$ver" `
+            -d "DistDir=$distDir" `
+            -d "IconPath=$iconPath" `
+            -o (Join-Path $distDir "Aristotle-POS-Windows.msi")
+
+          # Build Wizard Setup EXE via Inno Setup 6
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          if (-not (Test-Path $iscc)) {
+            $cmdIscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+            if ($cmdIscc) { $iscc = $cmdIscc.Source }
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe (Inno Setup) tidak tersedia" }
+          & $iscc "/DAppVersion=$ver" "/DDistDir=$distDir" "windows\installer\AristotlePOS.iss"
+
+          foreach ($fname in @("Aristotle-POS-Windows.exe", "Aristotle-POS-Windows.msi", "Aristotle-POS-Setup.exe")) {
+            $fpath = Join-Path $distDir $fname
+            if (-not (Test-Path $fpath)) { throw "$fname tidak ditemukan" }
+            $hash = (Get-FileHash $fpath -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $fname" | Set-Content (Join-Path $distDir "$fname.sha256") -NoNewline
+          }
+
+      - name: Upload Windows Binaries to GitHub Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: Aristotle-POS-Windows
           path: |
             dist-windows/Aristotle-POS-Windows.exe
             dist-windows/Aristotle-POS-Windows.exe.sha256
+            dist-windows/Aristotle-POS-Windows.msi
+            dist-windows/Aristotle-POS-Windows.msi.sha256
+            dist-windows/Aristotle-POS-Setup.exe
+            dist-windows/Aristotle-POS-Setup.exe.sha256
           retention-days: 30
 
   # ==========================================
-  # JOB 4: Publish GitHub Release (APK + Windows EXE)
+  # JOB 4: Publish GitHub Release (APK + Windows EXE/MSI/Setup)
   # ==========================================
   publish-release:
     needs: [build-apk, build-windows]
@@ -271,13 +304,13 @@ jobs:
           name: Aristotle-POS-APK
           path: release-assets
 
-      - name: Download Windows EXE Artifact
+      - name: Download Windows Artifacts
         uses: actions/download-artifact@v4
         with:
           name: Aristotle-POS-Windows
           path: release-assets
 
-      - name: Publish GitHub Release with APK & Windows EXE
+      - name: Publish GitHub Release with APK & Windows Installers
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel_meta.outputs.tag_name }}
@@ -288,6 +321,10 @@ jobs:
             release-assets/Aristotle-POS.apk.sha256
             release-assets/Aristotle-POS-Windows.exe
             release-assets/Aristotle-POS-Windows.exe.sha256
+            release-assets/Aristotle-POS-Windows.msi
+            release-assets/Aristotle-POS-Windows.msi.sha256
+            release-assets/Aristotle-POS-Setup.exe
+            release-assets/Aristotle-POS-Setup.exe.sha256
           prerelease: false
           draft: false
         env:

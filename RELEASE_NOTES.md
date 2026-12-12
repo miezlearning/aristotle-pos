@@ -1,10 +1,10 @@
-# Aristotle POS v1.2.110 Release Notes
+# Aristotle POS v1.2.111 Release Notes
 
 **Tanggal Rilis:** 2026-12-12
 
 ### Catatan Pembaruan:
-- Tambah aplikasi desktop Windows (.exe) dengan cetak USB RPP02N langsung tanpa dialog
-- Integrasi WindowsBridge untuk struk kasir, tiket dapur, laci, dan Laporan Z
+- Tambah installer Windows (.msi & Setup.exe) otomatis di GitHub Releases
+- Deteksi otomatis platform (.exe Windows, APK Android, & PWA) beserta penyesuaian pembatasan UI printer
 
 ---
 *Pembaruan ini dapat diunduh dan dipasang langsung dari dalam aplikasi (In-App Auto-Updater).*

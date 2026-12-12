@@ -61,6 +61,7 @@ windows/bin/
 windows/obj/
 dist-windows/
 *.exe
+*.msi
 *.sha256
 
 # Temporary & Log Files

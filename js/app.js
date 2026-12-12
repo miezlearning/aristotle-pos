@@ -3204,6 +3204,7 @@ const KasirApp = {
   testDrawerPulseSequence: printer.testDrawerPulseSequence,
   checkDrawerLinkStatus: printer.checkDrawerLinkStatus,
   isLocalPrinterReady: printer.isLocalPrinterReady,
+  getRuntimeEnvironment: printer.getRuntimeEnvironment,
   testPrintReceipt: printer.testPrintReceipt,
   testPrintKitchenTicket: printer.testPrintKitchenTicket,
   connectBluetoothPrinter: printer.connectBluetoothPrinter,
