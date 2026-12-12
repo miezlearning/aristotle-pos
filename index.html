@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="css/tailwind.css?v=1">
 
   <!-- Custom Modular CSS -->
-  <link rel="stylesheet" href="css/style.css?v=18">
+  <link rel="stylesheet" href="css/style.css?v=20">
 
   <!-- QRCode & jsQR CDN for Dynamic QRIS -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -3089,7 +3089,7 @@ Kopi susu 7k"
   <!-- ==================== RECEIPT POPUP MODAL ==================== -->
   <div id="receiptModal"
     class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-    <div
+    <div id="receiptModalCard"
       class="bg-white w-full max-w-[325px] sm:max-w-[335px] rounded-3xl shadow-2xl border border-stone-200/90 p-3.5 sm:p-4 flex flex-col gap-2.5 text-center animate-in zoom-in-95 my-auto max-h-[95vh]">
       
       <!-- Compact Header Banner -->
@@ -3103,28 +3103,32 @@ Kopi susu 7k"
         </div>
       </div>
 
-      <!-- Printable Receipt (Authentic 58mm Thermal Slip Preview) -->
+      <!-- Printable Receipt (Authentic 58mm / 80mm Thermal Slip Preview) -->
       <div id="printArea"
         class="bg-white p-3 rounded-2xl border border-stone-200/90 shadow-2xs text-left text-xs font-sans flex flex-col gap-1.5 max-h-[48vh] overflow-y-auto custom-scrollbar">
-        <div class="text-center pb-1.5 border-b border-stone-300">
+        <div class="text-center pb-1">
           <img id="receiptLogoImg" src="" alt="Logo" class="max-h-10 max-w-[110px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
           <h4 id="receiptStoreName" class="font-black text-xs sm:text-sm uppercase tracking-wide">TOKO SAYA</h4>
           <p class="text-[10px] text-stone-600 font-bold" id="receiptTagline">-- STRUK PEMBELIAN --</p>
-          <p class="text-[9px] text-stone-500" id="receiptAddress">Kota Anda</p>
-          <p class="text-[9px] text-stone-500" id="receiptPhone">Telp/WA: -</p>
-          <div class="flex items-center justify-between text-[9px] text-stone-500 mt-1 pt-1 border-t border-dotted border-stone-300">
-            <span id="receiptTxId">No: #001</span>
+          <p class="text-[9.5px] text-stone-600" id="receiptAddress">Kota Anda</p>
+          <p class="text-[9.5px] text-stone-600" id="receiptPhone">Telp/WA: -</p>
+          <div class="flex items-center justify-between text-[9.5px] text-stone-600 mt-1 pt-1 border-t border-dotted border-stone-300">
+            <span id="receiptTxId">No. Kwitansi: #001</span>
             <span id="receiptDate">02/09/2026 14:06</span>
           </div>
-          <div class="flex items-center justify-between text-[9px] text-stone-600">
+          <div class="flex items-center justify-between text-[9.5px] text-stone-700">
             <span>Kasir: <strong id="receiptCashier" class="font-bold text-stone-800">Kasir</strong></span>
             <span id="receiptOrderTime" class="hidden">02/09/2026 14:06</span>
           </div>
         </div>
 
+        <div class="receipt-divider" aria-hidden="true"></div>
+
         <div id="receiptItemList" class="divide-y divide-stone-100 py-0.5"></div>
 
-        <div class="pt-1.5 border-t border-stone-300 flex flex-col gap-0.5 text-xs">
+        <div class="receipt-divider" aria-hidden="true"></div>
+
+        <div class="pt-0.5 flex flex-col gap-0.5 text-xs">
           <div class="flex justify-between text-stone-600 text-[11px]">
             <span>Subtotal</span>
             <span id="receiptSubtotal"></span>
@@ -3141,9 +3145,13 @@ Kopi susu 7k"
             <span id="receiptTaxLabel">PBJT:</span>
             <span id="receiptTaxVal">Rp 0</span>
           </div>
-          <div class="flex justify-between font-black text-xs sm:text-sm pt-0.5">
+          <div id="receiptTotalRow" class="flex justify-between font-black text-xs sm:text-sm pt-0.5">
             <span>TOTAL:</span>
             <span id="receiptTotal"></span>
+          </div>
+          <div class="flex justify-between text-stone-700 font-bold text-[11px]" id="receiptMethodRow" style="display: none;">
+            <span>Metode:</span>
+            <span id="receiptMethodVal">QRIS (LUNAS)</span>
           </div>
           <div class="flex justify-between text-stone-600 text-[11px]" id="receiptCashRow">
             <span>Cash:</span>
@@ -3155,14 +3163,17 @@ Kopi susu 7k"
           </div>
         </div>
 
-        <div class="text-center pt-1.5 border-t border-dotted border-stone-300 flex flex-col gap-0.5">
-          <p class="text-[9px] text-stone-600 font-bold" id="receiptSocial">Semoga Sehat & Sukses Selalu</p>
-          <p class="text-[9.5px] text-stone-700 font-bold" id="receiptFooterNote">Terimakasih telah berkunjung.</p>
-          <p class="text-[8px] text-stone-400 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-600">Aristotle POS</strong></p>
+        <div class="receipt-divider" aria-hidden="true"></div>
+
+        <div class="text-center pt-0.5 flex flex-col gap-0.5">
+          <p class="text-[9.5px] text-stone-600 font-bold" id="receiptSocial">Semoga Sehat & Sukses Selalu</p>
+          <p class="text-[10px] text-stone-700 font-bold" id="receiptFooterNote">Terimakasih telah berkunjung.</p>
+          <p class="text-[8.5px] text-stone-500 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-700">Aristotle POS</strong></p>
         </div>
 
         <!-- Big Bottom Queue Banner (Ala Gacoan / Selalu Teh) -->
-        <div id="receiptQueueBottomBox" class="mt-1 pt-1 border-t-2 border-dashed border-stone-800 text-center pb-0.5">
+        <div id="receiptQueueBottomBox" class="mt-0.5 flex flex-col gap-1 text-center pb-0.5">
+          <div class="receipt-divider" aria-hidden="true"></div>
           <span class="text-xs font-black tracking-widest text-stone-900 uppercase" id="receiptQueueBottomText">NO ANTRIAN 01</span>
         </div>
       </div>
@@ -3409,7 +3420,7 @@ Kopi susu 7k"
                   <span id="printerListCount" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 shrink-0">Belum ada</span>
                 </span>
                 <button type="button" onclick="KasirApp.openAddPrinterPicker()"
-                  data-tooltip="Tambah printer Bluetooth"
+                  data-tooltip="Tambah printer (USB / Bluetooth)"
                   class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center gap-1 shadow-sm active:scale-95 transition shrink-0 cursor-pointer">
                   <span class="material-symbols-rounded text-base">add</span>
                   <span>Tambah</span>
@@ -3455,11 +3466,11 @@ Kopi susu 7k"
                   <span class="material-symbols-rounded text-base text-blue-700">bluetooth</span>
                   <span>Bluetooth (HP)</span>
                 </button>
-                <button type="button" onclick="KasirApp.connectSerialPrinter()"
-                  data-tooltip="Hubungkan USB"
+                <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
+                  data-tooltip="Hubungkan kabel USB Serial (COM)"
                   class="h-10 px-2.5 sm:px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
                   <span class="material-symbols-rounded text-base">usb</span>
-                  <span>Kabel USB (PC)</span>
+                  <span>Kabel USB (COM)</span>
                 </button>
               </div>
 
@@ -3519,9 +3530,9 @@ Kopi susu 7k"
                 <label class="block text-stone-800 font-black mb-1.5 text-xs">Metode Cetak:</label>
                 <select id="printerMethodSelect"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="browser">Sistem / Browser Dialog (Bawaan)</option>
+                  <option value="browser">Driver Windows / Dialog Browser (USB RPP02N, PDF)</option>
                   <option value="rawbt">Printer Bluetooth Kasir (HP Android / APK)</option>
-                  <option value="serial">Kabel USB Direct (Khusus Laptop / PC Chrome/Edge)</option>
+                  <option value="serial">Kabel USB Direct Serial/COM (Chrome/Edge PC)</option>
                   <option value="bluetooth">Web Bluetooth BLE (Desktop / Web)</option>
                 </select>
               </div>
@@ -3735,7 +3746,7 @@ Kopi susu 7k"
                 class="w-full max-w-[280px] bg-white p-3.5 shadow-md rounded-xl border border-dashed border-stone-300 text-stone-900 font-sans text-xs leading-normal flex flex-col gap-1.5 transition-all">
                 
                 <!-- Receipt Header -->
-                <div class="text-center pb-2 border-b border-stone-300 flex flex-col items-center">
+                <div class="text-center pb-1 flex flex-col items-center">
                   <img id="prevReceiptLogoImg" src="" alt="Logo" class="max-h-12 max-w-[130px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
                   <h4 id="prevReceiptStoreName" class="font-black text-sm uppercase tracking-wide leading-tight text-stone-900">TOKO SAYA</h4>
                   <p class="text-[10px] text-stone-600 font-bold mt-0.5" id="prevReceiptTagline">-- STRUK PEMBELIAN --</p>
@@ -3755,11 +3766,15 @@ Kopi susu 7k"
                   </div>
                 </div>
 
+                <div class="receipt-divider" aria-hidden="true"></div>
+
                 <!-- Receipt Item List -->
                 <div id="prevReceiptItemList" class="divide-y divide-stone-200 py-1"></div>
 
+                <div class="receipt-divider" aria-hidden="true"></div>
+
                 <!-- Receipt Totals -->
-                <div class="pt-1.5 border-t border-stone-300 flex flex-col gap-1 text-xs">
+                <div class="pt-0.5 flex flex-col gap-1 text-xs">
                   <div class="flex justify-between text-stone-600 text-xs">
                     <span>Subtotal</span>
                     <span id="prevReceiptSubtotal">Rp 29.000</span>
@@ -3778,15 +3793,18 @@ Kopi susu 7k"
                   </div>
                 </div>
 
+                <div class="receipt-divider" aria-hidden="true"></div>
+
                 <!-- Receipt Footer -->
-                <div class="text-center pt-1.5 border-t border-dotted border-stone-300 flex flex-col gap-0.5">
+                <div class="text-center pt-0.5 flex flex-col gap-0.5">
                   <p class="text-[9.5px] text-stone-600 font-bold" id="prevReceiptSocial">Semoga Sehat & Sukses Selalu</p>
                   <p class="text-[10px] text-stone-700 font-bold" id="prevReceiptFooterNote">Terimakasih telah berkunjung.</p>
                   <p class="text-[8.5px] text-stone-400 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-600">Aristotle POS</strong></p>
                 </div>
 
                 <!-- Big Bottom Queue Banner (Ala Gacoan / Selalu Teh) -->
-                <div id="prevReceiptQueueBottomBox" class="mt-1 pt-1 border-t-2 border-dashed border-stone-800 text-center pb-0.5">
+                <div id="prevReceiptQueueBottomBox" class="mt-0.5 flex flex-col gap-1 text-center pb-0.5">
+                  <div class="receipt-divider" aria-hidden="true"></div>
                   <span class="text-xs font-black tracking-widest text-stone-900 uppercase">NO ANTRIAN 01</span>
                 </div>
               </div>

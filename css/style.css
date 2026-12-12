@@ -191,107 +191,232 @@ html.fonts-loading .material-symbols-rounded {
   scroll-behavior: smooth;
 }
 
-/* ==================== 58MM THERMAL RECEIPT PRINT STYLES (VSC TM-58V) ==================== */
+/* Receipt divider base (screen & preview) */
+.receipt-divider {
+  width: 100%;
+  border-top: 1px dashed #d6d3d1;
+  margin: 2px 0;
+}
+
+.receipt-divider.receipt-divider-star {
+  border-top: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.5px;
+  color: #57534e;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* ==================== THERMAL RECEIPT PRINT STYLES (58MM RPP02N / VSC TM-58V & 80MM) ==================== */
 @page {
-  size: 58mm auto;
+  size: 58mm 210mm;
   margin: 0mm !important;
 }
 
 @media print {
-  html, body {
-    width: 58mm !important;
-    max-width: 58mm !important;
+  html {
+    scrollbar-gutter: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-family: 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif !important;
-    font-size: 10.5px !important;
-    line-height: 1.3 !important;
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  body * {
-    visibility: hidden !important;
+  /* Sembunyikan seluruh UI aplikasi dengan display:none (bukan visibility:hidden)
+     agar tidak menyisakan halaman kosong atau mengulang header fixed di setiap halaman */
+  body > *:not(#receiptModal):not(#shiftZReportPrintArea) {
+    display: none !important;
   }
 
-  #receiptModal, #receiptModal * {
-    visibility: hidden !important;
+  /* Default: modal tertutup tetap tersembunyi kecuali mode cetak aktif */
+  #receiptModal.hidden {
+    display: none !important;
   }
 
-  #printArea, #printArea *,
-  #shiftZReportPrintArea, #shiftZReportPrintArea * {
-    visibility: visible !important;
+  body.printing-receipt #receiptModal,
+  body.printing-kitchen #receiptModal,
+  body.printing-shift-z #receiptModal,
+  #receiptModal:not(.hidden) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
   }
 
+  #receiptModal > div {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    animation: none !important;
+  }
+
+  #receiptModal > div > *:not(#printArea):not(#kitchenPrintArea):not(#shiftZReportPrintArea) {
+    display: none !important;
+  }
+
+  /* Sembunyikan area cetak lain yang tidak sedang dicetak */
+  #kitchenPrintArea,
+  #shiftZReportPrintArea {
+    display: none !important;
+  }
+
+  body.printing-kitchen #printArea,
   body.printing-shift-z #printArea {
     display: none !important;
-    visibility: hidden !important;
   }
 
-  #shiftZReportPrintArea:not(.hidden) {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 58mm !important;
-    max-width: 58mm !important;
+  /* Kontainer cetak utama (#printArea): max-width 46mm agar muat 100% di printhead 48mm RPP02N
+     (atau 68mm untuk kertas 80mm), tanpa terpotong kanan maupun bawah di pisau sobek */
+  #printArea {
+    position: static !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    max-width: 46mm !important;
     height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 !important;
-    padding: 2mm !important;
+    padding: 1.5mm 1.5mm 7mm 2mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important;
+    font-size: 10.5px !important;
     border: none !important;
+    border-radius: 0 !important;
     box-shadow: none !important;
-    z-index: 999999 !important;
-    display: block !important;
   }
 
-  #printArea .flex {
-    display: flex !important;
+  body.paper-80mm #printArea,
+  body.paper-80mm #kitchenPrintArea,
+  body.paper-80mm #shiftZReportPrintArea {
+    max-width: 68mm !important;
   }
 
   #printArea .hidden {
     display: none !important;
   }
 
-  #printArea {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 58mm !important;
-    max-width: 58mm !important;
-    height: auto !important;
-    min-height: auto !important;
-    margin: 0 !important;
-    padding: 1.5mm 2.5mm 1mm 2.5mm !important;
-    box-sizing: border-box !important;
-    background: #ffffff !important;
+  /* Tipografi & kontras tajam untuk printer thermal 203 DPI (RPP02N / POS-58) */
+  #printArea *,
+  #kitchenPrintArea *,
+  #shiftZReportPrintArea * {
     color: #000000 !important;
-    font-family: 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif !important;
-    border: none !important;
-    box-shadow: none !important;
-    z-index: 999999 !important;
-    display: block !important;
+    opacity: 1 !important;
+    border-color: #000000 !important;
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important;
+    -webkit-font-smoothing: none !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
   }
 
-  #receiptQueueBottomBox {
-    margin-bottom: 0 !important;
-    padding-bottom: 0 !important;
+  #printArea .whitespace-nowrap,
+  #printArea .shrink-0 {
+    overflow-wrap: normal !important;
+    word-break: keep-all !important;
   }
 
   #printArea h4 {
-    font-size: 12.5px !important;
-    font-weight: 800 !important;
+    font-size: 13.5px !important;
+    font-weight: 900 !important;
     text-align: center !important;
-    margin-bottom: 2px !important;
-    color: #000000 !important;
+    margin-bottom: 1px !important;
+    line-height: 1.2 !important;
   }
 
-  #printArea p, #printArea span, #printArea div {
+  #printArea p,
+  #printArea span,
+  #printArea div {
+    line-height: 1.3 !important;
+  }
+
+  /* Pastikan teks kecil tetap terbaca jelas di 203 DPI thermal */
+  #receiptTagline,
+  #receiptAddress,
+  #receiptPhone,
+  #receiptTxId,
+  #receiptDate,
+  #receiptSocial,
+  #receiptFooterNote {
+    font-size: 10px !important;
+  }
+
+  #receiptItemList > div,
+  #receiptItemList span {
+    font-size: 11px !important;
+  }
+
+  #receiptTotal,
+  #receiptTotalRow span {
+    font-size: 12.5px !important;
+    font-weight: 900 !important;
+  }
+
+  #receiptLogoImg {
+    max-height: 44px !important;
+    max-width: 120px !important;
+    filter: grayscale(100%) contrast(220%) !important;
+    image-rendering: pixelated !important;
+  }
+
+  .receipt-divider {
+    border-color: #000000 !important;
     color: #000000 !important;
-    font-family: 'Segoe UI', Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif !important;
+    margin: 2px 0 !important;
+  }
+
+  .receipt-divider.receipt-divider-star {
+    border-top: none !important;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+    font-size: 10.5px !important;
+    line-height: 1 !important;
+  }
+
+  #receiptQueueBottomBox {
+    margin-top: 2px !important;
+    margin-bottom: 0 !important;
+    padding-top: 3px !important;
+    padding-bottom: 0 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 
   #receiptQueueBottomText {
@@ -302,30 +427,47 @@ html.fonts-loading .material-symbols-rounded {
   }
 
   /* Kitchen Ticket Print Rules */
-  body.printing-kitchen #printArea, body.printing-kitchen #printArea * {
-    visibility: hidden !important;
-    display: none !important;
-  }
-
-  body.printing-kitchen #kitchenPrintArea, body.printing-kitchen #kitchenPrintArea * {
-    visibility: visible !important;
-  }
-
   body.printing-kitchen #kitchenPrintArea {
-    position: fixed !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 58mm !important;
-    max-width: 58mm !important;
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 46mm !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
     margin: 0 !important;
-    padding: 2mm 3mm !important;
+    padding: 1.5mm 1.5mm 7mm 2mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
-    font-family: 'Segoe UI', Roboto, sans-serif !important;
     border: none !important;
-    z-index: 999999 !important;
+  }
+
+  /* Shift Z-Report Print Rules */
+  body.printing-shift-z #shiftZReportPrintArea {
+    position: static !important;
     display: block !important;
+    width: 100% !important;
+    max-width: 46mm !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 1.5mm 1.5mm 7mm 2mm !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-shift-z #shiftZReportPrintArea > div {
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important;
+    font-size: 10px !important;
   }
 }
 

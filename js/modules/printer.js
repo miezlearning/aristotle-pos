@@ -315,7 +315,15 @@ export async function probePrinterEntry(id) {
   if (!entry || !entry.address) return;
   playClick('tap');
   if (!window.AndroidBridge || typeof window.AndroidBridge.probeBluetoothPrinterAsync !== 'function') {
-    showToast('Cek sambungan hanya di aplikasi HP.', 'warning');
+    if (entry.transport === 'browser') {
+      showToast(`${entry.name || 'Printer USB'}: siap dipakai lewat dialog cetak browser.`, 'success', 3000);
+    } else if (entry.transport === 'serial') {
+      const ok = Boolean(serialWriter && serialPort && serialPort.writable);
+      showToast(ok ? `${entry.name}: port USB Serial terhubung.` : `${entry.name}: port USB Serial belum tersambung.`, ok ? 'success' : 'warning', 3000);
+    } else {
+      const ok = Boolean(bluetoothCharacteristic && bluetoothDevice?.gatt?.connected);
+      showToast(ok ? `${entry.name}: Bluetooth terhubung.` : `${entry.name}: Bluetooth belum tersambung.`, ok ? 'success' : 'warning', 3000);
+    }
     return;
   }
   probingPrinterId = id;
@@ -1411,11 +1419,42 @@ export function closeNativeBluetoothDevicePickerModal() {
 }
 
 let btPickerAddMode = false;
+let showDesktopAddChooser = false;
 
 export function openAddPrinterPicker() {
   playClick('tap');
-  btPickerAddMode = true;
-  return connectBluetoothPrinter();
+  if (window.AndroidBridge) {
+    btPickerAddMode = true;
+    return connectBluetoothPrinter();
+  }
+  showDesktopAddChooser = !showDesktopAddChooser;
+  renderPrinterList();
+  return true;
+}
+
+export function cancelDesktopAddPrinter() {
+  showDesktopAddChooser = false;
+  renderPrinterList();
+}
+
+export function addWindowsUsbPrinter() {
+  playClick('tap');
+  showDesktopAddChooser = false;
+  const added = addPrinterEntry({
+    name: 'USB Driver Windows (RPP02N)',
+    address: 'windows-usb-driver',
+    transport: 'browser'
+  });
+  const sel = document.getElementById('printerMethodSelect');
+  if (sel) sel.value = 'browser';
+  if (!state.printerConfig) state.printerConfig = {};
+  state.printerConfig.printMethod = 'browser';
+  try { savePrinterConfig(state.printerConfig); } catch (_) {}
+  renderPrinterList();
+  if (added) {
+    showToast('Printer USB Driver Windows ditambahkan. Pilih printer Anda (misal RPP02N) saat dialog cetak muncul.', 'success', 4000);
+  }
+  return added;
 }
 
 export function selectNativeBluetoothPrinter(address, name) {
@@ -1543,6 +1582,37 @@ export async function testPrinterEntry(id) {
   const entry = getPrinterList().find(p => p.id === id);
   if (!entry) return;
   playClick('tap');
+  if (entry.transport === 'browser') {
+    const roles = Array.isArray(entry.roles) ? entry.roles : [];
+    if (roles.includes('kitchen') && !roles.includes('receipt')) {
+      return await testPrintKitchenTicket();
+    }
+    return await testPrintReceipt();
+  }
+  if (entry.transport === 'serial') {
+    showToast(`Tes ke ${entry.name || 'USB Serial'}...`, 'info', 1500);
+    try {
+      await sendSerialData(buildPrinterSelfTestBytes(entry));
+      recordPrintResult(entry.address, true);
+      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+    } catch (e) {
+      recordPrintResult(entry.address, false);
+      showToast(`Tes gagal: ${e.message || 'Port USB tidak terhubung.'}`, 'error', 3500);
+    }
+    return;
+  }
+  if (!window.AndroidBridge) {
+    showToast(`Tes ke ${entry.name || 'Bluetooth'}...`, 'info', 1500);
+    try {
+      await sendBluetoothData(buildPrinterSelfTestBytes(entry));
+      recordPrintResult(entry.address, true);
+      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+    } catch (e) {
+      recordPrintResult(entry.address, false);
+      showToast(`Tes gagal: ${e.message || 'Bluetooth tidak terhubung.'}`, 'error', 3500);
+    }
+    return;
+  }
   showToast(`Tes ke ${entry.name || 'printer'}...`, 'info', 1500);
   const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
   showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${entry.name} tidak jawab.`, ok ? 'success' : 'error', 3000);
@@ -1554,20 +1624,62 @@ export function renderPrinterList() {
   const list = getPrinterList();
   const countEl = document.getElementById('printerListCount');
   if (countEl) countEl.innerText = list.length > 0 ? `${list.length} printer` : 'Belum ada';
+
+  const desktopChooserHtml = (showDesktopAddChooser && !window.AndroidBridge) ? `
+    <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black text-emerald-950">Pilih Jenis Printer di PC / Laptop:</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+      </div>
+      <button type="button" onclick="KasirApp.addWindowsUsbPrinter()"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-300 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">usb</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Printer USB (Driver Windows: RPP02N / POS-58)</p>
+          <p class="text-[10.5px] text-stone-600">Pakai driver printer yang sudah terinstal di Windows via dialog cetak</p>
+        </div>
+      </button>
+      <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">cable</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Kabel USB Serial / Port COM</p>
+          <p class="text-[10.5px] text-stone-600">Cetak langsung ESC/POS bila printer muncul sebagai port COM</p>
+        </div>
+      </button>
+      <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Bluetooth (Web BLE)</p>
+          <p class="text-[10.5px] text-stone-600">Sandingkan printer Bluetooth BLE dari browser</p>
+        </div>
+      </button>
+    </div>` : '';
+
   if (list.length === 0) {
-    box.innerHTML = `
+    const emptyHint = window.AndroidBridge
+      ? 'Ketuk <b>+ Tambah</b>, lalu pilih printer.'
+      : 'Ketuk <b>+ Tambah</b> untuk memilih <b>Printer USB (Driver Windows / RPP02N)</b>, USB Serial, atau Bluetooth.';
+    box.innerHTML = desktopChooserHtml + `
       <div class="text-center py-4 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-300">
         <p class="text-xs font-bold text-stone-600">Belum ada printer.</p>
-        <p class="text-[11px] text-stone-500 mt-1">Ketuk <b>+ Tambah</b>, lalu pilih printer.</p>
+        <p class="text-[11px] text-stone-500 mt-1 leading-relaxed">${emptyHint}</p>
       </div>`;
     return;
   }
   const stats = getPrinterStats();
-  box.innerHTML = list.map(entry => {
+  box.innerHTML = desktopChooserHtml + list.map(entry => {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
+    const transportBadge = entry.transport === 'browser'
+      ? 'Driver Windows (USB)'
+      : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth');
+    const iconName = entry.transport === 'browser' ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
     let statusHtml = '';
     if (probingPrinterId === entry.id) {
       statusHtml = `<p class="text-[10.5px] text-sky-700 font-bold flex items-center gap-1 mt-0.5"><span class="material-symbols-rounded text-xs animate-spin">sync</span>Cek sambungan...</p>`;
+    } else if (entry.transport === 'browser') {
+      statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Siap cetak via dialog browser/Windows</p>`;
     } else {
       const st = stats[normPrinterAddr(entry.address)];
       if (st && st.at) {
@@ -1591,11 +1703,11 @@ export function renderPrinterList() {
       <div class="p-2.5 rounded-2xl border ${entry.enabled ? 'border-stone-200 bg-white' : 'border-stone-200 bg-stone-50 opacity-70'} flex flex-col gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <div class="w-9 h-9 rounded-xl ${entry.enabled ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-500'} flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-lg">print</span>
+            <span class="material-symbols-rounded text-lg">${iconName}</span>
           </div>
           <div class="min-w-0 flex-1">
             <p class="font-extrabold text-stone-900 text-xs truncate">${escapeHtml(entry.name || 'Printer')}</p>
-            <p class="text-[10.5px] text-stone-500 font-mono truncate">${escapeHtml(entry.address || '')}</p>
+            <p class="text-[10.5px] text-stone-500 font-mono truncate">${escapeHtml(transportBadge)}${entry.address && entry.address !== 'windows-usb-driver' ? ' • ' + escapeHtml(entry.address) : ''}</p>
             ${statusHtml}
           </div>
           <button type="button" onclick="KasirApp.togglePrinterEnabled('${entry.id}')"
@@ -1608,7 +1720,7 @@ export function renderPrinterList() {
           ${chips}
           <span class="flex-1"></span>
           <button type="button" onclick="KasirApp.probePrinterEntry('${entry.id}')"
-            title="Cek sambungan (tanpa kertas)"
+            title="Cek sambungan"
             class="px-2 py-1 rounded-lg text-[10.5px] font-black bg-white text-stone-600 border border-stone-300 flex items-center gap-1 transition active:scale-95 cursor-pointer">
             <span class="material-symbols-rounded text-[13px]">sync</span>Cek
           </button>
@@ -1652,7 +1764,7 @@ export function openNativeBluetoothPairingHelpModal() {
 /**
  * Koneksi ke Printer Thermal via Web Bluetooth API atau Native Android Bridge
  */
-export async function connectBluetoothPrinter() {
+export async function connectBluetoothPrinter(addToList = false) {
   // 0. Jalur Utama APK Android Native
   if (window.AndroidBridge && typeof window.AndroidBridge.getPairedDevices === 'function') {
     try {
@@ -1732,9 +1844,21 @@ export async function connectBluetoothPrinter() {
     }
 
     updatePrinterStatusBadge('bluetooth', bluetoothDevice.name || 'Bluetooth Printer');
+    if (addToList || btPickerAddMode) {
+      btPickerAddMode = false;
+      showDesktopAddChooser = false;
+      addPrinterEntry({
+        name: bluetoothDevice.name || 'Bluetooth Printer',
+        address: bluetoothDevice.id || 'web-bluetooth',
+        transport: 'bluetooth'
+      });
+      const sel = document.getElementById('printerMethodSelect');
+      if (sel) sel.value = 'bluetooth';
+    }
     showToast(`Terhubung ke printer: ${bluetoothDevice.name || 'Printer Thermal'}`, 'success');
     return true;
   } catch (err) {
+    btPickerAddMode = false;
     if (err.name === 'NotFoundError' || err.message?.includes('User cancelled') || err.message?.includes('cancelled')) {
       return false; // Pengguna membatalkan dialog
     }
@@ -1970,7 +2094,7 @@ export function closeUsbTroubleshootModal() {
 /**
  * Koneksi ke Printer via Web Serial (USB Port di PC) atau Native USB Host (di Android APK)
  */
-export async function connectSerialPrinter() {
+export async function connectSerialPrinter(addToList = false) {
   // 1. Jalur Utama Native Android APK (USB OTG / USB Hub)
   if (window.AndroidBridge) {
     if (typeof window.AndroidBridge.hasUsbPrinter === 'function' && window.AndroidBridge.hasUsbPrinter()) {
@@ -2016,10 +2140,26 @@ export async function connectSerialPrinter() {
     serialWriter = serialPort.writable.getWriter();
     
     updatePrinterStatusBadge('serial', 'USB Serial Printer');
+    showDesktopAddChooser = false;
+    const hasSerialEntry = getPrinterList().some(p => p && p.transport === 'serial');
+    if (addToList || !hasSerialEntry) {
+      addPrinterEntry({
+        name: 'Printer USB Serial (COM)',
+        address: 'usb-serial',
+        transport: 'serial'
+      });
+    } else {
+      renderPrinterList();
+    }
+    const sel = document.getElementById('printerMethodSelect');
+    if (sel) sel.value = 'serial';
     showToast('Berhasil terhubung ke Printer Serial (COM / USB)!', 'success');
     return true;
   } catch (err) {
     if (err.name === 'NotFoundError' || err.message?.includes('No port selected')) {
+      if (!isMobileBrowser()) {
+        showToast('Tidak ada port COM dipilih. Jika printer USB Anda memakai Driver Windows (misal RPP02N), gunakan metode Driver Windows / Dialog Browser.', 'info', 4500);
+      }
       return false; // Pengguna membatalkan dialog
     }
     console.warn('Serial Connection Warning:', err);
@@ -2405,13 +2545,131 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets) {
   }
 }
 
+function getEffectivePrinterConfig() {
+  const base = state.printerConfig || {};
+  const modal = document.getElementById('printerConfigModal');
+  const rawMethod = (modal && !modal.classList.contains('hidden'))
+    ? (document.getElementById('printerMethodSelect')?.value || base.printMethod || 'browser')
+    : (base.printMethod || 'browser');
+  const resolvedMethod = (!window.AndroidBridge && !isMobileBrowser() && rawMethod === 'rawbt')
+    ? 'browser'
+    : rawMethod;
+
+  if (!modal || modal.classList.contains('hidden')) {
+    return resolvedMethod === base.printMethod ? base : { ...base, printMethod: resolvedMethod };
+  }
+  return {
+    ...base,
+    paperWidth: document.getElementById('printerPaperWidth')?.value || base.paperWidth || '58mm',
+    printMethod: resolvedMethod,
+    showLogo: document.getElementById('printerShowLogo') ? document.getElementById('printerShowLogo').checked : base.showLogo !== false,
+    headerStoreName: document.getElementById('printerStoreNameInput')?.value ?? base.headerStoreName ?? '',
+    headerTagline: document.getElementById('printerTaglineInput')?.value ?? base.headerTagline ?? '',
+    headerAddress: document.getElementById('printerAddressInput')?.value ?? base.headerAddress ?? '',
+    headerPhone: document.getElementById('printerPhoneInput')?.value ?? base.headerPhone ?? '',
+    cashierName: document.getElementById('printerCashierInput')?.value || base.cashierName || 'Kasir',
+    footerSocial: document.getElementById('printerSocialInput')?.value ?? base.footerSocial ?? '',
+    footerNote: document.getElementById('printerFooterNoteInput')?.value || base.footerNote || 'Terimakasih telah berkunjung.',
+    showQueueBottom: document.getElementById('printerShowQueueBottom') ? document.getElementById('printerShowQueueBottom').checked : base.showQueueBottom !== false,
+    feedLines: Number(document.getElementById('printerFeedLinesSelect')?.value ?? base.feedLines ?? 1),
+    sectionSpacing: Number(document.getElementById('printerSectionSpacingSelect')?.value ?? base.sectionSpacing ?? 1),
+    dividerStyle: document.getElementById('printerDividerStyleSelect')?.value || base.dividerStyle || 'dashed',
+    itemPriceStyle: document.getElementById('printerItemPriceStyleSelect')?.value || base.itemPriceStyle || 'compact'
+  };
+}
+
+function applyReceiptDividerStyle(containerEl, dividerStyle = 'dashed') {
+  if (!containerEl) return;
+  const divs = containerEl.querySelectorAll('.receipt-divider');
+  divs.forEach(div => {
+    if (dividerStyle === 'star') {
+      div.classList.add('receipt-divider-star');
+      div.style.borderTop = 'none';
+      div.textContent = '*'.repeat(64);
+    } else {
+      div.classList.remove('receipt-divider-star');
+      div.textContent = '';
+      if (dividerStyle === 'double') {
+        div.style.borderTop = '3px double #78716c';
+      } else if (dividerStyle === 'dotted') {
+        div.style.borderTop = '1px dotted #a8a29e';
+      } else if (dividerStyle === 'solid') {
+        div.style.borderTop = '1px solid #a8a29e';
+      } else {
+        div.style.borderTop = '1px dashed #a8a29e';
+      }
+    }
+  });
+}
+
+let activePrintCleanup = null;
+
+function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
+  if (typeof activePrintCleanup === 'function') {
+    try { activePrintCleanup(); } catch (_) {}
+  }
+
+  const is80 = paperWidth === '80mm';
+  const pageW = is80 ? 80 : 58;
+  const contentW = is80 ? '68mm' : '46mm';
+
+  // Hitung tinggi aktual elemen cetak sesuai lebar cetak riil (46mm RPP02N / 68mm 80mm) + buffer sobekan bawah
+  const targetId = mode === 'kitchen' ? 'kitchenPrintArea' : (mode === 'shift-z' ? 'shiftZReportPrintArea' : 'printArea');
+  const targetEl = document.getElementById(targetId);
+  let pageH = 210;
+  if (targetEl) {
+    try {
+      const clone = targetEl.cloneNode(true);
+      clone.classList.remove('hidden');
+      clone.style.cssText = `position:fixed;left:-99999px;top:0;width:${contentW};max-width:${contentW};max-height:none;height:auto;overflow:visible;display:${mode === 'receipt' ? 'flex' : 'block'};flex-direction:column;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;padding:1.5mm 1.5mm 7mm 2mm;box-sizing:border-box;visibility:hidden;pointer-events:none;`;
+      document.body.appendChild(clone);
+      const pxH = clone.scrollHeight || clone.getBoundingClientRect().height || 0;
+      clone.remove();
+      if (pxH > 0) {
+        pageH = Math.max(90, Math.ceil((pxH * 25.4) / 96) + 24);
+      }
+    } catch (_) {}
+  }
+
+  let pageStyleEl = document.getElementById('dynamicPrintPageStyle');
+  if (!pageStyleEl) {
+    pageStyleEl = document.createElement('style');
+    pageStyleEl.id = 'dynamicPrintPageStyle';
+    document.head.appendChild(pageStyleEl);
+  }
+  pageStyleEl.textContent = `@page { size: ${pageW}mm ${pageH}mm; margin: 0mm !important; }`;
+
+  const modeClass = `printing-${mode}`;
+  const paperClass = is80 ? 'paper-80mm' : 'paper-58mm';
+  document.body.classList.remove('printing-receipt', 'printing-kitchen', 'printing-shift-z', 'paper-58mm', 'paper-80mm');
+  document.body.classList.add(modeClass, paperClass);
+
+  const shiftEl = mode === 'shift-z' ? document.getElementById('shiftZReportPrintArea') : null;
+  if (shiftEl) shiftEl.classList.remove('hidden');
+
+  // Flush layout secara sinkron agar user activation (popup window.print) tetap valid di PWA/Browser
+  void document.body.offsetHeight;
+
+  const cleanup = () => {
+    document.body.classList.remove(modeClass, 'paper-58mm', 'paper-80mm');
+    if (shiftEl) shiftEl.classList.add('hidden');
+    window.removeEventListener('afterprint', cleanup);
+    if (activePrintCleanup === cleanup) activePrintCleanup = null;
+  };
+  activePrintCleanup = cleanup;
+  window.addEventListener('afterprint', cleanup, { once: true });
+
+  window.print();
+  // Fallback cleanup untuk browser/webview yang tidak selalu memicu afterprint
+  setTimeout(cleanup, 3000);
+}
+
 /**
  * Eksekusi Langsung Cetak Struk Utama secara lokal (hardware direct)
  */
 export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, forceMethod = null) {
-  const modalMethod = document.getElementById('printerMethodSelect')?.value;
-  const cfg = state.printerConfig || {};
-  const method = forceMethod || (modalMethod && !document.getElementById('printerConfigModal')?.classList.contains('hidden') ? modalMethod : cfg.printMethod) || 'browser';
+  const cfg = getEffectivePrinterConfig();
+  const method = forceMethod || cfg.printMethod || 'browser';
 
   renderPrintableReceiptArea(tx, cfg);
 
@@ -2447,7 +2705,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
     }
   }
 
-  if (method === 'rawbt') {
+  if (method === 'rawbt' && isMobileBrowser()) {
     try {
       const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
       let binary = '';
@@ -2465,7 +2723,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
     } catch (e) {
       console.warn('RawBT print error:', e);
       if (!isMobileBrowser()) {
-        window.print();
+        triggerBrowserPrint('receipt', cfg.paperWidth);
         return true;
       }
       showToast('Gagal cetak: Aplikasi RawBT tidak merespons.', 'warning', 3000);
@@ -2480,7 +2738,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
     } catch (e) {
       console.warn('Bluetooth print gagal:', e);
       if (!isMobileBrowser()) {
-        window.print();
+        triggerBrowserPrint('receipt', cfg.paperWidth);
         return true;
       }
       showToast('Gagal cetak: Printer Bluetooth terputus atau belum aktif. Struk aman tersimpan.', 'error', 4000);
@@ -2495,24 +2753,24 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
     } catch (e) {
       console.warn('Serial print gagal:', e);
       if (!isMobileBrowser()) {
-        window.print();
+        triggerBrowserPrint('receipt', cfg.paperWidth);
         return true;
       }
       showToast('Gagal cetak: Printer USB kabel tidak terdeteksi.', 'warning', 3000);
       return false;
     }
   } else {
-    // Mode Browser / Fallback Sistem
+    // Mode Browser / Fallback Sistem (Driver Windows USB RPP02N, POS-58, PDF)
     if (isMobileBrowser()) {
       // Pada HP: Hanya panggil jika kasir secara eksplisit memilih tombol dialog sistem (PDF)
       if (forceMethod === 'browser') {
-        window.print();
+        triggerBrowserPrint('receipt', cfg.paperWidth);
         return true;
       }
       showToast('Printer belum terhubung. Buka Pengaturan Printer untuk menyambungkan printer Bluetooth.', 'warning', 4000);
       return false;
     } else {
-      window.print();
+      triggerBrowserPrint('receipt', cfg.paperWidth);
       return true;
     }
   }
@@ -2608,8 +2866,8 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
     }
   }
 
-  // 4. RawBT (Hanya untuk browser luar)
-  if (method === 'rawbt') {
+  // 4. RawBT (Hanya untuk browser mobile Android, di laptop/PC langsung pakai dialog browser)
+  if (method === 'rawbt' && isMobileBrowser()) {
     try {
       let binary = '';
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
@@ -2635,25 +2893,24 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
     }
     const rawOrder = String(tx.orderName || '01').replace(/^NO ANTRIAN:?\s*/i, '');
     const itemsHtml = (tx.items || []).map(it => `
-      <div style="display:flex;justify-content:space-between;padding:2px 0;border-bottom:1px dashed #ccc;">
-        <span>[  ] <b>${it.name || 'Menu'}</b>${it.note ? `<br><small>* ${it.note}</small>` : ''}</span>
+      <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #000;">
+        <span>[  ] <b>${escapeHtml(it.name || 'Menu')}</b>${it.note ? `<br><small>* ${escapeHtml(it.note)}</small>` : ''}</span>
         <b>x${it.qty || 1}</b>
       </div>
     `).join('');
 
     kitchenEl.innerHTML = `
-      <div style="font-family:sans-serif;font-size:11px;padding:5px;">
+      <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;padding:4px 0;color:#000;">
         <div style="text-align:center;border-bottom:2px dashed #000;padding-bottom:5px;margin-bottom:5px;">
           <b>*** TIKET DAPUR / BAR ***</b><br>
-          <span style="font-size:18px;font-weight:900;">NO ANTRIAN ${rawOrder.toUpperCase()}</span>
+          <span style="font-size:17px;font-weight:900;">NO ANTRIAN ${escapeHtml(rawOrder.toUpperCase())}</span>
         </div>
         ${itemsHtml}
-        <div style="text-align:center;margin-top:10px;font-size:10px;">[  ] SELESAI DIMASAK</div>
+        <div style="text-align:center;margin-top:8px;font-size:10.5px;font-weight:700;">[  ] SELESAI DIMASAK</div>
       </div>
     `;
-    document.body.classList.add('printing-kitchen');
-    window.print();
-    setTimeout(() => document.body.classList.remove('printing-kitchen'), 1000);
+    const activeCfg = getEffectivePrinterConfig();
+    triggerBrowserPrint('kitchen', activeCfg.paperWidth || '58mm');
     return true;
   }
 
@@ -3468,7 +3725,16 @@ if (typeof window !== 'undefined') {
  * Render elemen HTML #printArea agar pas 100% untuk kertas thermal 58mm
  */
 export function renderPrintableReceiptArea(tx, cfg = null) {
-  const config = cfg || state.printerConfig || {};
+  const config = cfg || getEffectivePrinterConfig();
+  const modalCardEl = document.getElementById('receiptModalCard');
+  if (modalCardEl) {
+    modalCardEl.classList.remove('max-w-[325px]', 'sm:max-w-[335px]', 'max-w-[385px]', 'sm:max-w-[395px]');
+    if (config.paperWidth === '80mm') {
+      modalCardEl.classList.add('max-w-[385px]', 'sm:max-w-[395px]');
+    } else {
+      modalCardEl.classList.add('max-w-[325px]', 'sm:max-w-[335px]');
+    }
+  }
   const logoImgEl = document.getElementById('receiptLogoImg');
   const storeNameEl = document.getElementById('receiptStoreName');
   const taglineEl = document.getElementById('receiptTagline');
@@ -3481,6 +3747,8 @@ export function renderPrintableReceiptArea(tx, cfg = null) {
   const itemListEl = document.getElementById('receiptItemList');
   const subtotalEl = document.getElementById('receiptSubtotal');
   const totalEl = document.getElementById('receiptTotal');
+  const methodRow = document.getElementById('receiptMethodRow');
+  const methodValEl = document.getElementById('receiptMethodVal');
   const cashRow = document.getElementById('receiptCashRow');
   const changeRow = document.getElementById('receiptChangeRow');
   const socialEl = document.getElementById('receiptSocial');
@@ -3536,6 +3804,7 @@ export function renderPrintableReceiptArea(tx, cfg = null) {
     } else {
       printArea.classList.add('gap-1.5', 'leading-normal');
     }
+    applyReceiptDividerStyle(printArea, config.dividerStyle || 'dashed');
   }
 
   if (itemListEl && Array.isArray(tx.items)) {
@@ -3626,9 +3895,14 @@ export function renderPrintableReceiptArea(tx, cfg = null) {
   if (totalEl) totalEl.innerText = formatRp(tx.total);
 
   if (tx.method === 'QRIS') {
+    if (methodRow) {
+      methodRow.style.display = 'flex';
+      if (methodValEl) methodValEl.innerText = 'QRIS (LUNAS)';
+    }
     if (cashRow) cashRow.style.display = 'none';
     if (changeRow) changeRow.style.display = 'none';
   } else {
+    if (methodRow) methodRow.style.display = 'none';
     if (cashRow) {
       cashRow.style.display = 'flex';
       const cashValEl = document.getElementById('receiptCash');
@@ -3907,6 +4181,8 @@ export function openPrinterConfigModal() {
   if (printMethodSelect) {
     if (window.AndroidBridge) {
       printMethodSelect.value = (cfg.printMethod && cfg.printMethod !== 'serial') ? cfg.printMethod : 'rawbt';
+    } else if (!isMobileBrowser() && cfg.printMethod === 'rawbt') {
+      printMethodSelect.value = 'browser';
     } else {
       printMethodSelect.value = cfg.printMethod || 'browser';
     }
@@ -3983,21 +4259,7 @@ export function updateLiveReceiptPreview(immediate = false) {
 }
 
 function _renderLiveReceiptPreviewInternal() {
-  const cfg = {
-    paperWidth: document.getElementById('printerPaperWidth')?.value || '58mm',
-    logoBase64: state.printerConfig?.logoBase64 || '',
-    showLogo: document.getElementById('printerShowLogo')?.checked !== false,
-    headerStoreName: document.getElementById('printerStoreNameInput')?.value || '',
-    headerTagline: document.getElementById('printerTaglineInput')?.value || '',
-    headerAddress: document.getElementById('printerAddressInput')?.value || '',
-    headerPhone: document.getElementById('printerPhoneInput')?.value || '',
-    cashierName: document.getElementById('printerCashierInput')?.value || 'Kasir',
-    footerSocial: document.getElementById('printerSocialInput')?.value || '',
-    footerNote: document.getElementById('printerFooterNoteInput')?.value || 'Terimakasih telah berkunjung.',
-    footerHelp: 'Powered by Aristotle POS',
-    showQueueBottom: document.getElementById('printerShowQueueBottom')?.checked !== false,
-    feedLines: Number(document.getElementById('printerFeedLinesSelect')?.value) || 1
-  };
+  const cfg = getEffectivePrinterConfig();
 
   const sampleTx = getSampleTxData();
 
@@ -4070,6 +4332,7 @@ function _renderLiveReceiptPreviewInternal() {
     } else {
       livePaper.classList.add('gap-1.5', 'leading-normal');
     }
+    applyReceiptDividerStyle(livePaper, cfg.dividerStyle || 'dashed');
   }
 
   // 4. Sample Item List (Mirip 100% #printArea)
@@ -5016,33 +5279,33 @@ export function renderPrintableShiftZReport(shiftSummary) {
   else if (diff < 0) diffStatus = `-${formatRp(Math.abs(diff))} (KURANG)`;
 
   container.innerHTML = `
-    <div style="max-width: 300px; margin: 0 auto; font-family: monospace; font-size: 11px; line-height: 1.3; color: #000; padding: 8px;">
-      <div style="text-align: center; font-weight: bold; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <div style="font-size: 14px; font-weight: 900;">LAPORAN Z</div>
-        <div style="font-size: 11px;">REKAP TUTUP SHIFT KASIR</div>
-        <div style="font-size: 12px; margin-top: 2px;">${escapeHtml(storeName.toUpperCase())}</div>
+    <div style="width: 100%; font-family: 'Segoe UI', Arial, sans-serif; font-size: 10px; line-height: 1.3; color: #000; padding: 0;">
+      <div style="text-align: center; font-weight: bold; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+        <div style="font-size: 13px; font-weight: 900;">LAPORAN Z</div>
+        <div style="font-size: 10px;">REKAP TUTUP SHIFT KASIR</div>
+        <div style="font-size: 11px; margin-top: 2px;">${escapeHtml(storeName.toUpperCase())}</div>
       </div>
-      <div style="display: flex; justify-content: space-between;"><span>No. Shift:</span><span>#${escapeHtml((shiftSummary.shiftId || '001').replace('SHIFT-', ''))}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Kasir:</span><span>${escapeHtml(cashier)}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Buka:</span><span>${formatDt(shiftSummary.startTime)}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Tutup:</span><span>${formatDt(shiftSummary.endTime)}</span></div>
-      <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
-      <div style="display: flex; justify-content: space-between;"><span>Modal Awal:</span><span>${formatRp(shiftSummary.initialCash || 0)}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Penjualan Tunai:</span><span>${formatRp(shiftSummary.cashSales || 0)}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Penjualan QRIS:</span><span>${formatRp(shiftSummary.qrisSales || 0)}</span></div>
-      ${shiftSummary.totalExpenses > 0 ? `<div style="display: flex; justify-content: space-between;"><span>Pengeluaran:</span><span>-${formatRp(shiftSummary.totalExpenses)}</span></div>` : ''}
-      <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
-      <div style="display: flex; justify-content: space-between; font-weight: 900;"><span>TOTAL OMSET:</span><span>${formatRp(shiftSummary.totalSales || 0)}</span></div>
-      <div style="display: flex; justify-content: space-between;"><span>Total Struk:</span><span>${shiftSummary.txCount || 0} Transaksi</span></div>
-      ${(shiftSummary.voidCount || 0) > 0 ? `<div style="display: flex; justify-content: space-between;"><span>Void (audit):</span><span>${shiftSummary.voidCount}x / ${formatRp(shiftSummary.voidNominal || 0)}</span></div>` : ''}
-      <div style="border-top: 1px dashed #000; margin: 6px 0;"></div>
-      <div style="display: flex; justify-content: space-between;"><span>Kas Seharusnya:</span><span>${formatRp(shiftSummary.expectedCash || 0)}</span></div>
-      <div style="display: flex; justify-content: space-between; font-weight: bold;"><span>Kas Fisik di Laci:</span><span>${formatRp(shiftSummary.actualCash !== null ? shiftSummary.actualCash : shiftSummary.expectedCash)}</span></div>
-      <div style="display: flex; justify-content: space-between; font-weight: 900;"><span>Selisih:</span><span>${diffStatus}</span></div>
-      ${shiftSummary.closingNotes ? `<div style="border-top: 1px dashed #000; margin: 6px 0;"></div><div>Catatan: ${escapeHtml(shiftSummary.closingNotes)}</div>` : ''}
-      <div style="text-align: center; margin-top: 16px; border-top: 1px dashed #000; padding-top: 8px;">
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>No. Shift:</span><span>#${escapeHtml((shiftSummary.shiftId || '001').replace('SHIFT-', ''))}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Kasir:</span><span>${escapeHtml(cashier)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Buka:</span><span>${formatDt(shiftSummary.startTime)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Tutup:</span><span>${formatDt(shiftSummary.endTime)}</span></div>
+      <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Modal Awal:</span><span>${formatRp(shiftSummary.initialCash || 0)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Tunai:</span><span>${formatRp(shiftSummary.cashSales || 0)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>QRIS:</span><span>${formatRp(shiftSummary.qrisSales || 0)}</span></div>
+      ${shiftSummary.totalExpenses > 0 ? `<div style="display: flex; justify-content: space-between; gap: 4px;"><span>Pengeluaran:</span><span>-${formatRp(shiftSummary.totalExpenses)}</span></div>` : ''}
+      <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px; font-weight: 900;"><span>TOTAL OMSET:</span><span>${formatRp(shiftSummary.totalSales || 0)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Total Struk:</span><span>${shiftSummary.txCount || 0} Struk</span></div>
+      ${(shiftSummary.voidCount || 0) > 0 ? `<div style="display: flex; justify-content: space-between; gap: 4px;"><span>Void (audit):</span><span>${shiftSummary.voidCount}x / ${formatRp(shiftSummary.voidNominal || 0)}</span></div>` : ''}
+      <div style="border-top: 1px dashed #000; margin: 5px 0;"></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px;"><span>Kas Seharusnya:</span><span>${formatRp(shiftSummary.expectedCash || 0)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px; font-weight: bold;"><span>Kas Fisik:</span><span>${formatRp(shiftSummary.actualCash !== null ? shiftSummary.actualCash : shiftSummary.expectedCash)}</span></div>
+      <div style="display: flex; justify-content: space-between; gap: 4px; font-weight: 900;"><span>Selisih:</span><span>${diffStatus}</span></div>
+      ${shiftSummary.closingNotes ? `<div style="border-top: 1px dashed #000; margin: 5px 0;"></div><div>Catatan: ${escapeHtml(shiftSummary.closingNotes)}</div>` : ''}
+      <div style="text-align: center; margin-top: 12px; border-top: 1px dashed #000; padding-top: 6px;">
         <div>Aristotle POS • Kasir Pintar UMKM</div>
-        <div style="margin-top: 24px;">(___________________)</div>
+        <div style="margin-top: 20px;">(___________________)</div>
         <div style="margin-top: 4px;">Ttd. Kasir (${escapeHtml(cashier)})</div>
       </div>
     </div>
@@ -5108,13 +5371,7 @@ export async function printShiftZReport(shiftSummary) {
   // 4. Fallback ke Print Dialog Browser
   const printEl = document.getElementById('shiftZReportPrintArea');
   if (printEl) {
-    document.body.classList.add('printing-shift-z');
-    printEl.classList.remove('hidden');
-    window.print();
-    setTimeout(() => {
-      printEl.classList.add('hidden');
-      document.body.classList.remove('printing-shift-z');
-    }, 1500);
+    triggerBrowserPrint('shift-z', state.printerConfig?.paperWidth || '58mm');
     return true;
   }
   return false;

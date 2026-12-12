@@ -3210,6 +3210,8 @@ const KasirApp = {
   closeNativeBluetoothDevicePickerModal: printer.closeNativeBluetoothDevicePickerModal,
   selectNativeBluetoothPrinter: printer.selectNativeBluetoothPrinter,
   openAddPrinterPicker: printer.openAddPrinterPicker,
+  cancelDesktopAddPrinter: printer.cancelDesktopAddPrinter,
+  addWindowsUsbPrinter: printer.addWindowsUsbPrinter,
   togglePrinterRole: printer.togglePrinterRole,
   togglePrinterEnabled: printer.togglePrinterEnabled,
   deletePrinterEntry: printer.deletePrinterEntry,
