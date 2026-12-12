@@ -310,6 +310,7 @@ export function openCloudModal() {
     updateCloudOwnerAccountUI();
     updateHeaderRoleBadgeUI();
     updateStoreLicenseUI();
+    printer.refreshActiveHostIdentity(true);
     modal.classList.remove('hidden');
   }
 }
@@ -1361,6 +1362,7 @@ export function applyRoleUIPermissions() {
 
   // 4. Perbarui Label & Badge di Header
   updateHeaderRoleBadgeUI();
+  try { printer.syncHostIdentityOnChange(); } catch (_) {}
 
   // 5. Jika saat ini sedang di view 'admin' atau 'report' dan role adalah kasir, kembalikan ke 'pos'
   if (isCashier) {
@@ -2263,6 +2265,7 @@ export async function updateCloudOwnerAccountUI() {
     `;
     if (storesListEl) storesListEl.innerHTML = '';
   }
+  try { printer.syncHostIdentityOnChange(); } catch (_) {}
 }
 
 export async function logoutStore() {
@@ -3205,6 +3208,11 @@ const KasirApp = {
   checkDrawerLinkStatus: printer.checkDrawerLinkStatus,
   isLocalPrinterReady: printer.isLocalPrinterReady,
   getRuntimeEnvironment: printer.getRuntimeEnvironment,
+  getCurrentDeviceIdentitySnapshot: printer.getCurrentDeviceIdentitySnapshot,
+  renderActiveHostIdentityUI: printer.renderActiveHostIdentityUI,
+  refreshActiveHostIdentity: printer.refreshActiveHostIdentity,
+  syncHostIdentityOnChange: printer.syncHostIdentityOnChange,
+  pulseHostPresence: printer.pulseHostPresence,
   testPrintReceipt: printer.testPrintReceipt,
   testPrintKitchenTicket: printer.testPrintKitchenTicket,
   connectBluetoothPrinter: printer.connectBluetoothPrinter,

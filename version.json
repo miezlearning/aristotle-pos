@@ -1,13 +1,13 @@
 {
-  "versionCode": 160,
-  "versionName": "1.2.111",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.111/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.111/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.111/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.111/Aristotle-POS-Setup.exe",
+  "versionCode": 161,
+  "versionName": "1.2.112",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.112/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.112/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.112/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.112/Aristotle-POS-Setup.exe",
   "changelog": [
-    "Tambah installer Windows (.msi & Setup.exe) otomatis di GitHub Releases",
-    "Deteksi otomatis platform (.exe Windows, APK Android, & PWA) beserta penyesuaian pembatasan UI printer"
+    "Tampilkan identitas akun login dan jenis aplikasi (Windows .exe/.msi, APK, PWA, Web) Kasir Utama di modal Printer dan Profil Toko",
+    "Sinkronkan info operator, shift aktif, versi aplikasi, dan perangkat Kasir Utama secara realtime via Cloud Firestore"
   ],
   "releaseDate": "2026-12-12"
 }

@@ -8,7 +8,7 @@
     <AssemblyName>Aristotle-POS-Windows</AssemblyName>
     <RootNamespace>AristotlePOS.Windows</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>1.2.111</Version>
+    <Version>1.2.112</Version>
     <Product>Aristotle POS</Product>
     <Company>Aristotle POS</Company>
     <Description>Aplikasi Kasir Desktop Windows Aristotle POS dengan cetak USB langsung</Description>

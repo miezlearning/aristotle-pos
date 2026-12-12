@@ -514,9 +514,19 @@ export function getDeviceId() {
 export function getDeviceName() {
   const customName = localStorage.getItem('aristotle_device_name');
   if (customName) return customName;
-  if (window.AndroidBridge) return 'POS Android Kasir';
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  return isMobile ? 'HP Staf' : 'Web Kasir';
+  if (window.WindowsBridge) return 'POS Windows Desktop';
+  if (window.AndroidBridge) return 'POS Android (APK)';
+  let isStandalone = false;
+  try {
+    isStandalone = Boolean(
+      window.matchMedia?.('(display-mode: standalone)')?.matches
+      || window.matchMedia?.('(display-mode: window-controls-overlay)')?.matches
+      || window.navigator?.standalone === true
+    );
+  } catch (_) {}
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  if (isStandalone) return isMobile ? 'PWA Mobile' : 'PWA Desktop';
+  return isMobile ? 'Browser HP' : 'Browser PC';
 }
 
 /**
@@ -1811,21 +1821,35 @@ export async function deleteStoreFromCloud(storeId) {
 /**
  * Publikasikan info IP lokal host kasir ke Cloud Firestore
  */
-export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = true) {
+export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = true, hostMeta = null) {
   if (!db) return;
   const storeId = getStoreId();
   if (!storeId) return;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
-    await setDoc(docRef, {
+    const payload = {
       ip: hostIp || '',
       port: 8088,
       model: hostModel || 'Kasir Utama',
       printerName: hostModel || 'Printer Bluetooth Standby',
       isReady: Boolean(isReady),
+      deviceId: (hostMeta && hostMeta.deviceId) || getDeviceId(),
+      deviceName: (hostMeta && hostMeta.deviceName) || getDeviceName(),
       updatedAt: Date.now()
-    }, { merge: true });
-    console.log('Host presence synced to cloud:', hostIp, hostModel, isReady);
+    };
+    if (hostMeta && typeof hostMeta === 'object') {
+      if (hostMeta.operatorRole !== undefined) payload.operatorRole = hostMeta.operatorRole || '';
+      if (hostMeta.operatorName !== undefined) payload.operatorName = hostMeta.operatorName || '';
+      if (hostMeta.shiftCashier !== undefined) payload.shiftCashier = hostMeta.shiftCashier || '';
+      if (hostMeta.googleEmail !== undefined) payload.googleEmail = hostMeta.googleEmail || '';
+      if (hostMeta.appPlatform !== undefined) payload.appPlatform = hostMeta.appPlatform || '';
+      if (hostMeta.appLabel !== undefined) payload.appLabel = hostMeta.appLabel || '';
+      if (hostMeta.appShortLabel !== undefined) payload.appShortLabel = hostMeta.appShortLabel || '';
+      if (hostMeta.appVersion !== undefined) payload.appVersion = hostMeta.appVersion || '';
+      if (hostMeta.osBrowser !== undefined) payload.osBrowser = hostMeta.osBrowser || '';
+    }
+    await setDoc(docRef, payload, { merge: true });
+    console.log('Host presence synced to cloud:', hostIp, hostModel, isReady, payload.appPlatform);
   } catch (e) {
     console.warn('Publish host presence note:', e.message);
   }
@@ -1841,9 +1865,8 @@ export function listenToHostPresence(callback) {
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
     return onSnapshot(docRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        if (typeof callback === 'function') callback(data);
+      if (typeof callback === 'function') {
+        callback(snap.exists() ? snap.data() : null);
       }
     }, (err) => {
       console.warn('Listen host presence error:', err.message);

@@ -93,6 +93,7 @@ export function updateShiftHeaderUI() {
       mobileDot.classList.add('hidden');
     }
   }
+  try { window.KasirApp?.syncHostIdentityOnChange?.(); } catch (_) {}
 }
 
 /**

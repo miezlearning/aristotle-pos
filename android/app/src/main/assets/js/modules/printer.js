@@ -9,6 +9,7 @@ import { formatRp, formatDateShort, showToast, playClick, escapeHtml, showConfir
 import { syncCustomSelect } from '../customSelect.js';
 import { renderQRToContainer } from '../qris.js';
 import { getStoreLicenseStatus } from './license.js';
+import { getCurrentAppVersion } from './updater.js';
 import { 
   syncSavePrinterConfig,
   dispatchRemotePrintJob,
@@ -16,6 +17,7 @@ import {
   updateRemotePrintJobStatus,
   waitForRemotePrintJob,
   getDeviceId,
+  getDeviceName,
   registerRemotePrintListener,
   syncPublishHostPresence,
   listenToHostPresence,
@@ -3047,9 +3049,9 @@ export function setDevicePrinterMode(mode) {
 
     // 2. Transisi service & listener di background
     if (cleanMode === 'host') {
-      stopHostPresenceListener();
       startHostHeartbeatLoop();
       setupRemotePrintHostListener();
+      setupHostPresenceListener();
     } else {
       stopHostHeartbeatLoop();
       if (remotePrintUnsubscribe) {
@@ -3065,6 +3067,7 @@ export function setDevicePrinterMode(mode) {
         }
       }, 50);
     }
+    renderActiveHostIdentityUI(lastKnownHostPresence);
   } catch (err) {
     console.warn('Error setting device printer mode:', err);
   } finally {
@@ -3072,6 +3075,26 @@ export function setDevicePrinterMode(mode) {
       isChangingDeviceRole = false;
     }, 150);
   }
+}
+
+function detectOsBrowserLabel() {
+  const ua = String(navigator?.userAgent || '');
+  let os = 'Perangkat';
+  if (window.WindowsBridge || /Windows/i.test(ua)) os = 'Windows';
+  else if (window.AndroidBridge || /Android/i.test(ua)) os = 'Android';
+  else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+  else if (/Macintosh|Mac OS/i.test(ua)) os = 'macOS';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let engine = 'Browser';
+  if (window.WindowsBridge) engine = 'WebView2 (.exe/.msi)';
+  else if (window.AndroidBridge) engine = 'Android WebView';
+  else if (/Edg\//i.test(ua)) engine = 'Edge';
+  else if (/Firefox\//i.test(ua)) engine = 'Firefox';
+  else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) engine = 'Chrome';
+  else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) engine = 'Safari';
+
+  return `${os} • ${engine}`;
 }
 
 /**
@@ -3094,6 +3117,10 @@ export function getRuntimeEnvironment() {
     );
   } catch (_) {}
 
+  let verName = '';
+  try { verName = getCurrentAppVersion()?.name || ''; } catch (_) {}
+  const osBrowser = detectOsBrowserLabel();
+
   if (hasWindows) {
     return {
       platform: 'windows-app',
@@ -3101,6 +3128,10 @@ export function getRuntimeEnvironment() {
       isMobileOS: false,
       isStandalonePwa: true,
       label: 'Aplikasi Desktop Windows',
+      appShortLabel: 'Windows (.exe / .msi)',
+      appFullLabel: 'Aplikasi Desktop Windows (.exe / .msi)',
+      appVersion: verName,
+      osBrowser,
       summary: 'Printer USB Windows seperti RPP02N mencetak langsung tanpa jendela dialog.'
     };
   }
@@ -3111,6 +3142,10 @@ export function getRuntimeEnvironment() {
       isMobileOS: true,
       isStandalonePwa: true,
       label: 'Aplikasi Android (APK)',
+      appShortLabel: 'Android (APK)',
+      appFullLabel: 'Aplikasi Android (APK)',
+      appVersion: verName,
+      osBrowser,
       summary: 'Mendukung printer Bluetooth dan kabel USB OTG langsung tanpa dialog.'
     };
   }
@@ -3121,6 +3156,10 @@ export function getRuntimeEnvironment() {
       isMobileOS: true,
       isStandalonePwa: standalonePwa,
       label: standalonePwa ? 'PWA Browser HP' : 'Browser HP',
+      appShortLabel: standalonePwa ? 'PWA Mobile' : 'Browser HP',
+      appFullLabel: standalonePwa ? 'PWA Mobile (Terpasang di HP)' : 'Browser Web HP',
+      appVersion: verName,
+      osBrowser,
       summary: 'Mendukung printer Bluetooth dan RawBT. Untuk kabel USB OTG langsung, gunakan Aplikasi Android (APK).'
     };
   }
@@ -3130,6 +3169,10 @@ export function getRuntimeEnvironment() {
     isMobileOS: false,
     isStandalonePwa: standalonePwa,
     label: standalonePwa ? 'PWA Browser PC' : 'Browser PC',
+    appShortLabel: standalonePwa ? 'PWA Desktop' : 'Browser PC',
+    appFullLabel: standalonePwa ? 'PWA Desktop (Terpasang di PC)' : 'Browser Web PC',
+    appVersion: verName,
+    osBrowser,
     summary: 'Bluetooth langsung mencetak tanpa dialog. Untuk USB RPP02N tanpa dialog, gunakan Aplikasi Windows (.msi / Setup) atau port COM.'
   };
 }
@@ -4670,6 +4713,7 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (!skipHeartbeat) {
       if (!hostHeartbeatTimer) startHostHeartbeatLoop();
       if (!remotePrintUnsubscribe) setupRemotePrintHostListener();
+      if (!hostPresenceUnsub) setupHostPresenceListener();
     }
 
     let displayName = 'Kasir Utama';
@@ -4768,12 +4812,15 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
       if (typeof window.AndroidBridge.setLocalPosToken === 'function') {
         window.AndroidBridge.setLocalPosToken(posToken);
       }
-      try {
-        syncPublishHostPresence(myIp, printerName || 'HP Kasir');
-      } catch (_) {}
+      if (!skipHeartbeat) {
+        try { pulseHostPresence(false); } catch (_) {}
+      }
     } else {
       if (localOfflineInfo) localOfflineInfo.classList.add('hidden');
       if (webHostInfo) webHostInfo.classList.remove('hidden');
+      if (!skipHeartbeat) {
+        try { pulseHostPresence(false); } catch (_) {}
+      }
     }
 
     if (localHostIpContainer) localHostIpContainer.classList.add('hidden');
@@ -4854,7 +4901,7 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
   // Update styling tombol toggle peran
   const btnHost = document.getElementById('btnRoleHost');
   const btnPelayan = document.getElementById('btnRolePelayan');
-  if (btnHost && btnPelayan) {
+    if (btnHost && btnPelayan) {
     const base = 'h-9 px-2 rounded-lg text-xs flex items-center justify-center gap-1 transition ';
     if (currentRole === 'host') {
       btnHost.className = base + 'font-black bg-emerald-700 text-white';
@@ -4864,6 +4911,7 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
       btnPelayan.className = base + 'font-black bg-sky-600 text-white';
     }
   }
+  renderActiveHostIdentityUI(lastKnownHostPresence);
 }
 
 /**
@@ -5440,6 +5488,7 @@ export function openPrinterConfigModal() {
   updateLiveReceiptPreview();
   updatePrinterUIStatus();
   renderPrinterList();
+  refreshActiveHostIdentity(true);
 
   if (modal) modal.classList.remove('hidden');
 }
@@ -5713,14 +5762,10 @@ export function stopHostHeartbeatLoop() {
   }
 }
 
-let lastPublishedIp = null;
-let lastPublishedPrinter = null;
+let lastPublishedSignature = '';
 let lastPublishedTime = 0;
 
-export function pulseHostPresence(force = false) {
-  const role = getDevicePrinterMode();
-  if (role !== 'host') return;
-
+function getResolvedHostIpAndPrinter() {
   let hostIp = '';
   if (window.AndroidBridge && typeof window.AndroidBridge.getLocalIpAddress === 'function') {
     try {
@@ -5735,24 +5780,297 @@ export function pulseHostPresence(force = false) {
   let printerName = '';
   if (window.AndroidBridge && typeof window.AndroidBridge.getConnectedPrinterInfo === 'function') {
     try { printerName = window.AndroidBridge.getConnectedPrinterInfo(); } catch (_) {}
+  } else if (window.WindowsBridge && typeof window.WindowsBridge.getConnectedPrinterInfo === 'function') {
+    try {
+      const ready = typeof window.WindowsBridge.isPrinterReady === 'function' ? window.WindowsBridge.isPrinterReady() : false;
+      const winName = window.WindowsBridge.getConnectedPrinterInfo();
+      if (ready && winName) printerName = winName;
+    } catch (_) {}
+  }
+  if (!printerName) {
+    if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
+      printerName = usbDevice.productName || 'WebUSB Printer';
+    } else if (serialWriter && serialPort && serialPort.writable) {
+      printerName = 'USB Serial (COM)';
+    } else if (bluetoothCharacteristic && bluetoothDevice?.gatt?.connected) {
+      printerName = bluetoothDevice.name || 'Bluetooth BLE';
+    } else {
+      const activeReceipt = getPrintersByRole('receipt')[0];
+      if (activeReceipt?.name) printerName = activeReceipt.name;
+    }
   }
   if (!printerName) {
     printerName = isLocalPrinterReady() ? 'Printer Siap' : 'Kasir Utama Standby';
   }
+  return { hostIp, printerName };
+}
+
+function formatHostVersion(ver) {
+  const clean = String(ver || '').trim();
+  if (!clean) return '';
+  return clean.startsWith('v') ? clean : `v${clean}`;
+}
+
+function formatRelativePresenceTime(ts) {
+  const num = Number(ts || 0);
+  if (!num) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - num) / 1000));
+  if (diffSec < 45) return 'baru saja';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)} mnt lalu`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} jam lalu`;
+  return formatDateShort(new Date(num));
+}
+
+export function getCurrentDeviceIdentitySnapshot() {
+  const env = getRuntimeEnvironment();
+  const { hostIp, printerName } = getResolvedHostIpAndPrinter();
+  const isCashier = state.userRole === 'cashier';
+  const ownerNick = (state.auth?.ownerName && state.auth.ownerName !== 'Pemilik Toko')
+    ? state.auth.ownerName
+    : (state.currentUser?.displayName || '');
+  const rawCashierName = String(state.activeCashier?.name || '').trim();
+  const operatorName = isCashier
+    ? (rawCashierName && rawCashierName.toLowerCase() !== 'kasir' ? `Kasir: ${rawCashierName}` : 'Kasir Umum')
+    : (ownerNick ? `Owner (${ownerNick})` : 'Owner (Pemilik Toko)');
+  const shiftCashier = (state.activeShift && state.activeShift.status === 'open' && state.activeShift.cashierName)
+    ? String(state.activeShift.cashierName).trim()
+    : '';
+
+  return {
+    deviceId: getDeviceId(),
+    deviceName: getDeviceName(),
+    roleMode: getDevicePrinterMode(),
+    operatorRole: isCashier ? 'cashier' : 'owner',
+    operatorName,
+    shiftCashier,
+    googleEmail: state.currentUser?.email || '',
+    appPlatform: env.platform,
+    appLabel: env.appFullLabel || env.label,
+    appShortLabel: env.appShortLabel || env.label,
+    appVersion: env.appVersion ? env.appVersion.replace(/^v/, '') : '',
+    osBrowser: env.osBrowser || '',
+    printerName,
+    ip: hostIp,
+    isReady: isLocalPrinterReady(),
+    updatedAt: Date.now()
+  };
+}
+
+const HOST_PLATFORM_BADGE_MAP = {
+  'windows-app': { label: 'Windows (.exe / .msi)', cls: 'bg-emerald-100 text-emerald-900', icon: 'desktop_windows' },
+  'android-app': { label: 'Android (APK)', cls: 'bg-emerald-100 text-emerald-900', icon: 'android' },
+  'pwa-mobile': { label: 'PWA HP', cls: 'bg-sky-100 text-sky-900', icon: 'install_mobile' },
+  'web-mobile': { label: 'Browser HP', cls: 'bg-amber-100 text-amber-900', icon: 'smartphone' },
+  'pwa-desktop': { label: 'PWA PC', cls: 'bg-sky-100 text-sky-900', icon: 'install_desktop' },
+  'web-desktop': { label: 'Browser PC', cls: 'bg-stone-100 text-stone-800', icon: 'language' }
+};
+
+export function renderActiveHostIdentityUI(cloudData = lastKnownHostPresence) {
+  const local = getCurrentDeviceIdentitySnapshot();
+  const now = Date.now();
+  const hasCloud = Boolean(cloudData && typeof cloudData === 'object' && (cloudData.updatedAt || cloudData.operatorName || cloudData.appPlatform || cloudData.printerName));
+  const cloudUpdatedAt = hasCloud ? Number(cloudData.updatedAt || 0) : 0;
+  const cloudIsOnline = Boolean(hasCloud && cloudUpdatedAt && (now - cloudUpdatedAt < 90000));
+  const cloudIsThisDevice = Boolean(hasCloud && cloudData.deviceId && cloudData.deviceId === local.deviceId);
+
+  // 1. Update Cloud Modal ("Status Login & Aplikasi Kasir")
+  const localModeBadge = document.getElementById('cloudLocalModeBadge');
+  const localUserText = document.getElementById('cloudLocalUserText');
+  const localAppText = document.getElementById('cloudLocalAppText');
+  const hostStatusBadge = document.getElementById('cloudMainHostStatusBadge');
+  const hostUserText = document.getElementById('cloudMainHostUserText');
+  const hostAppText = document.getElementById('cloudMainHostAppText');
+
+  if (localModeBadge) {
+    localModeBadge.textContent = local.roleMode === 'host' ? 'Kasir Utama' : 'HP Staf';
+    localModeBadge.className = local.roleMode === 'host'
+      ? 'px-1.5 py-px rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0'
+      : 'px-1.5 py-px rounded bg-sky-100 text-sky-900 text-[9.5px] font-black shrink-0';
+  }
+  if (localUserText) {
+    localUserText.textContent = local.shiftCashier ? `${local.operatorName} • Shift ${local.shiftCashier}` : local.operatorName;
+  }
+  if (localAppText) {
+    const localVer = formatHostVersion(local.appVersion);
+    localAppText.textContent = [local.appShortLabel, localVer, local.osBrowser].filter(Boolean).join(' • ');
+  }
+
+  // Pilih sumber "Kasir Utama Toko" yang paling akurat untuk ringkasan cloud modal
+  const useCloudRecord = Boolean(hasCloud && (!cloudIsThisDevice || local.roleMode !== 'host'));
+  if (hostStatusBadge && hostUserText && hostAppText) {
+    if (useCloudRecord && cloudIsOnline) {
+      const ver = formatHostVersion(cloudData.appVersion);
+      hostStatusBadge.textContent = 'Aktif';
+      hostStatusBadge.className = 'px-1.5 py-px rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0';
+      hostUserText.textContent = cloudData.operatorName || cloudData.model || 'Kasir Utama';
+      hostAppText.textContent = [cloudData.appShortLabel || cloudData.appLabel || cloudData.deviceName || 'Aplikasi POS', ver, cloudData.printerName].filter(Boolean).join(' • ');
+    } else if (local.roleMode === 'host') {
+      const ver = formatHostVersion(local.appVersion);
+      hostStatusBadge.textContent = cloudIsOnline ? 'Aktif (Ini)' : 'Perangkat Ini';
+      hostStatusBadge.className = 'px-1.5 py-px rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0';
+      hostUserText.textContent = local.operatorName;
+      hostAppText.textContent = [local.appShortLabel, ver, local.printerName].filter(Boolean).join(' • ');
+    } else if (hasCloud) {
+      const ver = formatHostVersion(cloudData.appVersion);
+      const rel = formatRelativePresenceTime(cloudUpdatedAt);
+      hostStatusBadge.textContent = 'Offline';
+      hostStatusBadge.className = 'px-1.5 py-px rounded bg-rose-100 text-rose-800 text-[9.5px] font-black shrink-0';
+      hostUserText.textContent = cloudData.operatorName || cloudData.model || 'Kasir Utama';
+      hostAppText.textContent = [cloudData.appShortLabel || cloudData.appLabel || 'Aplikasi POS', ver, rel ? `terakhir ${rel}` : ''].filter(Boolean).join(' • ');
+    } else {
+      hostStatusBadge.textContent = 'Belum Ada';
+      hostStatusBadge.className = 'px-1.5 py-px rounded bg-stone-100 text-stone-600 text-[9.5px] font-black shrink-0';
+      hostUserText.textContent = 'Belum ada Kasir Utama aktif';
+      hostAppText.textContent = state.storeId ? 'Aktifkan Kasir Utama di perangkat printer' : 'Masuk toko untuk melihat status';
+    }
+  }
+
+  // 2. Update Printer Modal Card (#hostIdentitySummaryCard)
+  const headingEl = document.getElementById('hostIdentityCardHeading');
+  const iconEl = document.getElementById('hostIdentityPlatformIcon');
+  const badgeEl = document.getElementById('hostIdentityPlatformBadge');
+  const userEl = document.getElementById('hostIdentityUserText');
+  const appEl = document.getElementById('hostIdentityAppText');
+  const deviceEl = document.getElementById('hostIdentityDeviceText');
+  const conflictEl = document.getElementById('hostIdentityConflictNote');
+
+  if (!headingEl || !badgeEl || !userEl || !appEl || !deviceEl) return;
+
+  if (local.roleMode === 'host') {
+    const pMeta = HOST_PLATFORM_BADGE_MAP[local.appPlatform] || { label: local.appShortLabel, cls: 'bg-emerald-100 text-emerald-900', icon: 'devices' };
+    const localVer = formatHostVersion(local.appVersion);
+    headingEl.textContent = 'Kasir Utama (Perangkat Ini)';
+    if (iconEl) iconEl.textContent = pMeta.icon;
+    badgeEl.textContent = pMeta.label;
+    badgeEl.className = `px-2 py-0.5 rounded-full text-[10px] font-black max-w-[155px] truncate ${pMeta.cls}`;
+
+    const userParts = [local.operatorName];
+    if (local.shiftCashier) userParts.push(`Shift: ${local.shiftCashier}`);
+    if (local.googleEmail) userParts.push(local.googleEmail);
+    userEl.textContent = userParts.join(' • ');
+
+    appEl.textContent = [local.appLabel, localVer, local.osBrowser].filter(Boolean).join(' • ');
+    deviceEl.textContent = [local.deviceName, local.printerName, local.ip ? `IP ${local.ip}` : ''].filter(Boolean).join(' • ');
+
+    if (conflictEl) {
+      if (hasCloud && !cloudIsThisDevice && cloudUpdatedAt && (now - cloudUpdatedAt < 120000)) {
+        const otherWho = cloudData.operatorName || cloudData.model || 'Kasir';
+        const otherApp = cloudData.appShortLabel || cloudData.appLabel || cloudData.deviceName || 'Perangkat lain';
+        const rel = formatRelativePresenceTime(cloudUpdatedAt);
+        conflictEl.textContent = `Perangkat lain juga tercatat sebagai Kasir Utama di cloud: ${otherWho} di ${otherApp} (${rel}).`;
+        conflictEl.classList.remove('hidden');
+      } else {
+        conflictEl.classList.add('hidden');
+        conflictEl.textContent = '';
+      }
+    }
+  } else {
+    headingEl.textContent = 'Kasir Utama Toko';
+    if (conflictEl) {
+      conflictEl.classList.add('hidden');
+      conflictEl.textContent = '';
+    }
+    if (hasCloud) {
+      const pMeta = HOST_PLATFORM_BADGE_MAP[cloudData.appPlatform] || {
+        label: cloudData.appShortLabel || cloudData.appLabel || cloudData.deviceName || (cloudIsOnline ? 'Aktif' : 'Offline'),
+        cls: cloudIsOnline ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-100 text-stone-700',
+        icon: 'devices'
+      };
+      const cVer = formatHostVersion(cloudData.appVersion);
+      if (iconEl) iconEl.textContent = pMeta.icon;
+      badgeEl.textContent = cloudIsOnline ? pMeta.label : `${pMeta.label} (Offline)`;
+      badgeEl.className = `px-2 py-0.5 rounded-full text-[10px] font-black max-w-[165px] truncate ${cloudIsOnline ? pMeta.cls : 'bg-rose-100 text-rose-800'}`;
+
+      const userParts = [cloudData.operatorName || cloudData.model || 'Kasir Utama'];
+      if (cloudData.shiftCashier) userParts.push(`Shift: ${cloudData.shiftCashier}`);
+      if (cloudData.googleEmail) userParts.push(cloudData.googleEmail);
+      userEl.textContent = userParts.join(' • ');
+
+      appEl.textContent = [cloudData.appLabel || cloudData.deviceName || 'Aplikasi belum tercatat', cVer, cloudData.osBrowser].filter(Boolean).join(' • ');
+      const rel = formatRelativePresenceTime(cloudUpdatedAt);
+      const timeTag = rel ? (cloudIsOnline ? `Aktif ${rel}` : `Terakhir ${rel}`) : '';
+      deviceEl.textContent = [cloudData.deviceName || 'Perangkat Kasir', cloudData.printerName || cloudData.model || 'Printer Standby', cloudData.ip ? `IP ${cloudData.ip}` : '', timeTag].filter(Boolean).join(' • ');
+    } else {
+      if (iconEl) iconEl.textContent = 'cloud_off';
+      badgeEl.textContent = 'Belum Terdeteksi';
+      badgeEl.className = 'px-2 py-0.5 rounded-full text-[10px] font-black max-w-[155px] truncate bg-stone-100 text-stone-600';
+      userEl.textContent = 'Belum ada Kasir Utama aktif tercatat';
+      appEl.textContent = 'Menunggu perangkat Kasir Utama membuka aplikasi toko ini';
+      deviceEl.textContent = 'Buka Pengaturan Printer di perangkat printer lalu pilih Kasir Utama';
+    }
+  }
+}
+
+export async function refreshActiveHostIdentity(silent = false) {
+  renderActiveHostIdentityUI(lastKnownHostPresence);
+  if (!state.storeId || !navigator.onLine) {
+    if (!silent) {
+      showToast('Info perangkat diperbarui secara lokal.', 'info', 2000);
+    }
+    return lastKnownHostPresence;
+  }
+  try {
+    const fresh = await fetchHostPresenceDirect();
+    if (fresh !== undefined) {
+      lastKnownHostPresence = fresh;
+    }
+    renderActiveHostIdentityUI(lastKnownHostPresence);
+    if (getDevicePrinterMode() === 'pelayan') {
+      renderPelayanConnectionStatus(lastKnownHostPresence);
+    }
+    if (!silent) {
+      if (lastKnownHostPresence && (Date.now() - Number(lastKnownHostPresence.updatedAt || 0) < 90000)) {
+        const who = lastKnownHostPresence.operatorName || lastKnownHostPresence.model || 'Kasir Utama';
+        const app = lastKnownHostPresence.appShortLabel || lastKnownHostPresence.appLabel || lastKnownHostPresence.deviceName || 'POS';
+        showToast(`Kasir Utama aktif: ${who} (${app})`, 'success', 3000);
+      } else {
+        showToast('Belum ada Kasir Utama yang sedang aktif di cloud.', 'info', 2500);
+      }
+    }
+    return lastKnownHostPresence;
+  } catch (_) {
+    renderActiveHostIdentityUI(lastKnownHostPresence);
+    return lastKnownHostPresence;
+  }
+}
+
+export function syncHostIdentityOnChange() {
+  if (getDevicePrinterMode() === 'host' && state.storeId) {
+    pulseHostPresence(false);
+  }
+  renderActiveHostIdentityUI(lastKnownHostPresence);
+}
+
+export function pulseHostPresence(force = false) {
+  const role = getDevicePrinterMode();
+  if (role !== 'host') return;
+
+  const identity = getCurrentDeviceIdentitySnapshot();
+  const sig = [
+    identity.ip,
+    identity.printerName,
+    identity.deviceId,
+    identity.operatorRole,
+    identity.operatorName,
+    identity.shiftCashier,
+    identity.googleEmail,
+    identity.appPlatform,
+    identity.appVersion
+  ].join('|');
 
   const now = Date.now();
-  // Hemat kuota Firestore & cegah DOM churn: hanya kirim jika ada perubahan status atau sudah lewat 60 detik
-  if (!force && hostIp === lastPublishedIp && printerName === lastPublishedPrinter && (now - lastPublishedTime < 60000)) {
+  // Hemat kuota Firestore & cegah DOM churn: hanya kirim jika ada perubahan status/akun/aplikasi atau lewat 60 detik
+  if (!force && sig === lastPublishedSignature && (now - lastPublishedTime < 60000)) {
     return;
   }
 
-  lastPublishedIp = hostIp;
-  lastPublishedPrinter = printerName;
+  lastPublishedSignature = sig;
   lastPublishedTime = now;
 
   try {
-    syncPublishHostPresence(hostIp, printerName, true);
+    syncPublishHostPresence(identity.ip, identity.printerName, true, identity);
   } catch (_) {}
+  renderActiveHostIdentityUI(lastKnownHostPresence);
 }
 
 export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
@@ -5774,8 +6092,13 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
   if (isOnline) {
     const storeName = state.storeProfile?.name || state.storeId || 'Toko';
     const printerInfo = data.printerName || 'Printer Siap';
+    const who = data.operatorName || '';
+    const appInfo = data.appShortLabel || data.appLabel || '';
+    const hostSummary = [who, appInfo].filter(Boolean).join(' • ');
     if (titleEl) titleEl.textContent = 'Kasir Utama Aktif';
-    if (descEl) descEl.textContent = `Toko: ${storeName} • ${printerInfo} • Siap cetak otomatis`;
+    if (descEl) descEl.textContent = hostSummary
+      ? `${hostSummary} • ${printerInfo} • Siap cetak otomatis`
+      : `Toko: ${storeName} • ${printerInfo} • Siap cetak otomatis`;
     if (dotEl) dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
     if (badgeEl) {
       badgeEl.textContent = 'Terhubung';
@@ -5789,7 +6112,12 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
     if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
   } else {
     if (titleEl) titleEl.textContent = 'Kasir Utama Belum Terdeteksi';
-    if (descEl) descEl.textContent = 'Pastikan HP Kasir Utama membuka aplikasi Toko ini, atau scan ulang QR Kasir.';
+    if (descEl) {
+      const lastWho = data?.operatorName ? `${data.operatorName} (${data.appShortLabel || data.appLabel || 'POS'})` : '';
+      descEl.textContent = lastWho
+        ? `Terakhir aktif: ${lastWho}. Pastikan perangkat Kasir Utama membuka aplikasi toko ini.`
+        : 'Pastikan perangkat Kasir Utama membuka aplikasi toko ini, atau scan ulang QR Kasir.';
+    }
     if (dotEl) dotEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
     if (badgeEl) {
       badgeEl.textContent = 'Terputus';
@@ -5802,6 +6130,7 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
     if (headerText) headerText.textContent = 'HP Staf';
     if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-amber-500';
   }
+  renderActiveHostIdentityUI(data);
 }
 
 export function stopHostPresenceListener() {
@@ -5813,21 +6142,24 @@ export function stopHostPresenceListener() {
 
 export function setupHostPresenceListener() {
   stopHostPresenceListener();
-  const role = getDevicePrinterMode();
-  if (role !== 'pelayan') return;
+  if (!state.storeId) return;
 
   const currentEpoch = currentRoleEpoch;
   try {
     hostPresenceUnsub = listenToHostPresence((data) => {
-      // Abaikan jika peran sudah berganti atau epoch sudah usang
-      if (!data || currentRoleEpoch !== currentEpoch || getDevicePrinterMode() !== 'pelayan') return;
-      lastKnownHostPresence = data;
-      if (data.ip) {
-        localStorage.setItem('aristotle_local_host_ip', data.ip);
-        if (!state.printerConfig) state.printerConfig = {};
-        state.printerConfig.localHostIp = data.ip;
+      // Abaikan jika epoch sudah usang akibat pergantian peran baru
+      if (currentRoleEpoch !== currentEpoch) return;
+      lastKnownHostPresence = data || null;
+      if (getDevicePrinterMode() === 'pelayan') {
+        if (data && data.ip) {
+          localStorage.setItem('aristotle_local_host_ip', data.ip);
+          if (!state.printerConfig) state.printerConfig = {};
+          state.printerConfig.localHostIp = data.ip;
+        }
+        renderPelayanConnectionStatus(data);
+      } else {
+        renderActiveHostIdentityUI(data);
       }
-      renderPelayanConnectionStatus(data);
     });
   } catch (_) {}
 }
