@@ -3213,6 +3213,7 @@ const KasirApp = {
   openAddPrinterPicker: printer.openAddPrinterPicker,
   cancelDesktopAddPrinter: printer.cancelDesktopAddPrinter,
   addWindowsUsbPrinter: printer.addWindowsUsbPrinter,
+  selectWindowsSpoolPrinter: printer.selectWindowsSpoolPrinter,
   togglePrinterRole: printer.togglePrinterRole,
   togglePrinterEnabled: printer.togglePrinterEnabled,
   deletePrinterEntry: printer.deletePrinterEntry,

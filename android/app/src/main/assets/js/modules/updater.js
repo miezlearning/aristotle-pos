@@ -15,7 +15,19 @@ export function getCurrentAppVersion() {
     return {
       code: window.AndroidBridge.getAppVersionCode(),
       name: window.AndroidBridge.getAppVersionName ? window.AndroidBridge.getAppVersionName() : '1.1.8',
-      isNative: true
+      isNative: true,
+      isWindowsApp: false
+    };
+  }
+  if (window.WindowsBridge && typeof window.WindowsBridge.getAppVersionName === 'function') {
+    const winCode = typeof window.WindowsBridge.getAppVersionCode === 'function'
+      ? Number(window.WindowsBridge.getAppVersionCode()) || 158
+      : 158;
+    return {
+      code: winCode,
+      name: window.WindowsBridge.getAppVersionName() || '1.2.109',
+      isNative: false,
+      isWindowsApp: true
     };
   }
   const badgeEl = document.getElementById('appVersionBadge');
@@ -23,7 +35,8 @@ export function getCurrentAppVersion() {
   return {
     code: 999999,
     name: webVersionName,
-    isNative: false
+    isNative: false,
+    isWindowsApp: false
   };
 }
 
@@ -38,7 +51,8 @@ export async function checkForAppUpdates(manual = false) {
     // Perbarui teks versi di UI profil jika elemennya ada
     const versionLabel = document.getElementById('appVersionLabel');
     if (versionLabel) {
-      versionLabel.textContent = `v${current.name} (${current.isNative ? 'Android APK' : 'Web PWA'})`;
+      const envTag = current.isNative ? 'Android APK' : (current.isWindowsApp ? 'Aplikasi Windows' : 'Web PWA');
+      versionLabel.textContent = `v${current.name} (${envTag})`;
     }
 
     // Ambil version.json dengan cache-busting timestamp (Gunakan URL cloud absolut jika berjalan di Native Android APK)

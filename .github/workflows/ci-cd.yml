@@ -191,19 +191,103 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Aristotle-POS-APK
-          path: Aristotle-POS.apk
-          retention-days: 30
-
-      - name: Publish GitHub Release with APK & Changelog
-        uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/master'
-        with:
-          tag_name: ${{ steps.version_meta.outputs.tag_name }}
-          name: ${{ steps.version_meta.outputs.release_name }}
-          body_path: RELEASE_NOTES.md
-          files: |
+          path: |
             Aristotle-POS.apk
             Aristotle-POS.apk.sha256
+          retention-days: 30
+
+  # ==========================================
+  # JOB 3: Build Native Windows Desktop App (Aristotle-POS-Windows.exe)
+  # ==========================================
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Extract Release Version
+        id: win_meta
+        shell: pwsh
+        run: |
+          $v = (Get-Content version.json -Raw | ConvertFrom-Json)
+          echo "version_name=$($v.versionName)" >> $env:GITHUB_OUTPUT
+
+      - name: Publish Standalone Windows EXE
+        shell: pwsh
+        run: |
+          dotnet publish windows/AristotlePOS.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:Version=${{ steps.win_meta.outputs.version_name }} `
+            -o dist-windows
+          $exe = Join-Path "dist-windows" "Aristotle-POS-Windows.exe"
+          if (-not (Test-Path $exe)) { throw "Aristotle-POS-Windows.exe tidak ditemukan" }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  Aristotle-POS-Windows.exe" | Set-Content (Join-Path "dist-windows" "Aristotle-POS-Windows.exe.sha256") -NoNewline
+
+      - name: Upload Windows EXE to GitHub Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aristotle-POS-Windows
+          path: |
+            dist-windows/Aristotle-POS-Windows.exe
+            dist-windows/Aristotle-POS-Windows.exe.sha256
+          retention-days: 30
+
+  # ==========================================
+  # JOB 4: Publish GitHub Release (APK + Windows EXE)
+  # ==========================================
+  publish-release:
+    needs: [build-apk, build-windows]
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Extract Release Version Metadata
+        id: rel_meta
+        run: |
+          VERSION_NAME=$(node -p "require('./version.json').versionName || '1.1.3'")
+          echo "tag_name=v${VERSION_NAME}" >> $GITHUB_OUTPUT
+          echo "release_name=Aristotle POS v${VERSION_NAME}" >> $GITHUB_OUTPUT
+
+      - name: Download APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Aristotle-POS-APK
+          path: release-assets
+
+      - name: Download Windows EXE Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Aristotle-POS-Windows
+          path: release-assets
+
+      - name: Publish GitHub Release with APK & Windows EXE
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.rel_meta.outputs.tag_name }}
+          name: ${{ steps.rel_meta.outputs.release_name }}
+          body_path: RELEASE_NOTES.md
+          files: |
+            release-assets/Aristotle-POS.apk
+            release-assets/Aristotle-POS.apk.sha256
+            release-assets/Aristotle-POS-Windows.exe
+            release-assets/Aristotle-POS-Windows.exe.sha256
           prerelease: false
           draft: false
         env:

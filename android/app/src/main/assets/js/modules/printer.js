@@ -6,6 +6,7 @@
 import { state, savePrinterConfig } from '../state.js';
 import { GLOBAL_STORAGE_KEYS } from '../config.js';
 import { formatRp, formatDateShort, showToast, playClick, escapeHtml, showConfirmDialog } from '../utils.js';
+import { syncCustomSelect } from '../customSelect.js';
 import { renderQRToContainer } from '../qris.js';
 import { getStoreLicenseStatus } from './license.js';
 import { 
@@ -121,6 +122,9 @@ export function cancelActivePrint() {
     if (window.AndroidBridge && typeof window.AndroidBridge.cancelActivePrint === 'function') {
       window.AndroidBridge.cancelActivePrint();
     }
+    if (window.WindowsBridge && typeof window.WindowsBridge.cancelActivePrint === 'function') {
+      window.WindowsBridge.cancelActivePrint();
+    }
   } catch (_) {}
   isPrinterActionBusy = false;
   hideActivePrintBar();
@@ -166,61 +170,83 @@ if (typeof window !== 'undefined') {
   } catch (_) {}
 }
 
+function bytesToBase64(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return window.btoa(binary);
+}
+
+function runNativeCallbackPrint(prefix, dispatchFn, onFallback = null) {
+  return new Promise((resolve) => {
+    const callbackId = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    window.__nativePrintCallbacks = window.__nativePrintCallbacks || {};
+    const timer = setTimeout(() => {
+      delete window.__nativePrintCallbacks[callbackId];
+      lastNativeBluetoothError = 'Koneksi ke printer timeout (15 detik).';
+      resolve(false);
+    }, 15000);
+
+    window.__nativePrintCallbacks[callbackId] = (success, errorMsg) => {
+      clearTimeout(timer);
+      delete window.__nativePrintCallbacks[callbackId];
+      lastNativeBluetoothError = errorMsg || '';
+      resolve(Boolean(success));
+    };
+
+    try {
+      dispatchFn(callbackId);
+    } catch (err) {
+      clearTimeout(timer);
+      delete window.__nativePrintCallbacks[callbackId];
+      lastNativeBluetoothError = err.message || '';
+      if (typeof onFallback === 'function') {
+        resolve(Boolean(onFallback(err)));
+      } else {
+        resolve(false);
+      }
+    }
+  });
+}
+
 /**
  * Kirim data raw ke printer Bluetooth Native (Android APK) secara asinkron tanpa memblokir UI
  */
 export function sendNativeBluetoothDataAsync(bytes) {
-  return new Promise((resolve) => {
-    if (!window.AndroidBridge) return resolve(false);
+  if (!window.AndroidBridge) return Promise.resolve(false);
+  const b64 = bytesToBase64(bytes);
 
-    let binary = '';
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    const b64 = window.btoa(binary);
-
-    if (typeof window.AndroidBridge.printBluetoothAsync === 'function') {
-      const callbackId = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
-      window.__nativePrintCallbacks = window.__nativePrintCallbacks || {};
-      const timer = setTimeout(() => {
-        delete window.__nativePrintCallbacks[callbackId];
-        lastNativeBluetoothError = 'Koneksi ke printer timeout (15 detik).';
-        resolve(false);
-      }, 15000);
-
-      window.__nativePrintCallbacks[callbackId] = (success, errorMsg) => {
-        clearTimeout(timer);
-        delete window.__nativePrintCallbacks[callbackId];
-        lastNativeBluetoothError = errorMsg || '';
-        resolve(Boolean(success));
-      };
-
-      try {
-        window.AndroidBridge.printBluetoothAsync(b64, callbackId);
-      } catch (err) {
-        clearTimeout(timer);
-        delete window.__nativePrintCallbacks[callbackId];
-        lastNativeBluetoothError = err.message || '';
+  if (typeof window.AndroidBridge.printBluetoothAsync === 'function') {
+    return runNativeCallbackPrint(
+      'p',
+      (callbackId) => window.AndroidBridge.printBluetoothAsync(b64, callbackId),
+      (err) => {
         console.warn('AndroidBridge printBluetoothAsync failed, fallback sync:', err);
-        try {
-          const ok = window.AndroidBridge.printBluetooth(b64);
-          resolve(Boolean(ok));
-        } catch (_) {
-          resolve(false);
-        }
+        try { return Boolean(window.AndroidBridge.printBluetooth(b64)); } catch (_) { return false; }
       }
-    } else if (typeof window.AndroidBridge.printBluetooth === 'function') {
-      try {
-        const ok = window.AndroidBridge.printBluetooth(b64);
-        resolve(Boolean(ok));
-      } catch (e) {
-        lastNativeBluetoothError = e.message || '';
-        resolve(false);
-      }
-    } else {
-      resolve(false);
+    );
+  }
+  if (typeof window.AndroidBridge.printBluetooth === 'function') {
+    try {
+      return Promise.resolve(Boolean(window.AndroidBridge.printBluetooth(b64)));
+    } catch (e) {
+      lastNativeBluetoothError = e.message || '';
+      return Promise.resolve(false);
     }
-  });
+  }
+  return Promise.resolve(false);
+}
+
+export function sendNativeWindowsRawDataAsync(bytes, printerName = '') {
+  if (!window.WindowsBridge || typeof window.WindowsBridge.printRawAsync !== 'function') {
+    return Promise.resolve(false);
+  }
+  const b64 = bytesToBase64(bytes);
+  return runNativeCallbackPrint(
+    'win',
+    (callbackId) => window.WindowsBridge.printRawAsync(b64, String(printerName || ''), callbackId)
+  );
 }
 
 // ==================== PRINTER MANAGER MODULAR (N PRINTER + PERAN) ====================
@@ -281,22 +307,37 @@ function setActivePrinterAddress(address) {
     if (window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function' && address) {
       window.AndroidBridge.setPreferredPrinter(address);
     }
+    if (window.WindowsBridge && typeof window.WindowsBridge.setPreferredPrinter === 'function' && String(address || '').startsWith('winspool:')) {
+      window.WindowsBridge.setPreferredPrinter(String(address).slice(9));
+    }
   } catch (_) {}
 }
 
-// Kirim byte ke SATU entri printer (native BT). Socket native pindah otomatis.
+// Kirim byte ke SATU entri printer (Android BT atau Windows Spooler).
 async function sendBytesToPrinterEntry(entry, bytes) {
   if (!entry || !entry.address) return false;
   setActivePrinterAddress(entry.address);
   let ok = false;
-  try { ok = await sendNativeBluetoothDataAsync(bytes); } catch (_) { ok = false; }
+  try {
+    if (entry.transport === 'winspool' && window.WindowsBridge) {
+      const targetName = entry.name || String(entry.address).replace(/^winspool:/i, '');
+      ok = await sendNativeWindowsRawDataAsync(bytes, targetName);
+    } else if (window.AndroidBridge) {
+      ok = await sendNativeBluetoothDataAsync(bytes);
+    }
+  } catch (_) {
+    ok = false;
+  }
   recordPrintResult(entry.address, ok);
   return ok;
 }
 
-// Kipas berurutan ke semua printer berperan (BT bergantian, bukan paralel).
+// Kipas berurutan ke semua printer berperan (BT bergantian / Windows spooler).
 async function fanOutBytesToEntries(entries, bytes, sessionId = null) {
-  const targets = (entries || []).filter(t => t && t.transport === 'bluetooth' && t.address);
+  const targets = (entries || []).filter(t => t && t.address && (
+    (t.transport === 'winspool' && window.WindowsBridge)
+    || (t.transport === 'bluetooth' && window.AndroidBridge)
+  ));
   let okCount = 0;
   const failed = [];
   for (const t of targets) {
@@ -418,6 +459,16 @@ export async function probePrinterEntry(id) {
   const entry = getPrinterList().find(p => p.id === id);
   if (!entry || !entry.address) return;
   playClick('tap');
+  if (entry.transport === 'winspool' && window.WindowsBridge) {
+    const installed = getWindowsInstalledPrinters();
+    const match = installed.find(p => String(p.address || '').toLowerCase() === String(entry.address || '').toLowerCase()
+      || String(p.name || '').toLowerCase() === String(entry.name || '').toLowerCase());
+    showToast(
+      match ? `${entry.name}: siap cetak langsung lewat USB Windows.` : `${entry.name}: printer Windows tidak ditemukan.`,
+      match ? 'success' : 'warning', 3000
+    );
+    return;
+  }
   if (!window.AndroidBridge || typeof window.AndroidBridge.probeBluetoothPrinterAsync !== 'function') {
     if (entry.transport === 'browser') {
       showToast(`${entry.name || 'Printer USB'}: siap dipakai lewat dialog cetak browser.`, 'success', 3000);
@@ -1536,10 +1587,65 @@ export function cancelDesktopAddPrinter() {
   renderPrinterList();
 }
 
-function syncDesktopMethodState(method) {
+export function getWindowsInstalledPrinters() {
+  if (!window.WindowsBridge || typeof window.WindowsBridge.getInstalledPrinters !== 'function') return [];
+  try {
+    const parsed = JSON.parse(window.WindowsBridge.getInstalledPrinters() || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+export function ensureWindowsBridgePrinterSeeded() {
+  if (!window.WindowsBridge) return false;
+  const installed = getWindowsInstalledPrinters();
+  if (installed.length === 0) return false;
+  const currentList = getPrinterList();
+  const hasWinspool = currentList.some(p => p && p.transport === 'winspool');
+  if (!hasWinspool) {
+    const preferredName = (typeof window.WindowsBridge.getConnectedPrinterInfo === 'function'
+      ? window.WindowsBridge.getConnectedPrinterInfo()
+      : '') || installed[0]?.name || '';
+    if (preferredName) {
+      addPrinterEntry({
+        name: preferredName,
+        address: `winspool:${preferredName}`,
+        transport: 'winspool'
+      });
+      syncDesktopMethodState('winspool');
+      return true;
+    }
+  }
+  return false;
+}
+
+export function selectWindowsSpoolPrinter(printerName) {
+  const clean = String(printerName || '').trim();
+  if (!clean) return false;
+  playClick('tap');
+  showDesktopAddChooser = false;
+  if (window.WindowsBridge && typeof window.WindowsBridge.setPreferredPrinter === 'function') {
+    window.WindowsBridge.setPreferredPrinter(clean);
+  }
+  addPrinterEntry({
+    name: clean,
+    address: `winspool:${clean}`,
+    transport: 'winspool'
+  });
+  syncDesktopMethodState('winspool');
+  renderPrinterList();
+  showToast(`Printer kasir Windows aktif: ${clean}`, 'success', 3000);
+  return true;
+}
+
+export function syncDesktopMethodState(method) {
   if (window.AndroidBridge || !method) return;
   const sel = document.getElementById('printerMethodSelect');
-  if (sel) sel.value = method;
+  if (sel) {
+    sel.value = method;
+    try { syncCustomSelect(sel); } catch (_) {}
+  }
   if (!state.printerConfig) state.printerConfig = {};
   if (state.printerConfig.printMethod !== method) {
     state.printerConfig.printMethod = method;
@@ -1552,11 +1658,12 @@ function syncDesktopMethodFromPrinterList() {
   if (window.AndroidBridge || isMobileBrowser()) return;
   const receiptTargets = getPrintersByRole('receipt');
   const preferred =
+    (window.WindowsBridge ? receiptTargets.find(p => p.transport === 'winspool') : null) ||
     receiptTargets.find(p => p.transport === 'webusb') ||
     receiptTargets.find(p => p.transport === 'serial') ||
     receiptTargets.find(p => p.transport === 'bluetooth') ||
     receiptTargets.find(p => p.transport === 'browser');
-  if (preferred && ['webusb', 'serial', 'bluetooth', 'browser'].includes(preferred.transport)) {
+  if (preferred && ['winspool', 'webusb', 'serial', 'bluetooth', 'browser'].includes(preferred.transport)) {
     syncDesktopMethodState(preferred.transport);
   }
 }
@@ -1705,6 +1812,12 @@ export async function testPrinterEntry(id) {
   const entry = getPrinterList().find(p => p.id === id);
   if (!entry) return;
   playClick('tap');
+  if (entry.transport === 'winspool' && window.WindowsBridge) {
+    showToast(`Tes ke ${entry.name || 'Printer USB'}...`, 'info', 1500);
+    const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
+    showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${lastNativeBluetoothError || entry.name + ' tidak merespons.'}`, ok ? 'success' : 'error', 3500);
+    return;
+  }
   if (entry.transport === 'browser') {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
     if (roles.includes('kitchen') && !roles.includes('receipt')) {
@@ -1760,7 +1873,41 @@ export function renderPrinterList() {
   const countEl = document.getElementById('printerListCount');
   if (countEl) countEl.innerText = list.length > 0 ? `${list.length} printer` : 'Belum ada';
 
-  const desktopChooserHtml = (showDesktopAddChooser && !window.AndroidBridge) ? `
+  const windowsPrinters = (showDesktopAddChooser && window.WindowsBridge) ? getWindowsInstalledPrinters() : [];
+  const winChooserButtons = windowsPrinters.map(p => {
+    const safeName = escapeHtml(p.name || 'Printer');
+    const jsSafeName = String(p.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const hint = p.isThermalCandidate
+      ? 'Printer thermal USB terdeteksi, cetak langsung tanpa dialog.'
+      : (p.isDefault ? 'Printer default Windows, cetak langsung tanpa dialog.' : 'Printer terpasang di Windows.');
+    return `
+      <button type="button" onclick="KasirApp.selectWindowsSpoolPrinter('${jsSafeName}')"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border ${p.isThermalCandidate ? 'border-emerald-300' : 'border-stone-200'} flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg ${p.isThermalCandidate ? 'text-emerald-700' : 'text-stone-600'} shrink-0">print</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900 truncate">${safeName}</p>
+          <p class="text-[10.5px] text-stone-600">${hint}</p>
+        </div>
+      </button>`;
+  }).join('');
+
+  const desktopChooserHtml = (showDesktopAddChooser && !window.AndroidBridge) ? (
+    window.WindowsBridge ? `
+    <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-xs font-black text-emerald-950">Pilih printer di PC Windows ini:</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+      </div>
+      ${winChooserButtons || '<p class="text-xs text-stone-600 py-1">Belum ada printer terpasang di Windows.</p>'}
+      <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        <div class="min-w-0 flex-1">
+          <p class="text-xs font-black text-stone-900">Bluetooth</p>
+          <p class="text-[10.5px] text-stone-600">Pakai bila ingin mencetak lewat Bluetooth nirkabel.</p>
+        </div>
+      </button>
+    </div>` : `
     <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-xs font-black text-emerald-950">Pilih cara menyambungkan printer:</span>
@@ -1798,10 +1945,11 @@ export function renderPrinterList() {
           <p class="text-[10.5px] text-stone-600">Langsung mencetak tanpa dialog setelah printer dipasangkan.</p>
         </div>
       </button>
-    </div>` : '';
+    </div>`
+  ) : '';
 
   const curMethodVal = document.getElementById('printerMethodSelect')?.value || state.printerConfig?.printMethod || 'browser';
-  const showDesktopSilentBanner = (!window.AndroidBridge && !isMobileBrowser() && (curMethodVal === 'browser' || list.some(p => p && p.enabled && p.transport === 'browser')));
+  const showDesktopSilentBanner = (!window.AndroidBridge && !window.WindowsBridge && !isMobileBrowser() && (curMethodVal === 'browser' || list.some(p => p && p.enabled && p.transport === 'browser')));
   const desktopSilentBannerHtml = showDesktopSilentBanner ? `
     <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col gap-1.5">
       <div class="flex items-start gap-2">
@@ -1837,9 +1985,11 @@ export function renderPrinterList() {
   const stats = getPrinterStats();
   box.innerHTML = desktopChooserHtml + desktopSilentBannerHtml + list.map(entry => {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
-    const transportBadge = entry.transport === 'browser'
-      ? 'Driver Windows (USB)'
-      : (entry.transport === 'webusb' ? 'WebUSB Direct' : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth'));
+    const transportBadge = entry.transport === 'winspool'
+      ? 'USB Windows (Langsung)'
+      : (entry.transport === 'browser'
+        ? 'Driver Windows (USB)'
+        : (entry.transport === 'webusb' ? 'WebUSB Direct' : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth')));
     const iconName = (entry.transport === 'browser' || entry.transport === 'webusb') ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
     let statusHtml = '';
     if (probingPrinterId === entry.id) {
@@ -2250,6 +2400,13 @@ export async function connectWebUsbPrinter(addToList = false, showSilentGuideOnD
   if (window.AndroidBridge) {
     return connectSerialPrinter(addToList);
   }
+  if (window.WindowsBridge) {
+    ensureWindowsBridgePrinterSeeded();
+    showDesktopAddChooser = true;
+    renderPrinterList();
+    showToast('Pilih printer USB Windows Anda dari daftar Printer Saya.', 'info', 3000);
+    return true;
+  }
   if (!navigator.usb) {
     showToast('Browser tidak mendukung WebUSB. Gunakan Chrome/Edge via HTTPS atau pilih Driver Windows.', 'warning', 4000);
     return false;
@@ -2372,6 +2529,14 @@ if (typeof navigator !== 'undefined') {
   if (navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function') {
     setTimeout(() => { autoReconnectBluetooth().catch(() => {}); }, 250);
   }
+  if (typeof window !== 'undefined' && window.WindowsBridge) {
+    setTimeout(() => {
+      try {
+        ensureWindowsBridgePrinterSeeded();
+        updatePrinterUIStatus(true);
+      } catch (_) {}
+    }, 100);
+  }
 }
 
 // ==================== USB SERIAL PRINTER TROUBLESHOOT MODAL ====================
@@ -2439,12 +2604,16 @@ export function openUsbTroubleshootModal(mode = 'mobile', extra = {}) {
         <div class="flex flex-col gap-2 w-full">
           <div class="font-bold text-[11px] leading-snug">Pilihan setup untuk PC dan laptop Windows:</div>
           <div class="flex items-center gap-2 flex-wrap">
-            <button type="button" onclick="KasirApp.copyWindowsShortcutSetupCommand()"
+            <button type="button" onclick="window.open('https://github.com/miezlearning/aristotle-pos/releases/latest', '_blank', 'noopener,noreferrer')"
               class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black transition cursor-pointer">
+              Unduh Aplikasi Windows (.exe)
+            </button>
+            <button type="button" onclick="KasirApp.copyWindowsShortcutSetupCommand()"
+              class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-black transition cursor-pointer">
               Salin Setup Shortcut PC
             </button>
             <button type="button" onclick="KasirApp.copyKioskPrintingFlag()"
-              class="px-3 py-1.5 rounded-xl bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-black transition cursor-pointer">
+              class="px-3 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-[11px] font-black transition cursor-pointer">
               Salin --kiosk-printing
             </button>
             <button type="button" onclick="KasirApp.closeUsbTroubleshootModal(); KasirApp.connectSerialPrinter(true);"
@@ -2922,6 +3091,14 @@ export function isLocalPrinterReady() {
     if (getPrinterList().some(p => p && p.enabled && p.address)) return true;
     return Boolean(state.printerConfig?.bluetoothAddress);
   }
+  if (window.WindowsBridge) {
+    if (typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady()) {
+      return true;
+    }
+    if (getPrinterList().some(p => p && p.enabled && p.transport === 'winspool')) {
+      return true;
+    }
+  }
   if (bluetoothCharacteristic && bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
     return true;
   }
@@ -2993,6 +3170,26 @@ export async function executeDirectLocalKickDrawer() {
     } catch (e) {
       console.warn('Native Android kick error:', e);
       showToast('Gagal membuka laci: ' + (e.message || 'Kesalahan sistem'), 'warning', 3500);
+      return false;
+    }
+  }
+
+  if (window.WindowsBridge) {
+    const winDrawerTargets = getPrintersByRole('drawer').filter(p => p.transport === 'winspool');
+    if (winDrawerTargets.length > 0) {
+      const res = await fanOutBytesToEntries(winDrawerTargets, buildOpenDrawerBytes());
+      if (res.okCount > 0) {
+        showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
+        return true;
+      }
+    }
+    if (resolveDesktopPrintMethod(state.printerConfig?.printMethod) === 'winspool') {
+      const ok = await sendNativeWindowsRawDataAsync(buildOpenDrawerBytes());
+      if (ok) {
+        showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
+        return true;
+      }
+      showToast('Gagal membuka laci: ' + (lastNativeBluetoothError || 'Printer Windows tidak merespons.'), 'warning', 3500);
       return false;
     }
   }
@@ -3119,6 +3316,14 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets, se
 function resolveDesktopPrintMethod(rawMethod) {
   if (window.AndroidBridge || isMobileBrowser()) return rawMethod || 'browser';
   const receiptTargets = getPrintersByRole('receipt');
+  if (window.WindowsBridge) {
+    const hasWinspoolReceipt = receiptTargets.some(p => p.transport === 'winspool');
+    const winReady = typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady();
+    if (!rawMethod || rawMethod === 'rawbt' || rawMethod === 'browser' || rawMethod === 'winspool') {
+      if (hasWinspoolReceipt || winReady) return 'winspool';
+    }
+    return rawMethod || 'winspool';
+  }
   const findActiveDirectTransport = () => {
     if (usbDevice && usbDevice.opened && usbEndpointOut !== null) return 'webusb';
     if (serialWriter && serialPort && serialPort.writable) return 'serial';
@@ -3126,7 +3331,7 @@ function resolveDesktopPrintMethod(rawMethod) {
     const listed = receiptTargets.find(p => ['webusb', 'serial', 'bluetooth'].includes(p.transport));
     return listed ? listed.transport : null;
   };
-  if (rawMethod === 'rawbt' || !rawMethod) {
+  if (rawMethod === 'rawbt' || rawMethod === 'winspool' || !rawMethod) {
     return findActiveDirectTransport() || 'browser';
   }
   if (rawMethod === 'browser') {
@@ -3413,6 +3618,31 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
       }
     }
 
+    if (window.WindowsBridge && method === 'winspool') {
+      const winReceiptTargets = getPrintersByRole('receipt').filter(p => p.transport === 'winspool');
+      if (winReceiptTargets.length > 0) {
+        return await executeReceiptRoleFanOut(tx, shouldKickDrawer, winReceiptTargets, sessionId);
+      }
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        const ok = await sendNativeWindowsRawDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        if (ok) {
+          showToast('Struk tercetak!', 'success');
+          return true;
+        }
+        const errMsg = lastNativeBluetoothError || 'Printer USB Windows tidak merespons.';
+        showToast('Gagal mencetak: ' + errMsg, 'error', 4000);
+        return false;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Windows native receipt print error:', e);
+        showToast('Gagal mencetak: ' + (e.message || 'Kesalahan printer'), 'error', 4000);
+        return false;
+      }
+    }
+
     if (method === 'rawbt' && isMobileBrowser()) {
       try {
         const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
@@ -3535,6 +3765,7 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
 
   const hasDirectHardware = Boolean(
     window.AndroidBridge
+    || (window.WindowsBridge && method === 'winspool')
     || method === 'bluetooth' || bluetoothCharacteristic
     || method === 'webusb' || (usbDevice && usbDevice.opened && usbEndpointOut !== null)
     || method === 'serial' || serialWriter
@@ -3567,6 +3798,28 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
       } catch (e) {
         if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
         console.warn('Android kitchen print note:', e);
+        showToast('Gagal mencetak tiket dapur: ' + (e.message || 'Printer error'), 'error', 4000);
+        return false;
+      }
+    }
+
+    if (window.WindowsBridge && method === 'winspool') {
+      const winKitchenTargets = getPrintersByRole('kitchen').filter(p => p.transport === 'winspool');
+      if (winKitchenTargets.length > 0) {
+        return await executeKitchenRoleFanOut(tx, shouldKickDrawer, winKitchenTargets, sessionId);
+      }
+      try {
+        const ok = await sendNativeWindowsRawDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        if (ok) {
+          showToast('Tiket dapur tercetak!', 'success');
+          return true;
+        }
+        showToast('Gagal mencetak tiket dapur: ' + (lastNativeBluetoothError || 'Printer USB Windows tidak merespons.'), 'error', 4000);
+        return false;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Windows kitchen print error:', e);
         showToast('Gagal mencetak tiket dapur: ' + (e.message || 'Printer error'), 'error', 4000);
         return false;
       }
@@ -4190,6 +4443,21 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     }
     if (typeof window.AndroidBridge.getConnectedPrinterInfo === 'function') {
       printerName = window.AndroidBridge.getConnectedPrinterInfo();
+    }
+  } else if (window.WindowsBridge) {
+    try {
+      const ready = typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady();
+      const connectedWinName = typeof window.WindowsBridge.getConnectedPrinterInfo === 'function'
+        ? window.WindowsBridge.getConnectedPrinterInfo()
+        : '';
+      if (ready && connectedWinName) {
+        isUsbConnected = true;
+        usbName = connectedWinName;
+        printerName = connectedWinName;
+      }
+    } catch (_) {}
+    if (!printerName && bluetoothCharacteristic && bluetoothDevice && bluetoothDevice.gatt && bluetoothDevice.gatt.connected) {
+      printerName = bluetoothDevice.name || 'Bluetooth BLE';
     }
   } else {
     // Deteksi status printer desktop/PWA (WebUSB, USB Serial, Web Bluetooth, atau Driver Windows)
@@ -4950,14 +5218,22 @@ export function openPrinterConfigModal() {
   const itemPriceStyleSelect = document.getElementById('printerItemPriceStyleSelect');
 
   if (paperWidthSelect) paperWidthSelect.value = cfg.paperWidth || '58mm';
+  if (window.WindowsBridge) {
+    ensureWindowsBridgePrinterSeeded();
+  }
   if (printMethodSelect) {
+    const winOpt = printMethodSelect.querySelector('option[value="winspool"]');
+    if (winOpt) winOpt.hidden = !window.WindowsBridge;
     if (window.AndroidBridge) {
       printMethodSelect.value = (cfg.printMethod && cfg.printMethod !== 'serial') ? cfg.printMethod : 'rawbt';
-    } else if (!isMobileBrowser() && cfg.printMethod === 'rawbt') {
-      printMethodSelect.value = 'browser';
+    } else if (window.WindowsBridge) {
+      printMethodSelect.value = resolveDesktopPrintMethod(cfg.printMethod || 'winspool');
+    } else if (!isMobileBrowser() && (cfg.printMethod === 'rawbt' || cfg.printMethod === 'winspool')) {
+      printMethodSelect.value = resolveDesktopPrintMethod(cfg.printMethod);
     } else {
       printMethodSelect.value = cfg.printMethod || 'browser';
     }
+    try { syncCustomSelect(printMethodSelect); } catch (_) {}
   }
   if (feedLinesSelect) feedLinesSelect.value = String(cfg.feedLines !== undefined ? cfg.feedLines : 1);
   if (sectionSpacingSelect) sectionSpacingSelect.value = String(cfg.sectionSpacing !== undefined ? cfg.sectionSpacing : 1);
@@ -6107,6 +6383,7 @@ export async function printShiftZReport(shiftSummary) {
 
   const hasDirectZ = Boolean(
     window.AndroidBridge
+    || window.WindowsBridge
     || bluetoothCharacteristic
     || (usbDevice && usbDevice.opened && usbEndpointOut !== null)
     || serialWriter
@@ -6114,6 +6391,26 @@ export async function printShiftZReport(shiftSummary) {
   const sessionId = hasDirectZ ? beginPrintSession('Mencetak Laporan Z...') : null;
 
   try {
+    if (window.WindowsBridge && resolveDesktopPrintMethod(state.printerConfig?.printMethod) === 'winspool') {
+      try {
+        const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        const ok = await sendNativeWindowsRawDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        if (ok) {
+          showToast('Laporan Z berhasil dicetak!', 'success');
+          return true;
+        }
+        showToast('Gagal cetak Laporan Z: ' + (lastNativeBluetoothError || 'Printer USB Windows tidak merespons.'), 'error', 3500);
+        return false;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Windows print Z-Report error:', e);
+        showToast('Gagal cetak Laporan Z: ' + (e.message || 'Kesalahan printer'), 'error', 3500);
+        return false;
+      }
+    }
+
     // 1. Coba cetak ke native Android Service jika di aplikasi APK (Asinkron & Bebas Freeze)
     if (window.AndroidBridge) {
       try {

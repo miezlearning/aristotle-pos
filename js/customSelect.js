@@ -66,6 +66,7 @@ export function syncCustomSelect(selectEl) {
 
   // Update daftar menu popover
   menuEl.innerHTML = options.map((opt, idx) => {
+    if (opt.hidden) return '';
     const isSelected = opt.value === selectEl.value || (selectEl.value === '' && idx === selectedIndex);
     const isIconCandidate = opt.value && (opt.value.includes('_') || opt.value.length < 25) && !opt.value.includes(' ');
     

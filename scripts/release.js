@@ -53,11 +53,28 @@ const updatedVersionData = {
   versionCode: newVersionCode,
   versionName: targetVersion,
   apkUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS.apk`,
+  windowsUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows.exe`,
   changelog: changelog,
   releaseDate: today
 };
 fs.writeFileSync(versionJsonPath, JSON.stringify(updatedVersionData, null, 2) + '\n');
 console.log('Updated version.json');
+
+// 2b. Update Windows app metadata
+const winCsprojPath = path.resolve('windows/AristotlePOS.csproj');
+if (fs.existsSync(winCsprojPath)) {
+  let csproj = fs.readFileSync(winCsprojPath, 'utf-8');
+  csproj = csproj.replace(/<Version>[^<]+<\/Version>/, `<Version>${targetVersion}</Version>`);
+  fs.writeFileSync(winCsprojPath, csproj);
+  console.log('Updated windows/AristotlePOS.csproj');
+}
+const winBridgePath = path.resolve('windows/WindowsBridgeHost.cs');
+if (fs.existsSync(winBridgePath)) {
+  let cs = fs.readFileSync(winBridgePath, 'utf-8');
+  cs = cs.replace(/public int GetAppVersionCode\(\) => \d+;/, `public int GetAppVersionCode() => ${newVersionCode};`);
+  fs.writeFileSync(winBridgePath, cs);
+  console.log('Updated windows/WindowsBridgeHost.cs');
+}
 
 // 2. Update android/app/build.gradle
 if (fs.existsSync(gradlePath)) {

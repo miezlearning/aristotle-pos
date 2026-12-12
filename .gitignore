@@ -52,11 +52,16 @@ android/app/release.keystore
 android/release-key-info.txt
 android/release-keystore-base64.txt
 
-# Android APK / AAB Binaries (Dibangun otomatis oleh CI/CD)
+# Android APK / AAB & Windows EXE Binaries (Dibangun otomatis oleh CI/CD)
 android/**/*.apk
 android/**/*.aab
 *.apk
 *.aab
+windows/bin/
+windows/obj/
+dist-windows/
+*.exe
+*.sha256
 
 # Temporary & Log Files
 *.log

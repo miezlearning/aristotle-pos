@@ -1,9 +1,11 @@
 {
-  "versionCode": 158,
-  "versionName": "1.2.109",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.109/Aristotle-POS.apk",
+  "versionCode": 159,
+  "versionName": "1.2.110",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.110/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.110/Aristotle-POS-Windows.exe",
   "changelog": [
-    "Perbaikan penulisan panduan printer dan pengaturan cetak agar lebih ringkas dan jelas"
+    "Tambah aplikasi desktop Windows (.exe) dengan cetak USB RPP02N langsung tanpa dialog",
+    "Integrasi WindowsBridge untuk struk kasir, tiket dapur, laci, dan Laporan Z"
   ],
   "releaseDate": "2026-12-12"
 }
