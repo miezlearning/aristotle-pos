@@ -3,7 +3,7 @@ import { formatRp, formatDateShort, escapeHtml, showToast, showConfirmDialog, pl
 import { renderOrderQueueTabs, renderCart, renderProducts, toggleMobileCartDrawer } from './pos.js';
 import { syncAddTransaction, syncSaveQueues, syncSaveProduct, syncSaveTaxConfig } from '../firebase.js';
 import { generateDynamicQRIS, renderQRToContainer, parseQRISMetadata } from '../qris.js';
-import { printReceipt, printKitchenTicket, kickCashDrawer, renderPrintableReceiptArea, isLocalPrinterReady, isMobileBrowser } from './printer.js';
+import { printReceipt, printKitchenTicket, kickCashDrawer, renderPrintableReceiptArea, isLocalPrinterReady, isMobileBrowser, triggerBrowserPrint, scheduleAutoPrintTask } from './printer.js';
 import { notifyPaymentSuccess, notifyLowStock } from './notification.js';
 import { renderFinancialReport } from './report.js';
 import { checkDemoTransactionLimit } from './license.js';
@@ -825,32 +825,32 @@ export async function completeTransaction() {
 
     if (hasPrinterReady) {
       if (printerCfg.autoPrintKitchen && printerCfg.autoPrint) {
-        setTimeout(() => {
+        scheduleAutoPrintTask(() => {
           printKitchenTicket(newTx, false);
-          setTimeout(() => {
+          scheduleAutoPrintTask(() => {
             printReceipt(newTx, shouldKick);
-          }, 700);
-        }, 300);
+          }, 250);
+        }, 40);
       } else if (printerCfg.autoPrintKitchen) {
-        setTimeout(() => {
+        scheduleAutoPrintTask(() => {
           printKitchenTicket(newTx, shouldKick);
           if (shouldKick) {
-            setTimeout(() => kickCashDrawer(), 500);
+            scheduleAutoPrintTask(() => kickCashDrawer(), 200);
           }
-        }, 300);
+        }, 40);
       } else if (printerCfg.autoPrint) {
-        setTimeout(() => {
+        scheduleAutoPrintTask(() => {
           printReceipt(newTx, shouldKick);
-        }, 300);
+        }, 40);
       } else if (shouldKick) {
-        setTimeout(() => {
+        scheduleAutoPrintTask(() => {
           kickCashDrawer();
-        }, 300);
+        }, 40);
       }
     } else {
       // Perangkat HP tanpa printer aktif: Lewati pencetakan agar tidak memicu Print Spooler Android
       if (shouldKick) {
-        setTimeout(() => kickCashDrawer(), 300);
+        scheduleAutoPrintTask(() => kickCashDrawer(), 40);
       }
       if (printerCfg.autoPrint || printerCfg.autoPrintKitchen) {
         console.log('Cetak otomatis dilewati: printer belum terhubung di perangkat HP ini.');
@@ -914,7 +914,7 @@ export function printCurrentReceipt() {
     printReceipt(currentReceiptTx, shouldKick);
   } else {
     if (!isMobileBrowser()) {
-      window.print();
+      triggerBrowserPrint('receipt', state.printerConfig?.paperWidth || '58mm');
     } else {
       showToast('Belum ada transaksi aktif untuk dicetak.', 'warning');
     }

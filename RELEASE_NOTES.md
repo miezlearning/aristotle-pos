@@ -1,10 +1,11 @@
-# Aristotle POS v1.2.104 Release Notes
+# Aristotle POS v1.2.105 Release Notes
 
-**Tanggal Rilis:** 2026-11-19
+**Tanggal Rilis:** 2026-12-12
 
 ### Catatan Pembaruan:
-- Perbaikan stabilitas tombol show/hide PIN dan tombol tutup modal login
-- Optimasi ink ripple M3 agar tidak menggeser posisi tombol absolute
+- Perbaikan cetak struk USB terisolasi (anti-banyak halaman)
+- Tambah fitur Batal Cetak dari aplikasi
+- Optimasi WebUSB & kecepatan Bluetooth
 
 ---
 *Pembaruan ini dapat diunduh dan dipasang langsung dari dalam aplikasi (In-App Auto-Updater).*

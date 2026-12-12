@@ -30,6 +30,99 @@ let usbDevice = null;
 let usbEndpointOut = null;
 let usbInterfaceNumber = null;
 
+// State sesi cetak aktif & pembatalan (Batal Cetak)
+let currentPrintSessionId = 0;
+let cancelledPrintSessionId = 0;
+let activePrintBarTimer = null;
+const pendingAutoPrintTimers = new Set();
+
+function createPrintAbortError() {
+  const err = new Error('Pencetakan dibatalkan oleh pengguna.');
+  err.name = 'AbortError';
+  return err;
+}
+
+function showActivePrintBar(label = 'Mencetak struk...') {
+  try {
+    const bar = document.getElementById('activePrintBar');
+    const txt = document.getElementById('activePrintBarText');
+    if (txt) txt.textContent = label;
+    if (bar) {
+      bar.classList.remove('hidden');
+      bar.classList.add('flex');
+    }
+    if (activePrintBarTimer) clearTimeout(activePrintBarTimer);
+    activePrintBarTimer = setTimeout(() => { hideActivePrintBar(); }, 25000);
+  } catch (_) {}
+}
+
+function hideActivePrintBar() {
+  try {
+    if (activePrintBarTimer) {
+      clearTimeout(activePrintBarTimer);
+      activePrintBarTimer = null;
+    }
+    const bar = document.getElementById('activePrintBar');
+    if (bar) {
+      bar.classList.add('hidden');
+      bar.classList.remove('flex');
+    }
+  } catch (_) {}
+}
+
+function beginPrintSession(label = 'Mencetak struk...') {
+  const sessionId = ++currentPrintSessionId;
+  showActivePrintBar(label);
+  return sessionId;
+}
+
+function isPrintSessionCancelled(sessionId) {
+  if (!sessionId) return false;
+  return sessionId <= cancelledPrintSessionId || sessionId !== currentPrintSessionId;
+}
+
+function endPrintSession(sessionId) {
+  if (!sessionId || sessionId === currentPrintSessionId) {
+    hideActivePrintBar();
+  }
+}
+
+export function scheduleAutoPrintTask(fn, delayMs = 40) {
+  const sessionAnchor = currentPrintSessionId;
+  const id = setTimeout(() => {
+    pendingAutoPrintTimers.delete(id);
+    if (cancelledPrintSessionId >= sessionAnchor && cancelledPrintSessionId > 0) return;
+    fn();
+  }, delayMs);
+  pendingAutoPrintTimers.add(id);
+  return id;
+}
+
+export function cancelActivePrint() {
+  cancelledPrintSessionId = Math.max(cancelledPrintSessionId, currentPrintSessionId);
+  currentPrintSessionId++;
+  for (const tid of pendingAutoPrintTimers) {
+    clearTimeout(tid);
+  }
+  pendingAutoPrintTimers.clear();
+  if (typeof window !== 'undefined' && window.__nativePrintCallbacks) {
+    for (const cbId of Object.keys(window.__nativePrintCallbacks)) {
+      const cb = window.__nativePrintCallbacks[cbId];
+      delete window.__nativePrintCallbacks[cbId];
+      try { if (typeof cb === 'function') cb(false, 'Pencetakan dibatalkan oleh pengguna.'); } catch (_) {}
+    }
+  }
+  try {
+    if (window.AndroidBridge && typeof window.AndroidBridge.cancelActivePrint === 'function') {
+      window.AndroidBridge.cancelActivePrint();
+    }
+  } catch (_) {}
+  isPrinterActionBusy = false;
+  hideActivePrintBar();
+  showToast('Pencetakan dibatalkan.', 'info', 2500);
+  return true;
+}
+
 // Listener hasil print & drawer asinkron dari Native Android Bridge (Zero UI Freeze)
 let lastNativeBluetoothError = '';
 let lastNativeKickDrawerError = '';
@@ -197,11 +290,14 @@ async function sendBytesToPrinterEntry(entry, bytes) {
 }
 
 // Kipas berurutan ke semua printer berperan (BT bergantian, bukan paralel).
-async function fanOutBytesToEntries(entries, bytes) {
+async function fanOutBytesToEntries(entries, bytes, sessionId = null) {
   const targets = (entries || []).filter(t => t && t.transport === 'bluetooth' && t.address);
   let okCount = 0;
   const failed = [];
   for (const t of targets) {
+    if (isPrintSessionCancelled(sessionId)) {
+      throw createPrintAbortError();
+    }
     const ok = await sendBytesToPrinterEntry(t, bytes);
     if (ok) okCount++;
     else failed.push(t.name || t.address);
@@ -1927,10 +2023,12 @@ export async function connectBluetoothPrinter(addToList = false) {
 /**
  * Kirim data raw ke printer Bluetooth (dioptimalkan tanpa delay berlebih)
  */
-async function sendBluetoothData(bytes) {
+async function sendBluetoothData(bytes, sessionId = null) {
+  if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
   if (bluetoothDevice && bluetoothDevice.gatt && !bluetoothDevice.gatt.connected) {
     try {
       const server = await bluetoothDevice.gatt.connect();
+      if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       const services = await server.getPrimaryServices();
       let fallbackChar = null;
       bluetoothCharacteristic = null;
@@ -1947,10 +2045,13 @@ async function sendBluetoothData(bytes) {
         } catch (_) {}
       }));
       if (!bluetoothCharacteristic) bluetoothCharacteristic = fallbackChar;
-    } catch (_) {
+    } catch (connErr) {
+      if (connErr?.name === 'AbortError') throw connErr;
       bluetoothCharacteristic = null;
     }
   }
+
+  if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
 
   if (!bluetoothCharacteristic) {
     const ok = await connectBluetoothPrinter();
@@ -1966,6 +2067,7 @@ async function sendBluetoothData(bytes) {
     );
     let chunkSize = 120;
     const writeChunk = async (chunk) => {
+      if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       if (canWriteNoResp) {
         await bluetoothCharacteristic.writeValueWithoutResponse(chunk);
       } else {
@@ -1974,14 +2076,17 @@ async function sendBluetoothData(bytes) {
     };
 
     for (let i = 0; i < bytes.length; i += chunkSize) {
+      if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       const chunk = bytes.slice(i, i + chunkSize);
       try {
         await writeChunk(chunk);
       } catch (chunkErr) {
+        if (chunkErr?.name === 'AbortError') throw chunkErr;
         // Jika MTU device kecil (misal 20 byte), otomatis perkecil chunk dan lanjut
         if (chunkSize > 20) {
           chunkSize = 20;
           for (let j = 0; j < chunk.length; j += 20) {
+            if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
             await writeChunk(chunk.slice(j, j + 20));
             if (canWriteNoResp) await new Promise(r => setTimeout(r, 4));
           }
@@ -1996,6 +2101,7 @@ async function sendBluetoothData(bytes) {
     }
     return true;
   } catch (e) {
+    if (e?.name === 'AbortError') throw e;
     console.error('Kirim Bluetooth gagal:', e);
     bluetoothCharacteristic = null;
     throw e;
@@ -2134,22 +2240,29 @@ export async function connectWebUsbPrinter(addToList = false) {
   }
 }
 
-async function sendWebUsbData(bytes) {
+async function sendWebUsbData(bytes, sessionId = null) {
+  if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
   if (!usbDevice || !usbDevice.opened || usbEndpointOut === null) {
     const reconnected = await autoReconnectWebUsb();
+    if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
     if (!reconnected) {
       const ok = await connectWebUsbPrinter(true);
+      if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       if (!ok || !usbDevice || usbEndpointOut === null) {
         throw new Error('Printer WebUSB tidak terhubung.');
       }
     }
   }
-  const CHUNK_SIZE = 512;
+  const CHUNK_SIZE = 64;
   for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+    if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
     const chunk = bytes.slice(i, i + CHUNK_SIZE);
     const res = await usbDevice.transferOut(usbEndpointOut, chunk);
     if (res && res.status !== 'ok') {
       throw new Error(`Transfer USB gagal (${res.status})`);
+    }
+    if ((i / CHUNK_SIZE) % 4 === 3 && i + CHUNK_SIZE < bytes.length) {
+      await new Promise(r => setTimeout(r, 2));
     }
   }
   return true;
@@ -2433,18 +2546,25 @@ export async function connectSerialPrinter(addToList = false) {
 /**
  * Kirim data raw ke printer Serial USB
  */
-async function sendSerialData(bytes) {
+async function sendSerialData(bytes, sessionId = null) {
+  if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
   if (!serialWriter) {
     const ok = await connectSerialPrinter();
+    if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
     if (!ok) {
       throw new Error('Serial USB printer tidak terhubung.');
     }
   }
 
   try {
-    await serialWriter.write(bytes);
+    const CHUNK_SIZE = 128;
+    for (let i = 0; i < bytes.length; i += CHUNK_SIZE) {
+      if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
+      await serialWriter.write(bytes.slice(i, i + CHUNK_SIZE));
+    }
     return true;
   } catch (e) {
+    if (e?.name === 'AbortError') throw e;
     console.error('Kirim Serial gagal:', e);
     if (serialWriter) {
       try { serialWriter.releaseLock(); } catch (_) {}
@@ -2768,14 +2888,17 @@ export async function executeDirectLocalKickDrawer() {
  * Kipas struk ke printer berperan 'receipt' (native). Laci ikut ke printer
  * berperan 'drawer'; 1 printer pegang semua peran = 1 job seperti dulu.
  */
-async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets) {
+async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets, sessionId = null) {
   const drawerTargets = getPrintersByRole('drawer');
   const solo = receiptTargets.length === 1 && drawerTargets.length === 1
     && samePrinter(receiptTargets[0], drawerTargets[0]);
   try {
+    if (isPrintSessionCancelled(sessionId)) return false;
     if (solo) {
       const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+      if (isPrintSessionCancelled(sessionId)) return false;
       const ok = await sendBytesToPrinterEntry(receiptTargets[0], bytes);
+      if (isPrintSessionCancelled(sessionId)) return false;
       if (ok) {
         showToast('Struk tercetak!', 'success');
         return true;
@@ -2789,7 +2912,8 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets) {
     }
     // Tanpa printer laci khusus: perilaku lama (1 job struk+kick per printer).
     const bytes = await buildEscPosBytes(tx, shouldKickDrawer && drawerTargets.length === 0);
-    const res = await fanOutBytesToEntries(receiptTargets, bytes);
+    const res = await fanOutBytesToEntries(receiptTargets, bytes, sessionId);
+    if (isPrintSessionCancelled(sessionId)) return false;
     if (shouldKickDrawer && drawerTargets.length > 0) {
       await fanOutKickToDrawer();
     }
@@ -2804,6 +2928,7 @@ async function executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets) {
     showToast('Gagal mencetak ke semua printer kasir.', 'error', 4000);
     return false;
   } catch (e) {
+    if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
     console.warn('Role receipt fan-out error:', e);
     showToast('Gagal mencetak: ' + (e.message || 'Kesalahan printer'), 'error', 4000);
     return false;
@@ -2869,7 +2994,8 @@ function applyReceiptDividerStyle(containerEl, dividerStyle = 'dashed') {
 
 let activePrintCleanup = null;
 
-function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
+export function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
+  hideActivePrintBar();
   if (typeof activePrintCleanup === 'function') {
     try { activePrintCleanup(); } catch (_) {}
   }
@@ -2878,51 +3004,146 @@ function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
   const pageW = is80 ? 80 : 58;
   const contentW = is80 ? '68mm' : '46mm';
   const activeCfg = getEffectivePrinterConfig();
+  const sectionSpacing = activeCfg.sectionSpacing !== undefined ? Number(activeCfg.sectionSpacing) : 1;
+  const gapPx = sectionSpacing === 0 ? '4px' : (sectionSpacing === 2 ? '8px' : '6px');
   const feedSetting = Math.max(1, Math.min(3, Number(activeCfg.feedLines !== undefined ? activeCfg.feedLines : 1)));
   const tearPadMm = feedSetting === 3 ? 17 : (feedSetting === 2 ? 14 : 11);
 
-  // Hitung tinggi aktual elemen cetak sesuai lebar cetak riil (46mm RPP02N / 68mm 80mm) + buffer sobekan bawah
   const targetId = mode === 'kitchen' ? 'kitchenPrintArea' : (mode === 'shift-z' ? 'shiftZReportPrintArea' : 'printArea');
   const targetEl = document.getElementById(targetId);
-  let pageH = 210;
+
   if (targetEl) {
     try {
+      // Kloning hanya elemen struk, buang semua node tersembunyi agar tidak pernah bocor ke preview
       const clone = targetEl.cloneNode(true);
       clone.classList.remove('hidden');
-      clone.style.setProperty('--receipt-tear-pad', `${tearPadMm}mm`);
+      clone.querySelectorAll('.hidden').forEach(el => el.remove());
+      clone.querySelectorAll('[style]').forEach(el => {
+        if (el.style && el.style.display === 'none') el.remove();
+      });
       clone.querySelectorAll('.receipt-tear-pad').forEach(el => {
         el.style.display = 'block';
         el.style.paddingTop = `${tearPadMm}mm`;
       });
-      clone.style.cssText += `;position:fixed;left:-99999px;top:0;width:${contentW};max-width:${contentW};max-height:none;height:auto;overflow:visible;display:${mode === 'receipt' ? 'flex' : 'block'};flex-direction:column;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;padding:1.5mm 1.5mm 2mm 2mm;box-sizing:border-box;visibility:hidden;pointer-events:none;`;
-      document.body.appendChild(clone);
-      const pxH = clone.scrollHeight || clone.getBoundingClientRect().height || 0;
-      clone.remove();
-      if (pxH > 0) {
-        pageH = Math.max(95, Math.ceil((pxH * 25.4) / 96) + 28);
+
+      // Ukur tinggi aktual struk pada lebar cetak riil (46mm / 68mm)
+      let pageH = 140;
+      try {
+        const measureHost = document.createElement('div');
+        measureHost.style.cssText = `position:fixed;left:-99999px;top:0;width:${contentW};max-width:${contentW};padding:1.5mm 1.5mm 2mm 2mm;box-sizing:border-box;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;visibility:hidden;pointer-events:none;`;
+        measureHost.appendChild(clone.cloneNode(true));
+        document.body.appendChild(measureHost);
+        const pxH = measureHost.scrollHeight || measureHost.getBoundingClientRect().height || 0;
+        measureHost.remove();
+        if (pxH > 0) {
+          pageH = Math.max(95, Math.ceil((pxH * 25.4) / 96) + 22);
+        }
+      } catch (_) {}
+
+      const isolatedHtml = `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Struk Aristotle POS</title>
+<style>
+  @page { size: ${pageW}mm ${pageH}mm; margin: 0mm !important; }
+  * { box-sizing: border-box; color: #000000 !important; opacity: 1 !important; border-color: #000000 !important; -webkit-font-smoothing: none !important; overflow-wrap: anywhere; word-break: break-word; }
+  html, body { width: 100%; max-width: ${pageW}mm; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; background: #ffffff !important; color: #000000 !important; font-family: 'Segoe UI', Arial, Helvetica, sans-serif !important; font-size: 10.5px; line-height: 1.35; }
+  .print-root { width: 100%; max-width: ${contentW}; margin: 0; padding: 1.5mm 1.5mm 2mm 2mm; background: #ffffff; }
+  #printArea { display: flex; flex-direction: column; gap: ${gapPx}; width: 100%; max-height: none !important; overflow: visible !important; padding: 0 !important; border: none !important; border-radius: 0 !important; box-shadow: none !important; }
+  #kitchenPrintArea, #shiftZReportPrintArea { display: block !important; width: 100%; max-height: none !important; overflow: visible !important; padding: 0 !important; border: none !important; }
+  #shiftZReportPrintArea > div { width: 100% !important; max-width: none !important; padding: 0 !important; margin: 0 !important; font-size: 10px !important; }
+  .flex { display: flex; }
+  .flex-col { flex-direction: column; }
+  .flex-1 { flex: 1 1 0%; min-width: 0; }
+  .shrink-0 { flex-shrink: 0; }
+  .items-center { align-items: center; }
+  .items-start { align-items: flex-start; }
+  .justify-between { justify-content: space-between; }
+  .text-center { text-align: center; }
+  .text-left { text-align: left; }
+  .text-right { text-align: right; }
+  .font-bold { font-weight: 700; }
+  .font-black { font-weight: 900; }
+  .font-semibold { font-weight: 600; }
+  .uppercase { text-transform: uppercase; }
+  .italic { font-style: italic; }
+  .tracking-wide { letter-spacing: 0.025em; }
+  .tracking-widest { letter-spacing: 0.1em; }
+  .tracking-tight { letter-spacing: -0.025em; }
+  .whitespace-nowrap { white-space: nowrap; overflow-wrap: normal !important; word-break: keep-all !important; }
+  .shrink-0 { overflow-wrap: normal !important; word-break: keep-all !important; }
+  .gap-0\\.5 { gap: 2px; }
+  .gap-1 { gap: 4px; }
+  .gap-1\\.5 { gap: 6px; }
+  .gap-2 { gap: 8px; }
+  .py-0\\.5 { padding-top: 2px; padding-bottom: 2px; }
+  .pt-0\\.5 { padding-top: 2px; }
+  .pt-1 { padding-top: 4px; }
+  .pb-1 { padding-bottom: 4px; }
+  .pl-3 { padding-left: 10px; }
+  .mt-0\\.5 { margin-top: 2px; }
+  .mt-1 { margin-top: 4px; }
+  .mb-1 { margin-bottom: 4px; }
+  .border-t { border-top-width: 1px; border-top-style: solid; }
+  .border-dotted { border-top-style: dotted; }
+  .divide-y > * + * { border-top: 1px solid #000000; }
+  #printArea h4 { font-size: 13.5px; font-weight: 900; margin: 0 0 1px 0; line-height: 1.2; text-align: center; }
+  #printArea p, #printArea span, #printArea div { margin: 0; line-height: 1.3; }
+  #receiptTagline, #receiptAddress, #receiptPhone, #receiptTxId, #receiptDate, #receiptSocial, #receiptFooterNote { font-size: 10px; }
+  #receiptItemList > div, #receiptItemList span { font-size: 10.5px; }
+  #receiptTotal, #receiptTotalRow span { font-size: 12px; font-weight: 900; }
+  #receiptQueueBottomBox { page-break-inside: avoid; break-inside: avoid; }
+  #receiptQueueBottomText { font-size: 15px; font-weight: 900; letter-spacing: 0.5px; text-align: center; }
+  #receiptLogoImg { max-height: 44px; max-width: 120px; margin: 0 auto 4px auto; display: block; object-fit: contain; filter: grayscale(100%) contrast(220%); image-rendering: pixelated; }
+  .receipt-divider { width: 100%; margin: 0 !important; }
+  .receipt-divider-star { border-top: none !important; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important; font-size: 10px !important; line-height: 1 !important; overflow: hidden; white-space: nowrap; text-align: center; }
+  .receipt-tear-pad { display: block !important; padding-top: ${tearPadMm}mm !important; font-size: 6px !important; line-height: 1 !important; text-align: center !important; color: #000000 !important; page-break-inside: avoid; break-inside: avoid; }
+</style>
+</head>
+<body>
+  <div class="print-root">${clone.outerHTML}</div>
+</body>
+</html>`;
+
+      let frame = document.getElementById('aristotlePrintFrame');
+      if (frame) frame.remove();
+      frame = document.createElement('iframe');
+      frame.id = 'aristotlePrintFrame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;left:-99999px;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(frame);
+
+      const frameDoc = frame.contentDocument || frame.contentWindow?.document;
+      if (frameDoc && frame.contentWindow) {
+        frameDoc.open();
+        frameDoc.write(isolatedHtml);
+        frameDoc.close();
+        void frameDoc.body?.offsetHeight;
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+        return;
       }
-    } catch (_) {}
+    } catch (iframeErr) {
+      console.warn('Isolated iframe print fallback to main window.print:', iframeErr);
+    }
   }
 
+  // Fallback aman bila iframe print tidak tersedia
   let pageStyleEl = document.getElementById('dynamicPrintPageStyle');
   if (!pageStyleEl) {
     pageStyleEl = document.createElement('style');
     pageStyleEl.id = 'dynamicPrintPageStyle';
     document.head.appendChild(pageStyleEl);
   }
-  pageStyleEl.textContent = `@page { size: ${pageW}mm ${pageH}mm; margin: 0mm !important; }\n:root { --receipt-tear-pad: ${tearPadMm}mm; }`;
-
+  pageStyleEl.textContent = `@page { size: ${pageW}mm 160mm; margin: 0mm !important; }\n:root { --receipt-tear-pad: ${tearPadMm}mm; }`;
   const modeClass = `printing-${mode}`;
   const paperClass = is80 ? 'paper-80mm' : 'paper-58mm';
   document.body.classList.remove('printing-receipt', 'printing-kitchen', 'printing-shift-z', 'paper-58mm', 'paper-80mm');
   document.body.classList.add(modeClass, paperClass);
-
   const shiftEl = mode === 'shift-z' ? document.getElementById('shiftZReportPrintArea') : null;
   if (shiftEl) shiftEl.classList.remove('hidden');
-
-  // Flush layout secara sinkron agar user activation (popup window.print) tetap valid di PWA/Browser
   void document.body.offsetHeight;
-
   const cleanup = () => {
     document.body.classList.remove(modeClass, 'paper-58mm', 'paper-80mm');
     if (shiftEl) shiftEl.classList.add('hidden');
@@ -2931,10 +3152,7 @@ function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
   };
   activePrintCleanup = cleanup;
   window.addEventListener('afterprint', cleanup, { once: true });
-
   window.print();
-  // Fallback cleanup untuk browser/webview yang tidak selalu memicu afterprint
-  setTimeout(cleanup, 3000);
 }
 
 /**
@@ -2946,121 +3164,127 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
 
   renderPrintableReceiptArea(tx, cfg);
 
-  // 0. Jalur Utama APK Native (Bebas Dialog, Bebas RawBT, Zero UI Freeze)
-  if (window.AndroidBridge) {
-    // Multi-printer: kipas ke printer berperan 'receipt'. Kosong = jalur tunggal lama.
-    const receiptTargets = getPrintersByRole('receipt');
-    if (receiptTargets.length > 0) {
-      return await executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets);
-    }
-    try {
-      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
-      const ok = await sendNativeBluetoothDataAsync(bytes);
-      recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
-      if (ok) {
-        showToast('Struk tercetak!', 'success');
-        return true;
-      } else {
-        const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons. Pastikan printer hidup & terhubung.';
-        showToast('Gagal mencetak: ' + errMsg, 'error', 4000);
-
-        if (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer')) {
-          setTimeout(() => {
-            connectBluetoothPrinter();
-          }, 600);
-        }
-        return false;
-      }
-    } catch (e) {
-      console.warn('Native Android Bluetooth print error:', e);
-      showToast('Gagal mencetak: ' + (e.message || 'Kesalahan printer'), 'error', 4000);
-      return false;
-    }
-  }
-
-  if (method === 'rawbt' && isMobileBrowser()) {
-    try {
-      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
-      let binary = '';
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      const b64 = window.btoa(binary);
-      const intentUri = `intent:base64,${b64}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-      const link = document.createElement('a');
-      link.href = intentUri;
-      link.style.display = 'none';
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => { try { link.remove(); } catch (_) {} }, 500);
-      showToast('Struk terkirim ke RawBT!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('RawBT print error:', e);
-      if (!isMobileBrowser()) {
-        triggerBrowserPrint('receipt', cfg.paperWidth);
-        return true;
-      }
-      showToast('Gagal cetak: Aplikasi RawBT tidak merespons.', 'warning', 3000);
-      return false;
-    }
-  } else if (method === 'bluetooth') {
-    try {
-      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
-      await sendBluetoothData(bytes);
-      showToast('Struk berhasil dicetak (Bluetooth)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('Bluetooth print gagal:', e);
-      if (!isMobileBrowser()) {
-        triggerBrowserPrint('receipt', cfg.paperWidth);
-        return true;
-      }
-      showToast('Gagal cetak: Printer Bluetooth terputus atau belum aktif. Struk aman tersimpan.', 'error', 4000);
-      return false;
-    }
-  } else if (method === 'webusb') {
-    try {
-      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
-      await sendWebUsbData(bytes);
-      showToast('Struk berhasil dicetak (WebUSB)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('WebUSB print gagal:', e);
-      if (!isMobileBrowser()) {
-        triggerBrowserPrint('receipt', cfg.paperWidth);
-        return true;
-      }
-      showToast('Gagal cetak: Printer WebUSB tidak terdeteksi.', 'warning', 3000);
-      return false;
-    }
-  } else if (method === 'serial') {
-    try {
-      const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
-      await sendSerialData(bytes);
-      showToast('Struk berhasil dicetak (USB Serial)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('Serial print gagal:', e);
-      if (!isMobileBrowser()) {
-        triggerBrowserPrint('receipt', cfg.paperWidth);
-        return true;
-      }
-      showToast('Gagal cetak: Printer USB kabel tidak terdeteksi.', 'warning', 3000);
-      return false;
-    }
-  } else {
-    // Mode Browser / Fallback Sistem (Driver Windows USB RPP02N, POS-58, PDF)
+  // Jalur Browser / Dialog Windows RPP02N harus sinkron tanpa beginPrintSession async
+  if (!window.AndroidBridge && (method === 'browser' || (method === 'rawbt' && !isMobileBrowser()))) {
     if (isMobileBrowser()) {
-      // Pada HP: Hanya panggil jika kasir secara eksplisit memilih tombol dialog sistem (PDF)
       if (forceMethod === 'browser') {
         triggerBrowserPrint('receipt', cfg.paperWidth);
         return true;
       }
       showToast('Printer belum terhubung. Buka Pengaturan Printer untuk menyambungkan printer Bluetooth.', 'warning', 4000);
       return false;
-    } else {
-      triggerBrowserPrint('receipt', cfg.paperWidth);
-      return true;
     }
+    triggerBrowserPrint('receipt', cfg.paperWidth);
+    return true;
+  }
+
+  const sessionId = beginPrintSession('Mencetak struk kasir...');
+  try {
+    // 0. Jalur Utama APK Native (Bebas Dialog, Bebas RawBT, Zero UI Freeze)
+    if (window.AndroidBridge) {
+      const receiptTargets = getPrintersByRole('receipt');
+      if (receiptTargets.length > 0) {
+        return await executeReceiptRoleFanOut(tx, shouldKickDrawer, receiptTargets, sessionId);
+      }
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        const ok = await sendNativeBluetoothDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
+        if (ok) {
+          showToast('Struk tercetak!', 'success');
+          return true;
+        } else {
+          const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons. Pastikan printer hidup & terhubung.';
+          showToast('Gagal mencetak: ' + errMsg, 'error', 4000);
+          if (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer')) {
+            setTimeout(() => { connectBluetoothPrinter(); }, 600);
+          }
+          return false;
+        }
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Native Android Bluetooth print error:', e);
+        showToast('Gagal mencetak: ' + (e.message || 'Kesalahan printer'), 'error', 4000);
+        return false;
+      }
+    }
+
+    if (method === 'rawbt' && isMobileBrowser()) {
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        const b64 = window.btoa(binary);
+        const intentUri = `intent:base64,${b64}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+        const link = document.createElement('a');
+        link.href = intentUri;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { try { link.remove(); } catch (_) {} }, 500);
+        showToast('Struk terkirim ke RawBT!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('RawBT print error:', e);
+        showToast('Gagal cetak: Aplikasi RawBT tidak merespons.', 'warning', 3000);
+        return false;
+      }
+    } else if (method === 'bluetooth') {
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        await sendBluetoothData(bytes, sessionId);
+        showToast('Struk berhasil dicetak (Bluetooth)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Bluetooth print gagal:', e);
+        if (!isMobileBrowser()) {
+          triggerBrowserPrint('receipt', cfg.paperWidth);
+          return true;
+        }
+        showToast('Gagal cetak: Printer Bluetooth terputus atau belum aktif. Struk aman tersimpan.', 'error', 4000);
+        return false;
+      }
+    } else if (method === 'webusb') {
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        await sendWebUsbData(bytes, sessionId);
+        showToast('Struk berhasil dicetak (WebUSB)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('WebUSB print gagal:', e);
+        if (!isMobileBrowser()) {
+          triggerBrowserPrint('receipt', cfg.paperWidth);
+          return true;
+        }
+        showToast('Gagal cetak: Printer WebUSB tidak terdeteksi.', 'warning', 3000);
+        return false;
+      }
+    } else if (method === 'serial') {
+      try {
+        const bytes = await buildEscPosBytes(tx, shouldKickDrawer);
+        await sendSerialData(bytes, sessionId);
+        showToast('Struk berhasil dicetak (USB Serial)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Serial print gagal:', e);
+        if (!isMobileBrowser()) {
+          triggerBrowserPrint('receipt', cfg.paperWidth);
+          return true;
+        }
+        showToast('Gagal cetak: Printer USB kabel tidak terdeteksi.', 'warning', 3000);
+        return false;
+      }
+    }
+    return false;
+  } finally {
+    endPrintSession(sessionId);
   }
 }
 
@@ -3068,11 +3292,13 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
  * Kipas tiket dapur ke printer berperan 'kitchen' (native). Aturan kick sama
  * seperti struk: 1 printer pegang semua = 1 job; selain itu split ke laci.
  */
-async function executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets) {
+async function executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets, sessionId = null) {
   const drawerTargets = getPrintersByRole('drawer');
   try {
+    if (isPrintSessionCancelled(sessionId)) return false;
     const bytes = buildKitchenTicketEscPosBytes(tx, shouldKickDrawer && drawerTargets.length === 0);
-    const res = await fanOutBytesToEntries(kitchenTargets, bytes);
+    const res = await fanOutBytesToEntries(kitchenTargets, bytes, sessionId);
+    if (isPrintSessionCancelled(sessionId)) return false;
     if (shouldKickDrawer && drawerTargets.length > 0) {
       await fanOutKickToDrawer();
     }
@@ -3087,6 +3313,7 @@ async function executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets) {
     showToast('Gagal mencetak ke semua printer dapur.', 'error', 4000);
     return false;
   } catch (e) {
+    if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
     console.warn('Role kitchen fan-out error:', e);
     showToast('Gagal mencetak tiket dapur: ' + (e.message || 'Printer error'), 'error', 4000);
     return false;
@@ -3098,123 +3325,136 @@ async function executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets) {
  */
 export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = false) {
   const bytes = buildKitchenTicketEscPosBytes(tx, shouldKickDrawer);
-  const cfg = state.printerConfig || {};
+  const cfg = getEffectivePrinterConfig();
   const method = cfg.printMethod || 'browser';
 
-  // 1. Android APK Native (Bebas Dialog, Zero UI Freeze)
-  if (window.AndroidBridge) {
-    // Multi-printer: kipas ke printer berperan 'kitchen'. Kosong = jalur tunggal lama.
-    const kitchenTargets = getPrintersByRole('kitchen');
-    if (kitchenTargets.length > 0) {
-      return await executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets);
-    }
-    try {
-      const ok = await sendNativeBluetoothDataAsync(bytes);
-      recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
-      if (ok) {
-        showToast('Tiket dapur tercetak!', 'success');
-        return true;
-      } else {
-        const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons. Pastikan printer hidup & terhubung.';
-        showToast('Gagal mencetak tiket dapur: ' + errMsg, 'error', 4000);
+  const hasDirectHardware = Boolean(
+    window.AndroidBridge
+    || method === 'bluetooth' || bluetoothCharacteristic
+    || method === 'webusb' || (usbDevice && usbDevice.opened && usbEndpointOut !== null)
+    || method === 'serial' || serialWriter
+    || (method === 'rawbt' && isMobileBrowser())
+  );
+  const sessionId = hasDirectHardware ? beginPrintSession('Mencetak tiket dapur...') : null;
 
-        if (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer')) {
-          setTimeout(() => {
-            connectBluetoothPrinter();
-          }, 600);
+  try {
+    // 1. Android APK Native (Bebas Dialog, Zero UI Freeze)
+    if (window.AndroidBridge) {
+      const kitchenTargets = getPrintersByRole('kitchen');
+      if (kitchenTargets.length > 0) {
+        return await executeKitchenRoleFanOut(tx, shouldKickDrawer, kitchenTargets, sessionId);
+      }
+      try {
+        const ok = await sendNativeBluetoothDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
+        if (ok) {
+          showToast('Tiket dapur tercetak!', 'success');
+          return true;
+        } else {
+          const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons. Pastikan printer hidup & terhubung.';
+          showToast('Gagal mencetak tiket dapur: ' + errMsg, 'error', 4000);
+          if (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer')) {
+            setTimeout(() => { connectBluetoothPrinter(); }, 600);
+          }
+          return false;
         }
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Android kitchen print note:', e);
+        showToast('Gagal mencetak tiket dapur: ' + (e.message || 'Printer error'), 'error', 4000);
         return false;
       }
-    } catch (e) {
-      console.warn('Android kitchen print note:', e);
-      showToast('Gagal mencetak tiket dapur: ' + (e.message || 'Printer error'), 'error', 4000);
-      return false;
     }
-  }
 
-  // 2. Web Bluetooth
-  if (method === 'bluetooth' || bluetoothCharacteristic) {
-    try {
-      await sendBluetoothData(bytes);
-      showToast('Tiket dapur tercetak (Bluetooth)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('Bluetooth kitchen print note:', e);
+    // 2. Web Bluetooth
+    if (method === 'bluetooth' || bluetoothCharacteristic) {
+      try {
+        await sendBluetoothData(bytes, sessionId);
+        showToast('Tiket dapur tercetak (Bluetooth)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Bluetooth kitchen print note:', e);
+      }
     }
-  }
 
-  // 3. WebUSB Direct
-  if (method === 'webusb' || (usbDevice && usbDevice.opened && usbEndpointOut !== null)) {
-    try {
-      await sendWebUsbData(bytes);
-      showToast('Tiket dapur tercetak (WebUSB)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('WebUSB kitchen print note:', e);
+    // 3. WebUSB Direct
+    if (method === 'webusb' || (usbDevice && usbDevice.opened && usbEndpointOut !== null)) {
+      try {
+        await sendWebUsbData(bytes, sessionId);
+        showToast('Tiket dapur tercetak (WebUSB)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('WebUSB kitchen print note:', e);
+      }
     }
-  }
 
-  // 4. USB Serial
-  if (method === 'serial' || serialWriter) {
-    try {
-      await sendSerialData(bytes);
-      showToast('Tiket dapur tercetak (USB Serial)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('Serial kitchen print note:', e);
+    // 4. USB Serial
+    if (method === 'serial' || serialWriter) {
+      try {
+        await sendSerialData(bytes, sessionId);
+        showToast('Tiket dapur tercetak (USB Serial)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Serial kitchen print note:', e);
+      }
     }
-  }
 
-  // 4. RawBT (Hanya untuk browser mobile Android, di laptop/PC langsung pakai dialog browser)
-  if (method === 'rawbt' && isMobileBrowser()) {
-    try {
-      let binary = '';
-      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-      const link = document.createElement('a');
-      link.href = `intent:base64,${window.btoa(binary)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
-      link.style.display = 'none';
-      document.body.appendChild(link);
-      link.click();
-      setTimeout(() => { try { link.remove(); } catch (_) {} }, 500);
-      showToast('Tiket dapur terkirim ke RawBT!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('RawBT kitchen print note:', e);
+    // 5. RawBT (Hanya untuk browser mobile Android, di laptop/PC langsung pakai dialog browser)
+    if (method === 'rawbt' && isMobileBrowser()) {
+      try {
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        const link = document.createElement('a');
+        link.href = `intent:base64,${window.btoa(binary)}#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;`;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => { try { link.remove(); } catch (_) {} }, 500);
+        showToast('Tiket dapur terkirim ke RawBT!', 'success');
+        return true;
+      } catch (e) {
+        console.warn('RawBT kitchen print note:', e);
+      }
     }
-  }
 
-  // 5. Browser Fallback (Hanya untuk Desktop/Laptop, jangan spam spooler HP)
-  const kitchenEl = document.getElementById('kitchenPrintArea');
-  if (kitchenEl) {
-    if (isMobileBrowser()) {
-      console.log('Tiket dapur dilewati di HP karena belum terhubung ke printer thermal Bluetooth.');
-      return false;
-    }
-    const rawOrder = String(tx.orderName || '01').replace(/^NO ANTRIAN:?\s*/i, '');
-    const itemsHtml = (tx.items || []).map(it => `
-      <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #000;">
-        <span>[  ] <b>${escapeHtml(it.name || 'Menu')}</b>${it.note ? `<br><small>* ${escapeHtml(it.note)}</small>` : ''}</span>
-        <b>x${it.qty || 1}</b>
-      </div>
-    `).join('');
-
-    kitchenEl.innerHTML = `
-      <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;padding:4px 0;color:#000;">
-        <div style="text-align:center;border-bottom:2px dashed #000;padding-bottom:5px;margin-bottom:5px;">
-          <b>*** TIKET DAPUR / BAR ***</b><br>
-          <span style="font-size:17px;font-weight:900;">NO ANTRIAN ${escapeHtml(rawOrder.toUpperCase())}</span>
+    // 6. Browser Fallback (Hanya untuk Desktop/Laptop, jangan spam spooler HP)
+    const kitchenEl = document.getElementById('kitchenPrintArea');
+    if (kitchenEl) {
+      if (isMobileBrowser()) {
+        console.log('Tiket dapur dilewati di HP karena belum terhubung ke printer thermal Bluetooth.');
+        return false;
+      }
+      const rawOrder = String(tx.orderName || '01').replace(/^NO ANTRIAN:?\s*/i, '');
+      const itemsHtml = (tx.items || []).map(it => `
+        <div style="display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed #000;">
+          <span>[  ] <b>${escapeHtml(it.name || 'Menu')}</b>${it.note ? `<br><small>* ${escapeHtml(it.note)}</small>` : ''}</span>
+          <b>x${it.qty || 1}</b>
         </div>
-        ${itemsHtml}
-        <div style="text-align:center;margin-top:8px;font-size:10.5px;font-weight:700;">[  ] SELESAI DIMASAK</div>
-        <div class="receipt-tear-pad" aria-hidden="true">.</div>
-      </div>
-    `;
-    const activeCfg = getEffectivePrinterConfig();
-    triggerBrowserPrint('kitchen', activeCfg.paperWidth || '58mm');
-    return true;
-  }
+      `).join('');
 
-  return false;
+      kitchenEl.innerHTML = `
+        <div style="font-family:'Segoe UI',Arial,sans-serif;font-size:11px;padding:4px 0;color:#000;">
+          <div style="text-align:center;border-bottom:2px dashed #000;padding-bottom:5px;margin-bottom:5px;">
+            <b>*** TIKET DAPUR / BAR ***</b><br>
+            <span style="font-size:17px;font-weight:900;">NO ANTRIAN ${escapeHtml(rawOrder.toUpperCase())}</span>
+          </div>
+          ${itemsHtml}
+          <div style="text-align:center;margin-top:8px;font-size:10.5px;font-weight:700;">[  ] SELESAI DIMASAK</div>
+          <div class="receipt-tear-pad" aria-hidden="true">.</div>
+        </div>
+      `;
+      triggerBrowserPrint('kitchen', cfg.paperWidth || '58mm');
+      return true;
+    }
+
+    return false;
+  } finally {
+    if (sessionId) endPrintSession(sessionId);
+  }
 }
 
 /**
@@ -3563,20 +3803,25 @@ export async function printReceipt(tx, shouldKickDrawer = null, forceMethod = nu
   }
 
   // Jalur Cadangan: Cloud Relay Firebase
+  const remoteSessionId = beginPrintSession('Mengirim struk ke kasir utama...');
   try {
-    showToast('Mengirim struk ke printer kasir...', 'info', 2000);
     const jobId = await dispatchRemotePrintJob({
       type: 'receipt',
       tx: tx,
       kickDrawer: resolvedKick,
       forceMethod: forceMethod
     });
+    if (isPrintSessionCancelled(remoteSessionId)) return false;
     await waitForRemotePrintJob(jobId, 7000);
+    if (isPrintSessionCancelled(remoteSessionId)) return false;
     showToast('Struk berhasil dicetak.', 'success', 2500);
     return true;
   } catch (err) {
+    if (isPrintSessionCancelled(remoteSessionId)) return false;
     showToast('Gagal cetak: ' + (err.message || 'Kasir utama belum merespons.'), 'warning', 3500);
     return false;
+  } finally {
+    endPrintSession(remoteSessionId);
   }
 }
 
@@ -3623,20 +3868,24 @@ export async function printKitchenTicket(tx, shouldKickDrawer = false) {
   }
 
   // 3. Jalur Cadangan (Fallback): Cloud Print Relay Firebase
+  const remoteKitchenSessionId = beginPrintSession('Mengirim tiket dapur...');
   try {
-    showToast('Mengirim tiket dapur ke kasir utama...', 'info', 2000);
     const jobId = await dispatchRemotePrintJob({
       type: 'kitchen',
       tx: tx,
       kickDrawer: shouldKickDrawer
     });
+    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
     await waitForRemotePrintJob(jobId, 7000);
+    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
     showToast('Tiket dapur berhasil dicetak.', 'success', 2500);
     return true;
   } catch (err) {
+    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
     console.warn('Cloud kitchen print relay note:', err);
-    // Fallback: cetak langsung secara lokal agar tidak mandek!
     return await executeDirectLocalKitchenTicket(tx);
+  } finally {
+    endPrintSession(remoteKitchenSessionId);
   }
 }
 
@@ -5649,72 +5898,89 @@ export async function printShiftZReport(shiftSummary) {
     return false;
   }
 
-  showToast('Menyiapkan struk Laporan Z...', 'info');
   renderPrintableShiftZReport(shiftSummary);
 
-  // 1. Coba cetak ke native Android Service jika di aplikasi APK (Asinkron & Bebas Freeze)
-  if (window.AndroidBridge) {
-    try {
-      const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
-      const ok = await sendNativeBluetoothDataAsync(bytes);
-      if (ok) {
-        showToast('Laporan Z berhasil dicetak!', 'success');
-        return true;
-      } else {
-        const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons.';
-        showToast('Gagal cetak Laporan Z: ' + errMsg, 'error', 3500);
+  const hasDirectZ = Boolean(
+    window.AndroidBridge
+    || bluetoothCharacteristic
+    || (usbDevice && usbDevice.opened && usbEndpointOut !== null)
+    || serialWriter
+  );
+  const sessionId = hasDirectZ ? beginPrintSession('Mencetak Laporan Z...') : null;
+
+  try {
+    // 1. Coba cetak ke native Android Service jika di aplikasi APK (Asinkron & Bebas Freeze)
+    if (window.AndroidBridge) {
+      try {
+        const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        const ok = await sendNativeBluetoothDataAsync(bytes);
+        if (isPrintSessionCancelled(sessionId)) return false;
+        if (ok) {
+          showToast('Laporan Z berhasil dicetak!', 'success');
+          return true;
+        } else {
+          const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons.';
+          showToast('Gagal cetak Laporan Z: ' + errMsg, 'error', 3500);
+          return false;
+        }
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Native Android Bluetooth print Z-Report error:', e);
+        showToast('Gagal cetak Laporan Z: ' + (e.message || 'Kesalahan printer'), 'error', 3500);
         return false;
       }
-    } catch (e) {
-      console.warn('Native Android Bluetooth print Z-Report error:', e);
-      showToast('Gagal cetak Laporan Z: ' + (e.message || 'Kesalahan printer'), 'error', 3500);
-      return false;
     }
-  }
 
-  // 2. Cek koneksi Bluetooth Web API
-  if (bluetoothCharacteristic) {
-    try {
-      const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
-      await sendBluetoothData(bytes);
-      showToast('Laporan Z tercetak (Bluetooth)!', 'success');
+    // 2. Cek koneksi Bluetooth Web API
+    if (bluetoothCharacteristic) {
+      try {
+        const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+        await sendBluetoothData(bytes, sessionId);
+        showToast('Laporan Z tercetak (Bluetooth)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Bluetooth print Z-Report gagal:', e);
+      }
+    }
+
+    // 3. Cek koneksi WebUSB Direct
+    if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
+      try {
+        const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+        await sendWebUsbData(bytes, sessionId);
+        showToast('Laporan Z tercetak (WebUSB)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('WebUSB print Z-Report gagal:', e);
+      }
+    }
+
+    // 4. Cek koneksi USB Serial
+    if (serialWriter) {
+      try {
+        const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
+        await sendSerialData(bytes, sessionId);
+        showToast('Laporan Z tercetak (USB Serial)!', 'success');
+        return true;
+      } catch (e) {
+        if (e?.name === 'AbortError' || isPrintSessionCancelled(sessionId)) return false;
+        console.warn('Serial print Z-Report gagal:', e);
+      }
+    }
+
+    // 5. Fallback ke Print Dialog Browser
+    const printEl = document.getElementById('shiftZReportPrintArea');
+    if (printEl) {
+      triggerBrowserPrint('shift-z', state.printerConfig?.paperWidth || '58mm');
       return true;
-    } catch (e) {
-      console.warn('Bluetooth print Z-Report gagal:', e);
     }
+    return false;
+  } finally {
+    if (sessionId) endPrintSession(sessionId);
   }
-
-  // 3. Cek koneksi WebUSB Direct
-  if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
-    try {
-      const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
-      await sendWebUsbData(bytes);
-      showToast('Laporan Z tercetak (WebUSB)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('WebUSB print Z-Report gagal:', e);
-    }
-  }
-
-  // 4. Cek koneksi USB Serial
-  if (serialWriter) {
-    try {
-      const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
-      await sendSerialData(bytes);
-      showToast('Laporan Z tercetak (USB Serial)!', 'success');
-      return true;
-    } catch (e) {
-      console.warn('Serial print Z-Report gagal:', e);
-    }
-  }
-
-  // 4. Fallback ke Print Dialog Browser
-  const printEl = document.getElementById('shiftZReportPrintArea');
-  if (printEl) {
-    triggerBrowserPrint('shift-z', state.printerConfig?.paperWidth || '58mm');
-    return true;
-  }
-  return false;
 }
 
 

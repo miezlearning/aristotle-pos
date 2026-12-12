@@ -3199,6 +3199,7 @@ const KasirApp = {
   printReceipt: printer.printReceipt,
   printKitchenTicket: printer.printKitchenTicket,
   printShiftZReport: printer.printShiftZReport,
+  cancelActivePrint: printer.cancelActivePrint,
   kickCashDrawer: printer.kickCashDrawer,
   testDrawerPulseSequence: printer.testDrawerPulseSequence,
   checkDrawerLinkStatus: printer.checkDrawerLinkStatus,

@@ -5273,7 +5273,7 @@ Kopi susu 7k"
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-black tracking-tight" id="updateModalTitle">Pembaruan Aplikasi Tersedia!</h3>
-              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.104</span>
+              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.105</span>
             </div>
             <p id="updateModalCurrentVersion" class="text-emerald-100 text-xs mt-0.5">Versi Anda saat ini: v1.1.3</p>
           </div>
@@ -5442,7 +5442,7 @@ Kopi susu 7k"
     <button id="btnNavPosDesktop"></button>
     <button id="btnNavReportDesktop"></button>
     <button id="btnNavAdminDesktop"></button>
-    <span id="appVersionBadge" class="hidden">v1.2.104</span>
+    <span id="appVersionBadge" class="hidden">v1.2.105</span>
   </div>
 
   <!-- Main JavaScript App Module -->
@@ -5836,6 +5836,17 @@ Kopi susu 7k"
         </button>
       </div>
     </div>
+  </div>
+
+  <!-- ==================== FLOATING ACTIVE PRINT BAR (CANCEL PRINT) ==================== -->
+  <div id="activePrintBar" class="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-[10000] hidden items-center gap-3 px-4 py-2.5 rounded-2xl bg-stone-900/95 text-white shadow-2xl border border-stone-700/80 backdrop-blur-sm max-w-[92vw]">
+    <span class="material-symbols-rounded text-lg text-emerald-400 animate-pulse shrink-0">print</span>
+    <span id="activePrintBarText" class="text-xs font-bold truncate">Mencetak struk...</span>
+    <button type="button" onclick="window.KasirApp.cancelActivePrint()"
+      class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs flex items-center gap-1 transition active:scale-95 shrink-0 cursor-pointer">
+      <span class="material-symbols-rounded text-sm">close</span>
+      <span>Batal Cetak</span>
+    </button>
   </div>
 
 </body>

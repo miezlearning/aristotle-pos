@@ -151,6 +151,7 @@ public class MainActivity extends AppCompatActivity {
     private String connectedDeviceAddress = null;
     private final Object socketLock = new Object();
     private final ExecutorService printExecutor = Executors.newSingleThreadExecutor();
+    private volatile boolean printCancelRequested = false;
 
     // USB Host & OTG Thermal Printer Support
     private static final String ACTION_USB_PERMISSION = "com.aristotle.pos.USB_PERMISSION";
@@ -993,7 +994,19 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void cancelActivePrint() {
+            printCancelRequested = true;
+            lastPrintErrorMessage = "Pencetakan dibatalkan oleh pengguna.";
+            new Thread(() -> {
+                try {
+                    closeActiveSocket();
+                } catch (Exception ignored) {}
+            }).start();
+        }
+
+        @JavascriptInterface
         public boolean printBluetooth(String base64Data) {
+            printCancelRequested = false;
             if (base64Data == null || base64Data.isEmpty()) return false;
             byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
             return sendRawBytesToPrinter(bytes);
@@ -1001,6 +1014,7 @@ public class MainActivity extends AppCompatActivity {
 
         @JavascriptInterface
         public void printBluetoothAsync(final String base64Data, final String callbackId) {
+            printCancelRequested = false;
             printExecutor.execute(() -> {
                 if (base64Data == null || base64Data.isEmpty()) {
                     notifyPrintResult(callbackId, false, "Data struk kosong");
@@ -1545,6 +1559,10 @@ public class MainActivity extends AppCompatActivity {
             int chunkSize = Math.max(maxPacket, 512);
 
             while (offset < data.length) {
+                if (printCancelRequested) {
+                    lastPrintErrorMessage = "Pencetakan dibatalkan oleh pengguna.";
+                    return false;
+                }
                 int len = Math.min(chunkSize, data.length - offset);
                 byte[] chunk = new byte[len];
                 System.arraycopy(data, offset, chunk, 0, len);
@@ -1561,6 +1579,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private boolean sendRawBytesToPrinter(byte[] data) {
+        if (printCancelRequested) {
+            lastPrintErrorMessage = "Pencetakan dibatalkan oleh pengguna.";
+            return false;
+        }
         // Prioritas 1: Jika printer USB (Hub / OTG) aktif atau terpasang
         synchronized (usbLock) {
             if (activeUsbConnection != null && activeUsbEndpointOut != null) {
@@ -1637,6 +1659,9 @@ public class MainActivity extends AppCompatActivity {
     private void writeDataChunked(OutputStream out, byte[] data) throws IOException {
         int chunkSize = 256;
         for (int i = 0; i < data.length; i += chunkSize) {
+            if (printCancelRequested) {
+                throw new IOException("Pencetakan dibatalkan oleh pengguna.");
+            }
             int len = Math.min(chunkSize, data.length - i);
             out.write(data, i, len);
             out.flush();
