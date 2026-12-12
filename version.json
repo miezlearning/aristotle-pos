@@ -1,10 +1,9 @@
 {
-  "versionCode": 156,
-  "versionName": "1.2.107",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.107/Aristotle-POS.apk",
+  "versionCode": 157,
+  "versionName": "1.2.108",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.108/Aristotle-POS.apk",
   "changelog": [
-    "Hapus jeda/delay cetak Bluetooth APK & PWA (no-delay streaming + cache logo)",
-    "Tambah setup shortcut PC Windows 1-klik universal"
+    "Hapus jeda NO ANTRIAN Bluetooth (hapus pulsa laci ganda & DLE 800ms sebelum ESC d)"
   ],
   "releaseDate": "2026-12-12"
 }

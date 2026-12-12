@@ -898,14 +898,15 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
   addBytes(0x1B, 0x40);
   addBytes(0x1B, 0x74, 0x00);
 
-  // Jika diminta buka laci kasir (Cash Drawer Kick):
-  // Kirim pulsa solenoid di AWAL agar laci langsung menyentak terbuka seketika tanpa menunggu selesai cetak
-  if (kickDrawer) {
-    const drawerBytes = buildOpenDrawerBytes();
-    for (let b of drawerBytes) commands.push(b);
+  if (!tx) {
+    if (kickDrawer) {
+      const drawerBytes = buildOpenDrawerBytes();
+      for (let b of drawerBytes) commands.push(b);
+    }
+    return new Uint8Array(commands);
   }
 
-  // 3. Sisipkan Logo Toko jika ada
+  // 3. Sisipkan Logo Toko jika ada (cached raster agar instan)
   if (cfg.logoBase64 && cfg.showLogo !== false) {
     try {
       // Resolusi optimal thermal: 288 dot (36 byte) untuk 58mm atau 384 dot (48 byte) untuk 80mm
@@ -917,10 +918,6 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
     } catch (e) {
       console.warn('Gagal render logo ESC/POS:', e);
     }
-  }
-
-  if (!tx) {
-    return new Uint8Array(commands);
   }
 
   const storeName = cfg.headerStoreName || state.storeProfile?.name || 'Aristotle POS';
@@ -1103,33 +1100,31 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
     addText(`NO ANTRIAN ${rawOrder.toUpperCase()}\n`);
     addBytes(0x1D, 0x21, 0x00); // Normal Size
     addBytes(0x1B, 0x45, 0x00); // Bold OFF
+    addBytes(0x1B, 0x61, 0x00); // Align Left
   }
 
-  // 11. Trigger Cash Drawer di akhir struk jika diminta (setelah cetak tuntas agar tegangan solenoid maksimal)
-  if (kickDrawer) {
-    const drawerBytes = buildOpenDrawerBytes();
-    for (let b of drawerBytes) commands.push(b);
-  }
-
-  // Feed baris cukup agar bagian bawah (NO ANTRIAN) melewati pisau sobek tanpa ditarik manual
-  const feedCount = getEscPosFeedLines(cfg);
-  addBytes(0x1B, 0x64, feedCount);
-
-  // Perintah Cut hanya untuk printer 80mm yang memiliki pemotong otomatis
-  const paperWidth = cfg.paperWidth || '58mm';
-  if (paperWidth === '80mm') {
-    addBytes(0x1D, 0x56, 0x42, 0x00);
-  }
+  // Feed baris & potong (80mm) LANGSUNG setelah NO ANTRIAN tanpa jeda pulsa laci di tengah
+  appendEscPosFeedAndDrawer(commands, cfg, kickDrawer, (cfg.paperWidth || '58mm') === '80mm');
 
   return new Uint8Array(commands);
 }
 
+function appendEscPosFeedAndDrawer(commands, cfg, kickDrawer = false, cut80mm = false) {
+  const feedCount = getEscPosFeedLines(cfg);
+  commands.push(0x1B, 0x64, feedCount);
+  if (cut80mm) {
+    commands.push(0x1D, 0x56, 0x42, 0x00);
+  }
+  if (kickDrawer) {
+    const drawerBytes = buildOpenDrawerBytes();
+    for (let b of drawerBytes) commands.push(b);
+  }
+}
+
 /**
  * Mode sinyal pembuka laci (disimpan di printerConfig.drawerPulseMode).
- * - auto: semua varian valid berurutan (bawaan, cocok untuk kebanyakan laci)
- * - pin2 / pin5: hanya pin tersebut (laci yang hanya merespons satu pin)
- * - panjang: sinyal 100ms untuk laci logam berat yang tidak mempan 60ms
- * Nilai dibaca dari select modal bila terbuka, kalau tidak dari config.
+ * Dipangkas ke pulsa ESC p standar cepat (tanpa DLE DC4 800ms / BEL) agar tidak
+ * menimbulkan jeda berdetik-detik di printer thermal Bluetooth/USB portabel.
  */
 export function getDrawerPulseMode() {
   try {
@@ -1143,24 +1138,18 @@ export function getDrawerPulseMode() {
 
 /**
  * Perintah ESC/POS murni untuk membuka laci kasir (Cash Drawer Kick)
- * Mengirim pulsa solenoid elektrik langsung ke Pin 2 dan/atau Pin 5 RJ11.
- * MURNI pulsa elektrik TANPA pergerakan motor kertas (TANPA Line Feed / 0x0A).
- * CATATAN: varian ASCII m=0x30/0x31 versi lama DIHAPUS — di luar spek ESC/POS
- * (m valid hanya 0/1) dan terbukti membingungkan firmware sebagian printer.
+ * Mengirim pulsa solenoid elektrik standar RJ11 Pin 2 / Pin 5 tanpa jeda panjang.
  */
 export function buildOpenDrawerBytes(mode = null) {
   const m = mode || getDrawerPulseMode();
-  const PIN2 = [0x1B, 0x70, 0x00, 0x1E, 0x7D];       // ESC p pin2, on 60ms, off 250ms
-  const PIN5 = [0x1B, 0x70, 0x01, 0x1E, 0x7D];       // ESC p pin5, on 60ms, off 250ms
-  const PIN2_LONG = [0x1B, 0x70, 0x00, 0x32, 0x7D];  // ESC p pin2, on 100ms (laci berat)
-  const PIN5_LONG = [0x1B, 0x70, 0x01, 0x32, 0x7D];  // ESC p pin5, on 100ms (laci berat)
-  const DLE2 = [0x10, 0x14, 0x01, 0x00, 0x08];       // DLE DC4 real-time pin 2
-  const DLE5 = [0x10, 0x14, 0x01, 0x01, 0x08];       // DLE DC4 real-time pin 5
-  const BEL = [0x07];
-  if (m === 'pin2') return new Uint8Array([...PIN2, ...DLE2, ...BEL]);
-  if (m === 'pin5') return new Uint8Array([...PIN5, ...DLE5, ...BEL]);
-  if (m === 'panjang') return new Uint8Array([...PIN2_LONG, ...PIN5_LONG, ...DLE2, ...DLE5, ...BEL]);
-  return new Uint8Array([...PIN2, ...PIN5, ...PIN2_LONG, ...PIN5_LONG, ...DLE2, ...DLE5, ...BEL]);
+  const PIN2 = [0x1B, 0x70, 0x00, 0x19, 0x32];       // ESC p pin2: on 50ms, off 100ms
+  const PIN5 = [0x1B, 0x70, 0x01, 0x19, 0x32];       // ESC p pin5: on 50ms, off 100ms
+  const PIN2_LONG = [0x1B, 0x70, 0x00, 0x32, 0x4B];  // ESC p pin2: on 100ms, off 150ms (laci berat)
+  const PIN5_LONG = [0x1B, 0x70, 0x01, 0x32, 0x4B];  // ESC p pin5: on 100ms, off 150ms (laci berat)
+  if (m === 'pin2') return new Uint8Array(PIN2);
+  if (m === 'pin5') return new Uint8Array(PIN5);
+  if (m === 'panjang') return new Uint8Array([...PIN2_LONG, ...PIN5_LONG]);
+  return new Uint8Array([...PIN2, ...PIN5]);
 }
 
 /**
@@ -1306,13 +1295,11 @@ export function buildKitchenTicketEscPosBytes(tx, kickDrawer = false) {
     addBytes(0x1B, 0x32);
   }
 
-  // Jika diminta buka laci kasir saat cetak tiket dapur
-  if (kickDrawer) {
-    const drawerBytes = buildOpenDrawerBytes();
-    for (let b of drawerBytes) commands.push(b);
-  }
-
   if (!tx) {
+    if (kickDrawer) {
+      const drawerBytes = buildOpenDrawerBytes();
+      for (let b of drawerBytes) commands.push(b);
+    }
     return new Uint8Array(commands);
   }
 
@@ -1390,13 +1377,8 @@ export function buildKitchenTicketEscPosBytes(tx, kickDrawer = false) {
   addText('[  ] SELESAI --> SERAHKAN\n');
   addText(doubleDivider);
 
-  if (kickDrawer) {
-    const drawerBytes = buildOpenDrawerBytes();
-    for (let b of drawerBytes) commands.push(b);
-  }
-
-  // 8. Feed baris cukup agar tiket melewati pisau sobek tanpa ditarik manual
-  addBytes(0x1B, 0x64, getEscPosFeedLines(cfg));
+  // 8. Feed baris langsung setelah selesai, baru kick drawer jika diminta
+  appendEscPosFeedAndDrawer(commands, cfg, kickDrawer, false);
 
   return new Uint8Array(commands);
 }
