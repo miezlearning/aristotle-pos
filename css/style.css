@@ -198,6 +198,10 @@ html.fonts-loading .material-symbols-rounded {
   margin: 0;
 }
 
+.receipt-tear-pad {
+  display: none;
+}
+
 .receipt-divider.receipt-divider-star {
   border-top: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -314,7 +318,7 @@ html.fonts-loading .material-symbols-rounded {
     max-height: none !important;
     overflow: visible !important;
     margin: 0 !important;
-    padding: 1.5mm 1.5mm 7mm 2mm !important;
+    padding: 1.5mm 1.5mm 2mm 2mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
@@ -426,6 +430,18 @@ html.fonts-loading .material-symbols-rounded {
     text-align: center !important;
   }
 
+  /* Celah sobek otomatis (memaksa driver thermal Windows RPP02N/Putian POS mendorong kertas melewati pisau gerigi) */
+  .receipt-tear-pad {
+    display: block !important;
+    padding-top: var(--receipt-tear-pad, 11mm) !important;
+    font-size: 6px !important;
+    line-height: 1 !important;
+    text-align: center !important;
+    color: #000000 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   /* Kitchen Ticket Print Rules */
   body.printing-kitchen #kitchenPrintArea {
     position: static !important;
@@ -436,7 +452,7 @@ html.fonts-loading .material-symbols-rounded {
     max-height: none !important;
     overflow: visible !important;
     margin: 0 !important;
-    padding: 1.5mm 1.5mm 7mm 2mm !important;
+    padding: 1.5mm 1.5mm 2mm 2mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;
@@ -453,7 +469,7 @@ html.fonts-loading .material-symbols-rounded {
     max-height: none !important;
     overflow: visible !important;
     margin: 0 !important;
-    padding: 1.5mm 1.5mm 7mm 2mm !important;
+    padding: 1.5mm 1.5mm 2mm 2mm !important;
     box-sizing: border-box !important;
     background: #ffffff !important;
     color: #000000 !important;

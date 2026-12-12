@@ -742,6 +742,13 @@ export function generateReceiptPlainText(tx, customConfig = null) {
   return lines.join('\n');
 }
 
+function getEscPosFeedLines(cfg = null) {
+  const c = cfg || state.printerConfig || {};
+  const extra = Math.max(1, Math.min(3, Number(c.feedLines !== undefined ? c.feedLines : 1)));
+  // +3 baris dasar agar tulisan terakhir (NO ANTRIAN / Ttd) selalu melewati pisau sobek RPP02N/Putian POS
+  return extra + 3;
+}
+
 /**
  * Konversi teks & perintah menjadi byte array ESC/POS terstruktur & rapi
  * Menggunakan perintah format native ESC/POS: Center, Bold, Double-Size Queue Number
@@ -990,8 +997,8 @@ export async function buildEscPosBytes(tx, kickDrawer = false) {
     for (let b of drawerBytes) commands.push(b);
   }
 
-  // Feed baris minimal (hanya 1 baris agar pas di pisau gerigi tanpa ruang kosong berlebih)
-  const feedCount = Math.max(1, Math.min(3, Number(cfg.feedLines !== undefined ? cfg.feedLines : 1)));
+  // Feed baris cukup agar bagian bawah (NO ANTRIAN) melewati pisau sobek tanpa ditarik manual
+  const feedCount = getEscPosFeedLines(cfg);
   addBytes(0x1B, 0x64, feedCount);
 
   // Perintah Cut hanya untuk printer 80mm yang memiliki pemotong otomatis
@@ -1274,9 +1281,8 @@ export function buildKitchenTicketEscPosBytes(tx, kickDrawer = false) {
     for (let b of drawerBytes) commands.push(b);
   }
 
-  // 8. Feed baris minimal tanpa ruang kosong berlebih
-  const kitchenFeeds = Math.max(1, Math.min(3, Number(cfg.feedLines !== undefined ? cfg.feedLines : 1)));
-  addBytes(0x1B, 0x64, kitchenFeeds);
+  // 8. Feed baris cukup agar tiket melewati pisau sobek tanpa ditarik manual
+  addBytes(0x1B, 0x64, getEscPosFeedLines(cfg));
 
   return new Uint8Array(commands);
 }
@@ -2609,6 +2615,9 @@ function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
   const is80 = paperWidth === '80mm';
   const pageW = is80 ? 80 : 58;
   const contentW = is80 ? '68mm' : '46mm';
+  const activeCfg = getEffectivePrinterConfig();
+  const feedSetting = Math.max(1, Math.min(3, Number(activeCfg.feedLines !== undefined ? activeCfg.feedLines : 1)));
+  const tearPadMm = feedSetting === 3 ? 17 : (feedSetting === 2 ? 14 : 11);
 
   // Hitung tinggi aktual elemen cetak sesuai lebar cetak riil (46mm RPP02N / 68mm 80mm) + buffer sobekan bawah
   const targetId = mode === 'kitchen' ? 'kitchenPrintArea' : (mode === 'shift-z' ? 'shiftZReportPrintArea' : 'printArea');
@@ -2618,12 +2627,17 @@ function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
     try {
       const clone = targetEl.cloneNode(true);
       clone.classList.remove('hidden');
-      clone.style.cssText = `position:fixed;left:-99999px;top:0;width:${contentW};max-width:${contentW};max-height:none;height:auto;overflow:visible;display:${mode === 'receipt' ? 'flex' : 'block'};flex-direction:column;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;padding:1.5mm 1.5mm 7mm 2mm;box-sizing:border-box;visibility:hidden;pointer-events:none;`;
+      clone.style.setProperty('--receipt-tear-pad', `${tearPadMm}mm`);
+      clone.querySelectorAll('.receipt-tear-pad').forEach(el => {
+        el.style.display = 'block';
+        el.style.paddingTop = `${tearPadMm}mm`;
+      });
+      clone.style.cssText += `;position:fixed;left:-99999px;top:0;width:${contentW};max-width:${contentW};max-height:none;height:auto;overflow:visible;display:${mode === 'receipt' ? 'flex' : 'block'};flex-direction:column;font-family:'Segoe UI',Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;padding:1.5mm 1.5mm 2mm 2mm;box-sizing:border-box;visibility:hidden;pointer-events:none;`;
       document.body.appendChild(clone);
       const pxH = clone.scrollHeight || clone.getBoundingClientRect().height || 0;
       clone.remove();
       if (pxH > 0) {
-        pageH = Math.max(90, Math.ceil((pxH * 25.4) / 96) + 24);
+        pageH = Math.max(95, Math.ceil((pxH * 25.4) / 96) + 28);
       }
     } catch (_) {}
   }
@@ -2634,7 +2648,7 @@ function triggerBrowserPrint(mode = 'receipt', paperWidth = '58mm') {
     pageStyleEl.id = 'dynamicPrintPageStyle';
     document.head.appendChild(pageStyleEl);
   }
-  pageStyleEl.textContent = `@page { size: ${pageW}mm ${pageH}mm; margin: 0mm !important; }`;
+  pageStyleEl.textContent = `@page { size: ${pageW}mm ${pageH}mm; margin: 0mm !important; }\n:root { --receipt-tear-pad: ${tearPadMm}mm; }`;
 
   const modeClass = `printing-${mode}`;
   const paperClass = is80 ? 'paper-80mm' : 'paper-58mm';
@@ -2904,6 +2918,7 @@ export async function executeDirectLocalKitchenTicket(tx, shouldKickDrawer = fal
         </div>
         ${itemsHtml}
         <div style="text-align:center;margin-top:8px;font-size:10.5px;font-weight:700;">[  ] SELESAI DIMASAK</div>
+        <div class="receipt-tear-pad" aria-hidden="true">.</div>
       </div>
     `;
     const activeCfg = getEffectivePrinterConfig();
@@ -5253,8 +5268,7 @@ export async function buildShiftZReportEscPosBytes(shiftSummary) {
   addText('(___________________)\n');
   addText(`Ttd. Kasir (${cashier})\n`);
 
-  const zFeeds = Math.max(1, Math.min(3, Number(cfg.feedLines !== undefined ? cfg.feedLines : 1)));
-  addBytes(0x1B, 0x64, zFeeds);
+  addBytes(0x1B, 0x64, getEscPosFeedLines(cfg));
   return new Uint8Array(commands);
 }
 
@@ -5315,6 +5329,7 @@ export function renderPrintableShiftZReport(shiftSummary) {
         <div style="margin-top: 20px;">(___________________)</div>
         <div style="margin-top: 4px;">Ttd. Kasir (${escapeHtml(cashier)})</div>
       </div>
+      <div class="receipt-tear-pad" aria-hidden="true">.</div>
     </div>
   `;
 }

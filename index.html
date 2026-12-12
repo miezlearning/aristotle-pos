@@ -32,7 +32,7 @@
   <link rel="stylesheet" href="css/tailwind.css?v=1">
 
   <!-- Custom Modular CSS -->
-  <link rel="stylesheet" href="css/style.css?v=21">
+  <link rel="stylesheet" href="css/style.css?v=22">
 
   <!-- QRCode & jsQR CDN for Dynamic QRIS -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
@@ -3176,6 +3176,7 @@ Kopi susu 7k"
           <div class="receipt-divider" aria-hidden="true"></div>
           <span class="text-xs font-black tracking-widest text-stone-900 uppercase" id="receiptQueueBottomText">NO ANTRIAN 01</span>
         </div>
+        <div class="receipt-tear-pad" aria-hidden="true">.</div>
       </div>
 
       <!-- Hidden Fallback Printable Kitchen Area (58mm Thermal) -->
@@ -3547,12 +3548,12 @@ Kopi susu 7k"
               </div>
 
               <div>
-                <label class="block text-stone-800 font-black mb-1.5 text-xs">Jarak Kosong Bawah (Kerapatan Kertas):</label>
+                <label class="block text-stone-800 font-black mb-1.5 text-xs">Celah Bawah (Jarak Sobek Pisau Printer):</label>
                 <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
                   class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="1">1 Baris (Paling Hemat & Rapat - Rekomendasi)</option>
-                  <option value="2">2 Baris (Standar)</option>
-                  <option value="3">3 Baris (Agak Berjarak)</option>
+                  <option value="1">Pas Pisau Sobek (4 Baris - Rekomendasi)</option>
+                  <option value="2">Standar Aman (5 Baris - Lebih Lega)</option>
+                  <option value="3">Ekstra Panjang (6 Baris - Mudah Dirobek)</option>
                 </select>
               </div>
 
