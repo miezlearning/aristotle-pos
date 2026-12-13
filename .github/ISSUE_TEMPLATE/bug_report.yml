@@ -1,0 +1,55 @@
+name: Laporan Bug
+description: Laporkan masalah pada aplikasi kasir, cetak struk, atau sinkronisasi perangkat.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih telah melaporkan kendala. Isi detail di bawah agar masalah bisa ditelusuri dengan cepat.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Aplikasi yang Digunakan
+      options:
+        - Aplikasi Windows (.msi / .exe)
+        - Aplikasi Android (APK)
+        - PWA (Terpasang dari Browser)
+        - Browser Web PC / Laptop
+        - Browser Web HP
+    validations:
+      required: true
+  - type: input
+    id: app_version
+    attributes:
+      label: Versi Aplikasi
+      placeholder: "Contoh: v1.2.113"
+    validations:
+      required: true
+  - type: input
+    id: printer_model
+    attributes:
+      label: Model Printer & Koneksi (jika terkait cetak)
+      placeholder: "Contoh: RPP02N via USB Windows / Bluetooth"
+  - type: textarea
+    id: description
+    attributes:
+      label: Jelaskan Masalah yang Terjadi
+      placeholder: Ceritakan apa yang terjadi dan apa yang seharusnya tampil.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Langkah untuk Mengulang Masalah
+      placeholder: |
+        1. Buka menu ...
+        2. Klik tombol ...
+        3. Muncul pesan / perilaku ...
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Tangkapan Layar atau Log (opsional)
+      placeholder: Tempel gambar atau pesan error di sini jika ada.

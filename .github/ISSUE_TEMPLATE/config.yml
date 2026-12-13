@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Unduh Rilis Resmi (Windows & Android)
+    url: https://github.com/miezlearning/aristotle-pos/releases/latest
+    about: Unduh installer Windows (.msi / .exe) atau Android APK versi terbaru.
+  - name: Buka Aplikasi Web / PWA
+    url: https://miezlearning.github.io/aristotle-pos/
+    about: Jalankan Aristotle POS langsung dari browser atau pasang sebagai PWA.

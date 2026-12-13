@@ -1,0 +1,36 @@
+name: Usulan Fitur
+description: Ajukan ide fitur baru atau perbaikan alur kerja kasir.
+title: "[Fitur]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: target_role
+    attributes:
+      label: Fitur Ini Untuk Siapa?
+      options:
+        - Pemilik Toko (Owner)
+        - Kasir Utama
+        - Staf / Pelayan
+        - Teknisi Instalasi
+        - Semua Pengguna
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Masalah atau Kebutuhan Saat Ini
+      placeholder: Jelaskan kendala operasional yang ingin diselesaikan.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Usulan Solusi
+      placeholder: Ceritakan cara kerja fitur yang diharapkan.
+    validations:
+      required: true
+  - type: textarea
+    id: additional
+    attributes:
+      label: Catatan Tambahan (opsional)
+      placeholder: Contoh dari aplikasi kasir lain atau skenario lapangan UMKM.

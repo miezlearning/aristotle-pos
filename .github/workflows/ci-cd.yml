@@ -108,6 +108,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Setup Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
@@ -155,23 +158,6 @@ jobs:
           echo "tag_name=${TAG_NAME}" >> $GITHUB_OUTPUT
           echo "release_name=Aristotle POS ${TAG_NAME}" >> $GITHUB_OUTPUT
 
-      - name: Generate Dynamic Release Notes
-        run: |
-          node -e "
-            const fs = require('fs');
-            if (fs.existsSync('./version.json')) {
-              const v = require('./version.json');
-              let notes = '# Aristotle POS v' + v.versionName + '\n\n';
-              if (v.releaseDate) notes += '**Tanggal Rilis:** ' + v.releaseDate + '\n\n';
-              notes += '### Catatan Pembaruan:\n';
-              if (Array.isArray(v.changelog)) {
-                v.changelog.forEach(c => { notes += '- ' + c + '\n'; });
-              }
-              notes += '\n---\n*Pembaruan ini tersedia otomatis dari dalam aplikasi (In-App Auto-Updater).*';
-              fs.writeFileSync('RELEASE_NOTES.md', notes);
-            }
-          "
-
       - name: Sync Latest Web Assets to Android Assets
         run: |
           mkdir -p android/app/src/main/assets/
@@ -180,7 +166,8 @@ jobs:
       - name: Build Android Release APK
         run: |
           cd android
-          ./gradlew assembleRelease -PcustomVersionCode=${{ steps.version_meta.outputs.version_code }} -PcustomVersionName=${{ steps.version_meta.outputs.version_name }} -PreleaseStorePassword=${{ secrets.RELEASE_KEYSTORE_PASSWORD }} -PreleaseKeyAlias=${{ secrets.RELEASE_KEY_ALIAS }} -PreleaseKeyPassword=${{ secrets.RELEASE_KEY_PASSWORD }} --no-daemon
+          CMD="./gradlew assembleRelease -PcustomVersionCode=${{ steps.version_meta.outputs.version_code }} -PcustomVersionName=${{ steps.version_meta.outputs.version_name }} -PreleaseStorePassword=${{ secrets.RELEASE_KEYSTORE_PASSWORD }} -PreleaseKeyAlias=${{ secrets.RELEASE_KEY_ALIAS }} -PreleaseKeyPassword=${{ secrets.RELEASE_KEY_PASSWORD }} --no-daemon"
+          $CMD || (sleep 10 && $CMD)
 
       - name: Prepare APK Artifact
         run: |
@@ -310,12 +297,43 @@ jobs:
           name: Aristotle-POS-Windows
           path: release-assets
 
+      - name: Generate Formatted Release Notes
+        run: |
+          node -e "
+            const fs = require('fs');
+            const v = JSON.parse(fs.readFileSync('./version.json', 'utf8'));
+            const ver = v.versionName || '1.0.0';
+            const base = 'https://github.com/miezlearning/aristotle-pos/releases/download/v' + ver;
+            const lines = [
+              '# Aristotle POS v' + ver,
+              '',
+              ...(v.releaseDate ? ['**Tanggal Rilis:** ' + v.releaseDate, ''] : []),
+              '## Unduh Aplikasi',
+              '',
+              '| Platform | Jenis Paket | Tautan Unduh |',
+              '| --- | --- | --- |',
+              '| Windows PC / Laptop | Installer Resmi (.msi) | [Unduh Windows MSI](' + base + '/Aristotle-POS-Windows.msi) |',
+              '| Windows PC / Laptop | Wizard Setup (.exe) | [Unduh Windows Setup](' + base + '/Aristotle-POS-Setup.exe) |',
+              '| Windows PC / Laptop | Portabel Langsung (.exe) | [Unduh Windows Portabel](' + base + '/Aristotle-POS-Windows.exe) |',
+              '| Android HP / Tablet | Aplikasi Android (.apk) | [Unduh Android APK](' + base + '/Aristotle-POS.apk) |',
+              '| Web / PWA | Buka Langsung di Browser | [Buka Web / PWA](https://miezlearning.github.io/aristotle-pos/) |',
+              '',
+              '## Perubahan pada Versi Ini',
+              '',
+              ...(Array.isArray(v.changelog) && v.changelog.length ? v.changelog.map(c => '- ' + c) : ['- Peningkatan performa dan stabilitas aplikasi']),
+              '',
+              '---',
+              'Checklist integritas file (`.sha256`) tersedia di daftar **Assets** di bawah. Pembaruan juga bisa diperiksa langsung dari dalam aplikasi.'
+            ];
+            fs.writeFileSync('release-body.md', lines.join('\n') + '\n');
+          "
+
       - name: Publish GitHub Release with APK & Windows Installers
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.rel_meta.outputs.tag_name }}
           name: ${{ steps.rel_meta.outputs.release_name }}
-          body_path: RELEASE_NOTES.md
+          body_path: release-body.md
           files: |
             release-assets/Aristotle-POS.apk
             release-assets/Aristotle-POS.apk.sha256

@@ -116,14 +116,30 @@ if (fs.existsSync(swPath)) {
 }
 
 // 5. Update RELEASE_NOTES.md
-let notes = `# Aristotle POS v${targetVersion} Release Notes\n\n`;
-notes += `**Tanggal Rilis:** ${today}\n\n`;
-notes += `### Catatan Pembaruan:\n`;
-changelog.forEach(item => {
-  notes += `- ${item}\n`;
-});
-notes += `\n---\n*Pembaruan ini dapat diunduh dan dipasang langsung dari dalam aplikasi (In-App Auto-Updater).*`;
-fs.writeFileSync(releaseNotesPath, notes);
+const baseDownloadUrl = `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}`;
+const notesLines = [
+  `# Aristotle POS v${targetVersion}`,
+  '',
+  `**Tanggal Rilis:** ${today}`,
+  '',
+  '## Unduh Aplikasi',
+  '',
+  '| Platform | Jenis Paket | Tautan Unduh |',
+  '| --- | --- | --- |',
+  `| Windows PC / Laptop | Installer Resmi (.msi) | [Unduh Windows MSI](${baseDownloadUrl}/Aristotle-POS-Windows.msi) |`,
+  `| Windows PC / Laptop | Wizard Setup (.exe) | [Unduh Windows Setup](${baseDownloadUrl}/Aristotle-POS-Setup.exe) |`,
+  `| Windows PC / Laptop | Portabel Langsung (.exe) | [Unduh Windows Portabel](${baseDownloadUrl}/Aristotle-POS-Windows.exe) |`,
+  `| Android HP / Tablet | Aplikasi Android (.apk) | [Unduh Android APK](${baseDownloadUrl}/Aristotle-POS.apk) |`,
+  '| Web / PWA | Buka Langsung di Browser | [Buka Web / PWA](https://miezlearning.github.io/aristotle-pos/) |',
+  '',
+  '## Perubahan pada Versi Ini',
+  '',
+  ...changelog.map(item => `- ${item}`),
+  '',
+  '---',
+  'Checklist integritas file (`.sha256`) tersedia di daftar **Assets** di bawah. Pembaruan juga bisa diperiksa langsung dari dalam aplikasi.'
+];
+fs.writeFileSync(releaseNotesPath, notesLines.join('\n') + '\n');
 console.log('Updated RELEASE_NOTES.md');
 
 // 6. Build Tailwind statis DULU agar android assets & Pages dapat CSS terbaru
