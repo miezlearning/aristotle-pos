@@ -254,8 +254,17 @@
           </button>
         </div>
 
-        <!-- Right Side on Tablet/Desktop: Live Realtime Clock & Kiosk Fullscreen Action -->
-        <div class="hidden md:flex items-center gap-2.5 shrink-0">
+        <!-- Right Side on Tablet/Desktop: Live Printer Pill, Realtime Clock & Kiosk Fullscreen Action -->
+        <div class="hidden md:flex items-center gap-2 shrink-0">
+          <!-- Live Printer Status Pill -->
+          <button id="desktopLivePrinterBtn" type="button" onclick="window.KasirApp.openPrinterConfigModal()"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200/90 text-xs font-bold text-stone-700 shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[175px] lg:max-w-[235px]"
+            data-tooltip="Lihat & atur printer terhubung">
+            <span id="desktopLivePrinterDot" class="w-2 h-2 rounded-full bg-stone-400 shrink-0"></span>
+            <span id="desktopLivePrinterIcon" class="material-symbols-rounded text-sm text-stone-500 shrink-0">print</span>
+            <span id="desktopLivePrinterText" class="truncate text-stone-800 font-extrabold">Printer Standby</span>
+          </button>
+
           <!-- Realtime Date & Clock Badge -->
           <div class="flex items-center gap-2 px-3.5 py-1.5 rounded-2xl bg-stone-100 border border-stone-200/90 text-xs font-bold text-stone-700 shadow-2xs select-none">
             <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-xs animate-pulse"></span>
@@ -3444,6 +3453,40 @@ Kopi susu 7k"
 
             <!-- Bagian Khusus Kasir Utama (Hardware & Desain Struk) - Sembunyikan untuk Pelayan -->
             <div id="hostHardwareConfigSection" class="flex flex-col gap-4">
+            <!-- Live Status Koneksi Printer Aktif -->
+            <div id="livePrinterStatusCard" class="bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <span class="text-xs font-black text-stone-900 flex items-center gap-1.5 min-w-0">
+                  <span id="livePrinterStatusDot" class="w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0"></span>
+                  <span class="truncate">Status Printer Live</span>
+                </span>
+                <span id="livePrinterStateBadge" class="px-2 py-0.5 rounded-full bg-stone-200 text-stone-700 text-[10px] font-black shrink-0">Belum Terhubung</span>
+              </div>
+              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-white rounded-xl p-2.5 border border-stone-200/80 min-w-0">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <div id="livePrinterIconBox" class="w-9 h-9 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
+                    <span id="livePrinterIcon" class="material-symbols-rounded text-lg">print</span>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p id="livePrinterActiveName" class="text-xs font-black text-stone-900 truncate">Belum ada printer tersambung</p>
+                    <p id="livePrinterActiveMeta" class="text-[10.5px] text-stone-500 truncate mt-0.5">Tambahkan printer USB atau Bluetooth di bawah</p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button type="button" id="livePrinterRenameBtn" onclick="KasirApp.openRenameActivePrinterModal()"
+                    class="hidden px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-bold items-center gap-1 transition active:scale-95 cursor-pointer">
+                    <span class="material-symbols-rounded text-xs">edit</span>
+                    <span>Ubah Nama</span>
+                  </button>
+                  <button type="button" id="livePrinterQuickActionBtn" onclick="KasirApp.openAddPrinterPicker()"
+                    class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1 transition active:scale-95 cursor-pointer">
+                    <span class="material-symbols-rounded text-xs">print</span>
+                    <span id="livePrinterQuickActionText">Sambung</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <!-- Info Mode Perangkat & Batasan Otomatis -->
             <div id="runtimeEnvCard" class="bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2">
               <div class="flex items-center justify-between gap-2">
@@ -3877,6 +3920,55 @@ Kopi susu 7k"
             <span class="material-symbols-rounded text-base">save</span>
             <span>Simpan</span>
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: UBAH NAMA PRINTER (STANDAR INDUSTRI) ==================== -->
+  <div id="renamePrinterModal"
+    class="fixed inset-0 z-[60] bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden border border-stone-200 animate-in zoom-in-95">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-stone-50">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-xl">edit</span>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm font-black text-stone-900">Beri Nama Printer</h3>
+            <p id="renamePrinterHardwareMeta" class="text-[11px] text-stone-500 font-medium truncate">Perangkat: Printer Thermal</p>
+          </div>
+        </div>
+        <button type="button" onclick="KasirApp.closeRenamePrinterModal()"
+          class="w-9 h-9 rounded-full hover:bg-stone-200 text-stone-400 hover:text-stone-700 transition flex items-center justify-center cursor-pointer active:scale-95 shrink-0" aria-label="Tutup">
+          <span class="material-symbols-rounded text-xl">close</span>
+        </button>
+      </div>
+
+      <form onsubmit="KasirApp.saveRenamedPrinter(event)" class="p-5 flex flex-col gap-3.5">
+        <input type="hidden" id="renamePrinterEntryId">
+        <div>
+          <label for="renamePrinterInput" class="block text-xs font-black text-stone-700 mb-1.5">Nama / Pos Printer *</label>
+          <input type="text" id="renamePrinterInput" required maxlength="32"
+            placeholder="Misalnya: Printer Kasir Depan"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-200 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-sm outline-none transition">
+        </div>
+        <div>
+          <span class="block text-[11px] font-bold text-stone-500 mb-1.5">Pilih cepat nama pos kasir:</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="KasirApp.fillRenamePrinterPreset('Kasir Utama')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-800 border border-stone-200 text-[11px] font-bold cursor-pointer transition">Kasir Utama</button>
+            <button type="button" onclick="KasirApp.fillRenamePrinterPreset('Kasir Depan')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-800 border border-stone-200 text-[11px] font-bold cursor-pointer transition">Kasir Depan</button>
+            <button type="button" onclick="KasirApp.fillRenamePrinterPreset('Dapur / Kitchen')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-800 border border-stone-200 text-[11px] font-bold cursor-pointer transition">Dapur / Kitchen</button>
+            <button type="button" onclick="KasirApp.fillRenamePrinterPreset('Bar / Minuman')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-800 border border-stone-200 text-[11px] font-bold cursor-pointer transition">Bar / Minuman</button>
+            <button type="button" onclick="KasirApp.fillRenamePrinterPreset('Kasir 2')" class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-emerald-50 text-stone-800 border border-stone-200 text-[11px] font-bold cursor-pointer transition">Kasir 2</button>
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+          <button type="button" onclick="KasirApp.closeRenamePrinterModal()"
+            class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 text-xs transition cursor-pointer">Batal</button>
+          <button type="submit"
+            class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs shadow-sm transition active:scale-95 cursor-pointer">Simpan Nama</button>
         </div>
       </form>
     </div>
@@ -4438,6 +4530,27 @@ Kopi susu 7k"
           </div>
         </div>
 
+        <!-- Banner Panduan Setup 1 Kali (Owner Only, disembunyikan setelah selesai) -->
+        <div id="cloudModalSetupWizardBanner"
+          class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 flex items-center justify-between gap-2.5 shadow-2xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <div class="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+              <span class="material-symbols-rounded text-base">checklist</span>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <p class="font-black text-xs text-emerald-950 truncate">Setup Toko & Perangkat (1 Kali)</p>
+                <span id="cloudSetupProgressBadge" class="px-1.5 py-px rounded bg-emerald-200 text-emerald-950 text-[9.5px] font-black shrink-0">0/5</span>
+              </div>
+              <p class="text-[10.5px] text-emerald-900 truncate">Checklist lengkap sebelum mulai jualan atau oleh teknisi.</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeCloudModal(); window.KasirApp.openSetupWizardModal();"
+            class="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-[11px] shrink-0 transition active:scale-95 cursor-pointer">
+            Buka
+          </button>
+        </div>
+
         <!-- Dual Quick Action Tiles (HP Staf & Kirim Link - Owner Only) -->
         <div id="cloudModalQuickActionsRow" class="grid grid-cols-2 gap-2">
           <button type="button" onclick="KasirApp.openHostQrPairingModal()"
@@ -4638,8 +4751,23 @@ Kopi susu 7k"
                 Cek Update
               </button>
             </div>
+            <div id="cloudModalSetupWizardRow" class="flex items-center gap-2.5 p-2.5 border-t border-stone-100 min-h-[52px]">
+              <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200/60">
+                <span class="material-symbols-rounded text-base">tune</span>
+              </div>
+              <div class="flex-1 min-w-0">
+                <p class="font-bold text-stone-800 text-xs">Setup Awal & Backup Teknisi</p>
+                <p class="text-[10.5px] text-stone-400 truncate">Checklist bisnis, ekspor, dan impor konfigurasi</p>
+              </div>
+              <button type="button" onclick="closeCloudModal(); window.KasirApp.openSetupWizardModal();"
+                class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] transition shrink-0 active:scale-95 cursor-pointer min-h-[32px]">
+                Buka
+              </button>
+            </div>
           </div>
         </div>
+
+        <!-- Modal Panduan Setup 1 Kali & Mode Teknisi (di akhir body agar bebas stacking) -->
 
         <!-- Keluar dari Toko (Owner Only) -->
         <button type="button" id="cloudModalLogoutBtn" onclick="logoutStore()"
@@ -5354,7 +5482,7 @@ Kopi susu 7k"
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-black tracking-tight" id="updateModalTitle">Pembaruan Aplikasi Tersedia!</h3>
-              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.112</span>
+              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.113</span>
             </div>
             <p id="updateModalCurrentVersion" class="text-emerald-100 text-xs mt-0.5">Versi Anda saat ini: v1.1.3</p>
           </div>
@@ -5523,7 +5651,7 @@ Kopi susu 7k"
     <button id="btnNavPosDesktop"></button>
     <button id="btnNavReportDesktop"></button>
     <button id="btnNavAdminDesktop"></button>
-    <span id="appVersionBadge" class="hidden">v1.2.112</span>
+    <span id="appVersionBadge" class="hidden">v1.2.113</span>
   </div>
 
   <!-- Main JavaScript App Module -->
@@ -5914,6 +6042,106 @@ Kopi susu 7k"
         <button type="button" onclick="window.KasirApp.closeNotificationPermissionModal()"
           class="w-full py-2.5 px-4 rounded-2xl text-stone-500 hover:text-stone-700 text-xs font-semibold transition cursor-pointer">
           Nanti Saja
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: PANDUAN SETUP 1 KALI & MODE TEKNISI ==================== -->
+  <div id="setupWizardModal" class="fixed inset-0 z-[60] bg-black/55 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    <div class="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 my-auto">
+      <div class="px-5 py-4 border-b border-stone-200 flex items-center justify-between bg-emerald-50/70 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-xl">checklist</span>
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm sm:text-base font-black text-stone-900 truncate">Panduan Setup Toko & Teknisi</h3>
+            <p id="setupWizardProgressText" class="text-[11px] text-emerald-900 font-bold truncate">Memeriksa kesiapan toko...</p>
+          </div>
+        </div>
+        <button type="button" onclick="KasirApp.closeSetupWizardModal()"
+          class="w-9 h-9 rounded-full hover:bg-emerald-100 text-stone-500 hover:text-stone-800 transition flex items-center justify-center cursor-pointer shrink-0" aria-label="Tutup">
+          <span class="material-symbols-rounded text-xl">close</span>
+        </button>
+      </div>
+
+      <!-- Segmented Switcher -->
+      <div class="px-4 pt-3 pb-2 border-b border-stone-100 bg-white shrink-0">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200/80">
+          <button type="button" id="setupTabChecklistBtn" onclick="KasirApp.switchSetupWizardTab('checklist')"
+            class="py-2 px-2 rounded-lg text-xs font-black bg-white text-emerald-900 shadow-2xs transition cursor-pointer">
+            Checklist Awal
+          </button>
+          <button type="button" id="setupTabTechnicianBtn" onclick="KasirApp.switchSetupWizardTab('technician')"
+            class="py-2 px-2 rounded-lg text-xs font-bold text-stone-600 transition cursor-pointer">
+            Mode Teknisi
+          </button>
+        </div>
+      </div>
+
+      <div class="p-4 overflow-y-auto custom-scroll flex-1 flex flex-col gap-3">
+        <!-- Tab 1: Checklist Orang Awam -->
+        <div id="setupWizardChecklistTab" class="flex flex-col gap-2.5">
+          <div class="w-full h-2 rounded-full bg-stone-100 overflow-hidden border border-stone-200/70">
+            <div id="setupWizardProgressBar" class="h-full bg-emerald-600 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <div id="setupWizardChecklistItems" class="flex flex-col gap-2"></div>
+        </div>
+
+        <!-- Tab 2: Mode Teknisi -->
+        <div id="setupWizardTechnicianTab" class="hidden flex-col gap-3">
+          <div class="p-3 rounded-2xl bg-stone-50 border border-stone-200 flex flex-col gap-2">
+            <p class="text-xs font-black text-stone-900">1. Ekspor Paket Konfigurasi (1 File)</p>
+            <p class="text-[11px] text-stone-600 leading-relaxed">
+              Simpan profil toko, pengaturan kertas & struk, nama alias printer, dan pajak tanpa menyertakan PIN atau kunci lisensi.
+            </p>
+            <label class="flex items-center gap-2 text-xs font-bold text-stone-700 cursor-pointer select-none py-1">
+              <input type="checkbox" id="setupExportIncludeProducts" checked class="w-4 h-4 rounded accent-emerald-700">
+              <span>Sertakan daftar menu & harga</span>
+            </label>
+            <button type="button" onclick="KasirApp.exportTechnicianSetupBundle()"
+              class="w-full py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer">
+              <span class="material-symbols-rounded text-base">download</span>
+              <span>Unduh Paket Setup (.json)</span>
+            </button>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-sky-50/70 border border-sky-200 flex flex-col gap-2">
+            <p class="text-xs font-black text-sky-950">2. Terapkan Paket ke Perangkat Ini</p>
+            <p class="text-[11px] text-sky-900 leading-relaxed">
+              Pilih file setup dari perangkat lain untuk langsung mengisi format struk, nama printer, dan data toko di perangkat ini.
+            </p>
+            <input type="file" id="setupTechnicianImportInput" accept=".json,application/json" class="hidden" onchange="KasirApp.handleTechnicianSetupImport(event)">
+            <button type="button" onclick="document.getElementById('setupTechnicianImportInput').click()"
+              class="w-full py-2.5 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer">
+              <span class="material-symbols-rounded text-base">upload_file</span>
+              <span>Impor Paket Setup (.json)</span>
+            </button>
+          </div>
+
+          <div class="p-3 rounded-2xl bg-amber-50/70 border border-amber-200 flex flex-col gap-2">
+            <p class="text-xs font-black text-amber-950">3. Ringkasan Serah Terima</p>
+            <p class="text-[11px] text-amber-900 leading-relaxed">
+              Salin catatan ID toko, aplikasi terpasang, dan nama printer aktif untuk dikirim ke pemilik toko.
+            </p>
+            <button type="button" onclick="KasirApp.copyTechnicianHandoverSummary()"
+              class="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-amber-100 text-amber-950 border border-amber-300 font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer">
+              <span class="material-symbols-rounded text-base">content_copy</span>
+              <span>Salin Ringkasan Serah Terima</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-4 py-3 border-t border-stone-200 bg-stone-50 flex items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="KasirApp.markSetupWizardComplete()"
+          class="px-3.5 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-950 font-black text-xs transition cursor-pointer">
+          Tandai Setup Selesai
+        </button>
+        <button type="button" onclick="KasirApp.closeSetupWizardModal()"
+          class="px-4 py-2 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-xs transition cursor-pointer">
+          Tutup
         </button>
       </div>
     </div>

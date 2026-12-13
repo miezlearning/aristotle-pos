@@ -33,6 +33,7 @@ import * as printer from './modules/printer.js';
 import * as updater from './modules/updater.js';
 import * as shift from './modules/shift.js';
 import * as notification from './modules/notification.js';
+import * as setupWizard from './modules/setupWizard.js';
 import { saveNotificationConfig } from './state.js';
 import { preloadProductPhotos } from './modules/photos.js';
 import { initErrorTelemetry, sendTelemetryToDiscord } from './modules/telemetry.js';
@@ -311,6 +312,7 @@ export function openCloudModal() {
     updateHeaderRoleBadgeUI();
     updateStoreLicenseUI();
     printer.refreshActiveHostIdentity(true);
+    setupWizard.syncSetupBannerUI();
     modal.classList.remove('hidden');
   }
 }
@@ -1363,6 +1365,7 @@ export function applyRoleUIPermissions() {
   // 4. Perbarui Label & Badge di Header
   updateHeaderRoleBadgeUI();
   try { printer.syncHostIdentityOnChange(); } catch (_) {}
+  try { setupWizard.syncSetupBannerUI(); } catch (_) {}
 
   // 5. Jika saat ini sedang di view 'admin' atau 'report' dan role adalah kasir, kembalikan ke 'pos'
   if (isCashier) {
@@ -2895,6 +2898,8 @@ const MODAL_CLOSE_DISPATCHER = {
   'm3CalOverlay': () => report.closeM3Cal(),
   'insightModal': () => report.closeInsightModal(),
   'printerConfigModal': () => printer.closePrinterConfigModal(),
+  'renamePrinterModal': () => printer.closeRenamePrinterModal(),
+  'setupWizardModal': () => setupWizard.closeSetupWizardModal(),
   'bluetoothTroubleshootModal': () => printer.closeBluetoothTroubleshootModal(),
   'hostQrPairingModal': () => printer.closeHostQrPairingModal(),
   'qrPairingScannerModal': () => printer.closeQrPairingScannerModal(),
@@ -3226,6 +3231,14 @@ const KasirApp = {
   togglePrinterRole: printer.togglePrinterRole,
   togglePrinterEnabled: printer.togglePrinterEnabled,
   deletePrinterEntry: printer.deletePrinterEntry,
+  renamePrinterEntry: printer.renamePrinterEntry,
+  openRenamePrinterModal: printer.openRenamePrinterModal,
+  openRenameActivePrinterModal: printer.openRenameActivePrinterModal,
+  closeRenamePrinterModal: printer.closeRenamePrinterModal,
+  fillRenamePrinterPreset: printer.fillRenamePrinterPreset,
+  saveRenamedPrinter: printer.saveRenamedPrinter,
+  getLivePrinterState: printer.getLivePrinterState,
+  syncLivePrinterStatusUI: printer.syncLivePrinterStatusUI,
   testPrinterEntry: printer.testPrinterEntry,
   probePrinterEntry: printer.probePrinterEntry,
   openDeviceBluetoothSettings: printer.openDeviceBluetoothSettings,
@@ -3264,6 +3277,19 @@ const KasirApp = {
   closeQrPairingScannerModal: printer.closeQrPairingScannerModal,
   handleQrScanFromFile: printer.handleQrScanFromFile,
   openAndroidPrintSettings: printer.openAndroidPrintSettings,
+
+  // Panduan Setup 1 Kali & Utilitas Teknisi
+  openSetupWizardModal: setupWizard.openSetupWizardModal,
+  closeSetupWizardModal: setupWizard.closeSetupWizardModal,
+  switchSetupWizardTab: setupWizard.switchSetupWizardTab,
+  markSetupWizardComplete: setupWizard.markSetupWizardComplete,
+  runSetupWizardStepAction: setupWizard.runSetupWizardStepAction,
+  exportTechnicianSetupBundle: setupWizard.exportTechnicianSetupBundle,
+  handleTechnicianSetupImport: setupWizard.handleTechnicianSetupImport,
+  applyTechnicianSetupBundle: setupWizard.applyTechnicianSetupBundle,
+  copyTechnicianHandoverSummary: setupWizard.copyTechnicianHandoverSummary,
+  getSetupChecklistItems: setupWizard.getSetupChecklistItems,
+  syncSetupBannerUI: setupWizard.syncSetupBannerUI,
 
   // Multi-Device System Notifications
   requestNotificationPermission: notification.requestNotificationPermission,
