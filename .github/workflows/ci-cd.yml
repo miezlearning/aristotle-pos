@@ -184,7 +184,7 @@ jobs:
           retention-days: 30
 
   # ==========================================
-  # JOB 3: Build Native Windows Desktop App (Aristotle-POS-Windows.exe)
+  # JOB 3: Build Native Windows Desktop App (Rust + WebView2)
   # ==========================================
   build-windows:
     runs-on: windows-latest
@@ -192,7 +192,15 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust Cargo Dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+
+      - name: Setup .NET SDK (for WiX MSI Tooling)
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -204,19 +212,18 @@ jobs:
           $v = (Get-Content version.json -Raw | ConvertFrom-Json)
           echo "version_name=$($v.versionName)" >> $env:GITHUB_OUTPUT
 
-      - name: Publish Standalone Windows EXE & Installers (MSI + Setup)
+      - name: Build Rust Windows EXE & Installers (MSI + Setup)
         shell: pwsh
         run: |
           $ver = "${{ steps.win_meta.outputs.version_name }}"
-          dotnet publish windows/AristotlePOS.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:Version=$ver `
-            -o dist-windows
+          cargo build --release --manifest-path windows/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          New-Item -ItemType Directory -Force -Path dist-windows | Out-Null
           $distDir = (Resolve-Path "dist-windows").Path
+          $builtExe = "windows/target/release/Aristotle-POS-Windows.exe"
+          if (-not (Test-Path $builtExe)) { throw "Hasil compile Rust Aristotle-POS-Windows.exe tidak ditemukan" }
+          Copy-Item $builtExe (Join-Path $distDir "Aristotle-POS-Windows.exe") -Force
           $exe = Join-Path $distDir "Aristotle-POS-Windows.exe"
           if (-not (Test-Path $exe)) { throw "Aristotle-POS-Windows.exe tidak ditemukan" }
 

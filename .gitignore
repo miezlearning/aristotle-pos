@@ -59,6 +59,7 @@ android/**/*.aab
 *.aab
 windows/bin/
 windows/obj/
+windows/target/
 dist-windows/
 *.exe
 *.msi

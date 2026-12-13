@@ -62,20 +62,20 @@ const updatedVersionData = {
 fs.writeFileSync(versionJsonPath, JSON.stringify(updatedVersionData, null, 2) + '\n');
 console.log('Updated version.json');
 
-// 2b. Update Windows app metadata
-const winCsprojPath = path.resolve('windows/AristotlePOS.csproj');
-if (fs.existsSync(winCsprojPath)) {
-  let csproj = fs.readFileSync(winCsprojPath, 'utf-8');
-  csproj = csproj.replace(/<Version>[^<]+<\/Version>/, `<Version>${targetVersion}</Version>`);
-  fs.writeFileSync(winCsprojPath, csproj);
-  console.log('Updated windows/AristotlePOS.csproj');
+// 2b. Update Windows Rust app metadata
+const winCargoPath = path.resolve('windows/Cargo.toml');
+if (fs.existsSync(winCargoPath)) {
+  let cargoToml = fs.readFileSync(winCargoPath, 'utf-8');
+  cargoToml = cargoToml.replace(/^version\s*=\s*"[^"]+"/m, `version = "${targetVersion}"`);
+  fs.writeFileSync(winCargoPath, cargoToml);
+  console.log('Updated windows/Cargo.toml');
 }
-const winBridgePath = path.resolve('windows/WindowsBridgeHost.cs');
-if (fs.existsSync(winBridgePath)) {
-  let cs = fs.readFileSync(winBridgePath, 'utf-8');
-  cs = cs.replace(/public int GetAppVersionCode\(\) => \d+;/, `public int GetAppVersionCode() => ${newVersionCode};`);
-  fs.writeFileSync(winBridgePath, cs);
-  console.log('Updated windows/WindowsBridgeHost.cs');
+const winMainRsPath = path.resolve('windows/src/main.rs');
+if (fs.existsSync(winMainRsPath)) {
+  let mainRs = fs.readFileSync(winMainRsPath, 'utf-8');
+  mainRs = mainRs.replace(/const APP_VERSION_CODE:\s*i32\s*=\s*\d+;/, `const APP_VERSION_CODE: i32 = ${newVersionCode};`);
+  fs.writeFileSync(winMainRsPath, mainRs);
+  console.log('Updated windows/src/main.rs');
 }
 
 // 2. Update android/app/build.gradle
