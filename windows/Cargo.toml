@@ -1,6 +1,6 @@
 [package]
 name = "aristotle-pos-windows"
-version = "1.2.116"
+version = "1.2.117"
 edition = "2021"
 
 [[bin]]
@@ -22,6 +22,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_Security",
   "Win32_Security_Cryptography",
   "Win32_Storage_FileSystem",
+  "Win32_System_IO",
   "Win32_System_LibraryLoader",
   "Win32_System_Registry",
   "Win32_System_Threading",

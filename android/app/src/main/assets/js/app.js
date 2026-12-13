@@ -3241,6 +3241,7 @@ const KasirApp = {
   saveRenamedPrinter: printer.saveRenamedPrinter,
   getLivePrinterState: printer.getLivePrinterState,
   syncLivePrinterStatusUI: printer.syncLivePrinterStatusUI,
+  recheckLivePrinterStatus: printer.recheckLivePrinterStatus,
   testPrinterEntry: printer.testPrinterEntry,
   probePrinterEntry: printer.probePrinterEntry,
   openDeviceBluetoothSettings: printer.openDeviceBluetoothSettings,

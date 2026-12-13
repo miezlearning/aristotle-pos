@@ -1,12 +1,12 @@
 {
-  "versionCode": 165,
-  "versionName": "1.2.116",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Setup.exe",
+  "versionCode": 166,
+  "versionName": "1.2.117",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.117/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.117/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.117/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.117/Aristotle-POS-Setup.exe",
   "changelog": [
-    "Auto-updater native 1-klik di aplikasi desktop Windows (progress bar, verifikasi SHA-256, dan restart otomatis)"
+    "Auto-bridge USB langsung tanpa masalah salah port (USB001/USB002) dan perbaikan tombol Cek Ulang printer"
   ],
   "releaseDate": "2026-12-13"
 }

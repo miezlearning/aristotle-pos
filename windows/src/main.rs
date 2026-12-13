@@ -28,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 165;
+const APP_VERSION_CODE: i32 = 166;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {
@@ -154,7 +154,7 @@ fn build_state_snapshot(preferred: &str, updates_dir: &PathBuf) -> BridgeStateSn
     let connected = resolve_target_printer_from(&installed_printers, None, Some(preferred)).unwrap_or_default();
     let matched = installed_printers
         .iter()
-        .find(|p| !connected.is_empty() && p.name.eq_ignore_ascii_case(&connected));
+        .find(|p| !connected.is_empty() && (p.name.eq_ignore_ascii_case(&connected) || p.address.eq_ignore_ascii_case(&connected)));
     let is_ready = matched.map(|p| p.is_online).unwrap_or(false);
     let connected_port = matched.map(|p| p.port_name.clone()).unwrap_or_default();
     let connected_status_text = matched
@@ -196,7 +196,7 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
     }};
     const maybeRefresh = () => {{
       const now = Date.now();
-      if (now - lastRefreshAt > 1200) {{
+      if (now - lastRefreshAt > 900) {{
         lastRefreshAt = now;
         sendIpc({{ cmd: 'refreshPrinters' }});
       }}
@@ -210,11 +210,16 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
       }},
       getPreferredPrinter: () => String(window.__ARISTOTLE_WIN_STATE?.preferredPrinter || ''),
       setPreferredPrinter: (name) => {{
-        const clean = String(name || '').replace(/^winspool:/i, '').trim();
+        const raw = String(name || '').trim();
+        const clean = raw.replace(/^winspool:/i, '').trim();
         if (window.__ARISTOTLE_WIN_STATE) {{
           window.__ARISTOTLE_WIN_STATE.preferredPrinter = clean;
           const list = window.__ARISTOTLE_WIN_STATE.installedPrinters || [];
-          const hit = list.find(p => p && String(p.name || '').toLowerCase() === clean.toLowerCase());
+          const hit = list.find(p => p && (
+            String(p.name || '').toLowerCase() === clean.toLowerCase() ||
+            String(p.address || '').toLowerCase() === raw.toLowerCase() ||
+            String(p.address || '').toLowerCase() === clean.toLowerCase()
+          ));
           if (hit) {{
             window.__ARISTOTLE_WIN_STATE.connectedPrinter = hit.name;
             window.__ARISTOTLE_WIN_STATE.connectedPort = hit.portName || '';
@@ -388,7 +393,7 @@ fn main() {
         .spawn(move || {
             let mut last_json = String::new();
             loop {
-                std::thread::sleep(Duration::from_millis(1200));
+                std::thread::sleep(Duration::from_millis(900));
                 let pref_now = monitor_pref.lock().map(|g| g.clone()).unwrap_or_default();
                 let snap = build_state_snapshot(&pref_now, &monitor_updates_dir);
                 if let Ok(json) = serde_json::to_string(&snap) {
@@ -568,7 +573,7 @@ fn main() {
                 let snap = build_state_snapshot(&pref_now, &updates_dir);
                 if let Ok(json) = serde_json::to_string(&snap) {
                     let script = format!(
-                        "try{{if(location.protocol==='https:'&&location.hostname==='miezlearning.github.io'&&location.pathname.startsWith('/aristotle-pos')){{window.__ARISTOTLE_WIN_STATE={json};if(window.KasirApp&&typeof window.KasirApp.updatePrinterUIStatus==='function')window.KasirApp.updatePrinterUIStatus(true);}}}}catch(_){{}}"
+                        "try{{if(location.protocol==='https:'&&location.hostname==='miezlearning.github.io'&&location.pathname.startsWith('/aristotle-pos')){{window.__ARISTOTLE_WIN_STATE={json};window.dispatchEvent(new CustomEvent('aristotle-win-state-updated',{{detail:window.__ARISTOTLE_WIN_STATE}}));if(window.KasirApp&&typeof window.KasirApp.updatePrinterUIStatus==='function')window.KasirApp.updatePrinterUIStatus(true);}}}}catch(_){{}}"
                     );
                     let _ = webview.evaluate_script(&script);
                 }
