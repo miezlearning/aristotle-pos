@@ -322,7 +322,8 @@ async function sendBytesToPrinterEntry(entry, bytes) {
   let ok = false;
   try {
     if (entry.transport === 'winspool' && window.WindowsBridge) {
-      const targetName = entry.name || String(entry.address).replace(/^winspool:/i, '');
+      const addrName = String(entry.address || '').replace(/^winspool:/i, '').trim();
+      const targetName = addrName || entry.hardwareName || entry.name || '';
       ok = await sendNativeWindowsRawDataAsync(bytes, targetName);
     } else if (window.AndroidBridge) {
       ok = await sendNativeBluetoothDataAsync(bytes);
@@ -1599,6 +1600,48 @@ export function getWindowsInstalledPrinters() {
   }
 }
 
+function findWindowsSpoolPrinterInfo(entryOrName) {
+  const installed = getWindowsInstalledPrinters();
+  if (installed.length === 0) return null;
+  const candidates = [];
+  if (typeof entryOrName === 'string') {
+    candidates.push(entryOrName);
+  } else if (entryOrName && typeof entryOrName === 'object') {
+    if (entryOrName.address) candidates.push(String(entryOrName.address).replace(/^winspool:/i, ''));
+    if (entryOrName.hardwareName) candidates.push(entryOrName.hardwareName);
+    if (entryOrName.name) candidates.push(entryOrName.name);
+  }
+  const normalized = candidates.map(c => String(c || '').trim().toLowerCase()).filter(Boolean);
+  return installed.find(p => {
+    const pName = String(p?.name || '').trim().toLowerCase();
+    const pAddr = String(p?.address || '').replace(/^winspool:/i, '').trim().toLowerCase();
+    return normalized.includes(pName) || normalized.includes(pAddr);
+  }) || null;
+}
+
+export function clearWindowsPrinterQueue(addressOrName = '') {
+  playClick('tap');
+  if (!window.WindowsBridge || typeof window.WindowsBridge.clearPrinterQueue !== 'function') {
+    showToast('Pembersih antrean otomatis hanya tersedia di Aplikasi Windows (.exe / .msi).', 'info', 3500);
+    return false;
+  }
+  const cleanName = String(addressOrName || '').replace(/^winspool:/i, '').trim();
+  try {
+    window.WindowsBridge.clearPrinterQueue(cleanName);
+    showToast('Membersihkan antrean cetak Windows yang tertahan...', 'info', 2500);
+    setTimeout(() => {
+      try {
+        updatePrinterUIStatus(true);
+        renderPrinterList();
+      } catch (_) {}
+    }, 350);
+    return true;
+  } catch (e) {
+    showToast('Gagal membersihkan antrean cetak: ' + (e?.message || 'Error'), 'error', 3500);
+    return false;
+  }
+}
+
 export function ensureWindowsBridgePrinterSeeded() {
   if (!window.WindowsBridge) return false;
   const installed = getWindowsInstalledPrinters();
@@ -1974,16 +2017,24 @@ export function renderPrinterList() {
   const winChooserButtons = windowsPrinters.map(p => {
     const safeName = escapeHtml(p.name || 'Printer');
     const jsSafeName = String(p.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const hint = p.isThermalCandidate
-      ? 'Printer thermal USB terdeteksi, cetak langsung tanpa dialog.'
-      : (p.isDefault ? 'Printer default Windows, cetak langsung tanpa dialog.' : 'Printer terpasang di Windows.');
+    const isWinOnline = p.isOnline !== false;
+    const portTag = p.portName ? ` • ${escapeHtml(p.portName)}` : '';
+    const statusPill = isWinOnline
+      ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0">Online${portTag}</span>`
+      : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9.5px] font-black shrink-0">Offline${portTag}</span>`;
+    const hint = isWinOnline
+      ? (p.isThermalCandidate ? 'Siap cetak langsung tanpa dialog.' : (p.isDefault ? 'Printer default Windows, cetak langsung.' : 'Printer siap digunakan.'))
+      : `${escapeHtml(p.statusText || 'Offline / USB tidak terdeteksi')}. Cek kabel atau port USB.`;
     return `
       <button type="button" onclick="KasirApp.selectWindowsSpoolPrinter('${jsSafeName}')"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border ${p.isThermalCandidate ? 'border-emerald-300' : 'border-stone-200'} flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg ${p.isThermalCandidate ? 'text-emerald-700' : 'text-stone-600'} shrink-0">print</span>
+        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border ${isWinOnline ? (p.isThermalCandidate ? 'border-emerald-300' : 'border-stone-200') : 'border-rose-200 bg-rose-50/40'} flex items-center gap-2.5 transition cursor-pointer">
+        <span class="material-symbols-rounded text-lg ${isWinOnline ? (p.isThermalCandidate ? 'text-emerald-700' : 'text-stone-600') : 'text-rose-600'} shrink-0">print</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900 truncate">${safeName}</p>
-          <p class="text-[10.5px] text-stone-600">${hint}</p>
+          <div class="flex items-center gap-1.5 min-w-0">
+            <p class="text-xs font-black text-stone-900 truncate flex-1">${safeName}</p>
+            ${statusPill}
+          </div>
+          <p class="text-[10.5px] ${isWinOnline ? 'text-stone-600' : 'text-rose-700 font-semibold'}">${hint}</p>
         </div>
       </button>`;
   }).join('');
@@ -2111,10 +2162,37 @@ export function renderPrinterList() {
         : (entry.transport === 'webusb' ? 'WebUSB Direct' : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth')));
     const iconName = (entry.transport === 'browser' || entry.transport === 'webusb') ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
     let statusHtml = '';
+    let extraControlsHtml = '';
     if (probingPrinterId === entry.id) {
       statusHtml = `<p class="text-[10.5px] text-sky-700 font-bold flex items-center gap-1 mt-0.5"><span class="material-symbols-rounded text-xs animate-spin">sync</span>Cek sambungan...</p>`;
+    } else if (entry.transport === 'winspool' && window.WindowsBridge) {
+      const winInfo = findWindowsSpoolPrinterInfo(entry);
+      const isWinOnline = winInfo ? (winInfo.isOnline !== false) : (typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady());
+      const portText = winInfo?.portName ? ` • Port ${escapeHtml(winInfo.portName)}` : '';
+      const qCount = Number(winInfo?.queuedJobs || 0);
+      const queueTag = qCount > 0 ? ` • ${qCount} antrean tertahan` : '';
+      if (isWinOnline) {
+        statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Siap (Online)${portText}${queueTag}</p>`;
+      } else {
+        const why = escapeHtml(winInfo?.statusText || 'Offline / USB tidak terdeteksi');
+        statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● ${why}${portText}${queueTag}</p>`;
+      }
+      if (!isWinOnline || qCount > 0) {
+        const jsSafeAddr = String(entry.address || entry.hardwareName || entry.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        extraControlsHtml = `
+          <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-stone-100">
+            <button type="button" onclick="KasirApp.clearWindowsPrinterQueue('${jsSafeAddr}')"
+              class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition">
+              <span class="material-symbols-rounded text-[13px]">cleaning_services</span>Bersihkan Antrean
+            </button>
+            <button type="button" onclick="window.WindowsBridge?.openPrintersSettings?.()"
+              class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition">
+              <span class="material-symbols-rounded text-[13px]">settings</span>Buka Printer Windows
+            </button>
+          </div>`;
+      }
     } else if (entry.transport === 'browser') {
-      statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Siap cetak via dialog browser/Windows</p>`;
+      statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Mode Dialog Browser (status kabel USB tidak terbaca browser)</p>`;
     } else {
       const st = stats[normPrinterAddr(entry.address)];
       if (st && st.at) {
@@ -2177,6 +2255,7 @@ export function renderPrinterList() {
             <span class="material-symbols-rounded text-[13px]">delete</span>
           </button>
         </div>
+        ${extraControlsHtml}
       </div>`;
   }).join('');
 }
@@ -2619,6 +2698,9 @@ async function sendWebUsbData(bytes, sessionId = null) {
     const res = await usbDevice.transferOut(usbEndpointOut, chunk);
     if (res && res.status !== 'ok') {
       throw new Error(`Transfer USB gagal (${res.status})`);
+    }
+    if (res && typeof res.bytesWritten === 'number' && chunk.length > 0 && res.bytesWritten === 0) {
+      throw new Error('Printer USB tidak menerima data (0 byte terkirim).');
     }
     if ((i / CHUNK_SIZE) % 4 === 3 && i + CHUNK_SIZE < bytes.length) {
       await new Promise(r => setTimeout(r, 2));
@@ -3460,7 +3542,11 @@ export function isLocalPrinterReady() {
     if (typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady()) {
       return true;
     }
-    if (getPrinterList().some(p => p && p.enabled && p.transport === 'winspool')) {
+    if (getPrinterList().some(p => {
+      if (!p || !p.enabled || p.transport !== 'winspool') return false;
+      const winInfo = findWindowsSpoolPrinterInfo(p);
+      return winInfo ? (winInfo.isOnline !== false) : false;
+    })) {
       return true;
     }
   }
@@ -3948,6 +4034,7 @@ export async function executeDirectLocalPrintReceipt(tx, shouldKickDrawer, force
       return false;
     }
     triggerBrowserPrint('receipt', cfg.paperWidth);
+    showToast('Jendela cetak Windows dibuka. Pilih printer lalu klik Print.', 'info', 3000);
     return true;
   }
 
@@ -4818,7 +4905,9 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
       const connectedWinName = typeof window.WindowsBridge.getConnectedPrinterInfo === 'function'
         ? window.WindowsBridge.getConnectedPrinterInfo()
         : '';
-      if (ready && connectedWinName) {
+      const winInfo = findWindowsSpoolPrinterInfo(connectedWinName);
+      const isOnline = winInfo ? (winInfo.isOnline !== false) : ready;
+      if (ready && isOnline && connectedWinName) {
         isUsbConnected = true;
         usbName = connectedWinName;
         printerName = connectedWinName;
@@ -5071,6 +5160,9 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
   }
   syncLivePrinterStatusUI();
   renderActiveHostIdentityUI(lastKnownHostPresence);
+  if (document.getElementById('printerListContainer') && !document.getElementById('printerConfigModal')?.classList.contains('hidden')) {
+    renderPrinterList();
+  }
 }
 
 /**
@@ -5956,17 +6048,38 @@ export function getLivePrinterState() {
         ? String(window.WindowsBridge.getConnectedPrinterInfo() || '').trim()
         : '';
     } catch (_) {}
-    if (winReady && winPrinter) {
-      const matched = list.find(p => p && p.transport === 'winspool' && ((p.hardwareName && p.hardwareName === winPrinter) || p.address === `winspool:${winPrinter}`))
-        || list.find(p => p && p.enabled && p.transport === 'winspool');
+    const matched = list.find(p => p && p.transport === 'winspool' && ((p.hardwareName && p.hardwareName === winPrinter) || p.address === `winspool:${winPrinter}`))
+      || list.find(p => p && p.enabled && p.transport === 'winspool');
+    const winInfo = findWindowsSpoolPrinterInfo(matched || winPrinter);
+    const isWinOnline = winInfo ? (winInfo.isOnline !== false) : winReady;
+    const displayPrinter = matched?.name || winPrinter || '';
+    const hwModel = (matched?.hardwareName && matched.hardwareName !== matched.name)
+      ? matched.hardwareName
+      : (matched?.name && winPrinter && matched.name !== winPrinter ? winPrinter : '');
+    const portTag = winInfo?.portName ? `Port ${winInfo.portName}` : '';
+    const queueTag = Number(winInfo?.queuedJobs || 0) > 0 ? `${winInfo.queuedJobs} antrean tertahan` : '';
+
+    if (displayPrinter && winReady && isWinOnline) {
       return {
         status: 'connected',
         isConnected: true,
         isPending: false,
         isError: false,
-        displayName: matched?.name || winPrinter,
-        hardwareName: (matched?.hardwareName && matched.hardwareName !== matched.name) ? matched.hardwareName : (matched?.name && matched.name !== winPrinter ? winPrinter : ''),
-        transportLabel: 'USB Windows (Langsung)',
+        displayName: displayPrinter,
+        hardwareName: hwModel,
+        transportLabel: [portTag ? `USB Windows (${winInfo.portName})` : 'USB Windows (Langsung)', 'Online', queueTag].filter(Boolean).join(' • '),
+        entryId: matched?.id || null
+      };
+    }
+    if (displayPrinter) {
+      return {
+        status: 'error',
+        isConnected: false,
+        isPending: false,
+        isError: true,
+        displayName: displayPrinter,
+        hardwareName: hwModel,
+        transportLabel: [portTag, winInfo?.statusText || 'Offline / USB tidak terdeteksi', queueTag].filter(Boolean).join(' • '),
         entryId: matched?.id || null
       };
     }
@@ -6084,13 +6197,13 @@ export function getLivePrinterState() {
   const winDriverEntry = list.find(p => p && p.enabled && p.transport === 'browser');
   if (winDriverEntry) {
     return {
-      status: 'connected',
-      isConnected: true,
-      isPending: false,
+      status: 'pending',
+      isConnected: false,
+      isPending: true,
       isError: false,
       displayName: winDriverEntry.name || 'Driver Windows (USB)',
       hardwareName: winDriverEntry.hardwareName && winDriverEntry.hardwareName !== winDriverEntry.name ? winDriverEntry.hardwareName : '',
-      transportLabel: 'Driver Windows (Dialog)',
+      transportLabel: 'Mode Dialog Windows (status kabel tidak bisa dibaca browser)',
       entryId: winDriverEntry.id
     };
   }

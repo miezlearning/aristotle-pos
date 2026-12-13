@@ -6,10 +6,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 use base64::Engine;
 use printer::{
-    get_installed_printers, normalize_printer_name, resolve_target_printer, send_raw_bytes,
-    InstalledPrinterInfo,
+    clear_printer_queue, get_installed_printers, normalize_printer_name, resolve_target_printer,
+    send_raw_bytes, InstalledPrinterInfo,
 };
 use serde::{Deserialize, Serialize};
 use tao::event::{Event, WindowEvent};
@@ -26,7 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 162;
+const APP_VERSION_CODE: i32 = 163;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {
@@ -58,6 +59,9 @@ struct BridgeStateSnapshot {
     installed_printers: Vec<InstalledPrinterInfo>,
     preferred_printer: String,
     connected_printer: String,
+    connected_port: String,
+    connected_status_text: String,
+    connected_queued_jobs: u32,
     is_ready: bool,
 }
 
@@ -84,6 +88,11 @@ enum IpcCommand {
     OpenPrintersSettings,
     #[serde(rename = "refreshPrinters")]
     RefreshPrinters,
+    #[serde(rename = "clearPrinterQueue")]
+    ClearPrinterQueue {
+        #[serde(rename = "printerName", default)]
+        printer_name: String,
+    },
 }
 
 fn app_data_dir() -> PathBuf {
@@ -121,13 +130,24 @@ fn is_first_party_url(url: &str) -> bool {
 fn build_state_snapshot(preferred: &str) -> BridgeStateSnapshot {
     let installed_printers = get_installed_printers();
     let connected = resolve_target_printer(None, Some(preferred)).unwrap_or_default();
-    let is_ready = !connected.trim().is_empty();
+    let matched = installed_printers
+        .iter()
+        .find(|p| !connected.is_empty() && p.name.eq_ignore_ascii_case(&connected));
+    let is_ready = matched.map(|p| p.is_online).unwrap_or(false);
+    let connected_port = matched.map(|p| p.port_name.clone()).unwrap_or_default();
+    let connected_status_text = matched
+        .map(|p| p.status_text.clone())
+        .unwrap_or_else(|| "Belum terpasang".to_string());
+    let connected_queued_jobs = matched.map(|p| p.queued_jobs).unwrap_or(0);
     BridgeStateSnapshot {
         version_name: APP_VERSION_NAME,
         version_code: APP_VERSION_CODE,
         installed_printers,
         preferred_printer: preferred.to_string(),
         connected_printer: connected,
+        connected_port,
+        connected_status_text,
+        connected_queued_jobs,
         is_ready,
     }
 }
@@ -171,7 +191,10 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
           const hit = list.find(p => p && String(p.name || '').toLowerCase() === clean.toLowerCase());
           if (hit) {{
             window.__ARISTOTLE_WIN_STATE.connectedPrinter = hit.name;
-            window.__ARISTOTLE_WIN_STATE.isReady = true;
+            window.__ARISTOTLE_WIN_STATE.connectedPort = hit.portName || '';
+            window.__ARISTOTLE_WIN_STATE.connectedStatusText = hit.statusText || '';
+            window.__ARISTOTLE_WIN_STATE.connectedQueuedJobs = Number(hit.queuedJobs || 0);
+            window.__ARISTOTLE_WIN_STATE.isReady = Boolean(hit.isOnline);
           }}
         }}
         sendIpc({{ cmd: 'setPreferredPrinter', printerName: clean }});
@@ -179,6 +202,14 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
       }},
       isPrinterReady: () => Boolean(window.__ARISTOTLE_WIN_STATE?.isReady),
       getConnectedPrinterInfo: () => String(window.__ARISTOTLE_WIN_STATE?.connectedPrinter || ''),
+      getConnectedPrinterStatus: () => JSON.stringify({{
+        name: String(window.__ARISTOTLE_WIN_STATE?.connectedPrinter || ''),
+        portName: String(window.__ARISTOTLE_WIN_STATE?.connectedPort || ''),
+        isOnline: Boolean(window.__ARISTOTLE_WIN_STATE?.isReady),
+        statusText: String(window.__ARISTOTLE_WIN_STATE?.connectedStatusText || ''),
+        queuedJobs: Number(window.__ARISTOTLE_WIN_STATE?.connectedQueuedJobs || 0)
+      }}),
+      clearPrinterQueue: (name) => sendIpc({{ cmd: 'clearPrinterQueue', printerName: String(name || '') }}),
       printRawAsync: (base64Data, printerName, callbackId) => {{
         sendIpc({{
           cmd: 'printRawAsync',
@@ -310,6 +341,26 @@ fn main() {
         })
         .expect("Failed to spawn print worker");
 
+    let monitor_pref = Arc::clone(&preferred_printer);
+    let monitor_proxy = proxy.clone();
+    std::thread::Builder::new()
+        .name("AristotlePrinterMonitor".to_string())
+        .spawn(move || {
+            let mut last_json = String::new();
+            loop {
+                std::thread::sleep(Duration::from_secs(3));
+                let pref_now = monitor_pref.lock().map(|g| g.clone()).unwrap_or_default();
+                let snap = build_state_snapshot(&pref_now);
+                if let Ok(json) = serde_json::to_string(&snap) {
+                    if json != last_json {
+                        last_json = json;
+                        let _ = monitor_proxy.send_event(UserEvent::RefreshState);
+                    }
+                }
+            }
+        })
+        .expect("Failed to spawn printer monitor");
+
     let window = WindowBuilder::new()
         .with_title("Aristotle POS - Kasir UMKM Pintar")
         .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 820.0))
@@ -348,7 +399,8 @@ fn main() {
         })
         .with_ipc_handler(move |req| {
             let url_now = ipc_url.lock().map(|g| g.clone()).unwrap_or_default();
-            if !is_first_party_url(&url_now) {
+            let req_url = req.uri().to_string();
+            if !is_first_party_url(&req_url) && !is_first_party_url(&url_now) {
                 return;
             }
             let Ok(cmd) = serde_json::from_str::<IpcCommand>(req.body()) else {
@@ -392,6 +444,16 @@ fn main() {
                 IpcCommand::RefreshPrinters => {
                     let _ = ipc_proxy.send_event(UserEvent::RefreshState);
                 }
+                IpcCommand::ClearPrinterQueue { printer_name } => {
+                    let fallback = ipc_pref.lock().map(|g| g.clone()).unwrap_or_default();
+                    let target = if printer_name.trim().is_empty() {
+                        fallback
+                    } else {
+                        printer_name
+                    };
+                    let _ = clear_printer_queue(&target);
+                    let _ = ipc_proxy.send_event(UserEvent::RefreshState);
+                }
             }
         })
         .build(&window)
@@ -419,6 +481,7 @@ fn main() {
                     "try{{const fn=window.__nativePrintCallbacks&&window.__nativePrintCallbacks[{cb_json}];if(typeof fn==='function')fn({ok_lit},{err_json});}}catch(_){{}}"
                 );
                 let _ = webview.evaluate_script(&script);
+                let _ = proxy.send_event(UserEvent::RefreshState);
             }
             Event::UserEvent(UserEvent::RefreshState) => {
                 let pref_now = preferred_printer.lock().map(|g| g.clone()).unwrap_or_default();
