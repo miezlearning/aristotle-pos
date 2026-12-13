@@ -1,12 +1,12 @@
 {
-  "versionCode": 164,
-  "versionName": "1.2.115",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Setup.exe",
+  "versionCode": 165,
+  "versionName": "1.2.116",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.116/Aristotle-POS-Setup.exe",
   "changelog": [
-    "Deteksi real-time status fisik kabel USB, port COM, Bluetooth, dan seluruh metode printer"
+    "Auto-updater native 1-klik di aplikasi desktop Windows (progress bar, verifikasi SHA-256, dan restart otomatis)"
   ],
   "releaseDate": "2026-12-13"
 }

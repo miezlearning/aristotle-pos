@@ -93,6 +93,7 @@ export async function checkForAppUpdates(manual = false) {
  * Tampilkan modal notifikasi pembaruan
  */
 export async function showUpdateModal(newRelease, current) {
+  if (newRelease) updateInfo = newRelease;
   const modal = document.getElementById('updateAppModal');
   if (!modal) return;
 
@@ -154,24 +155,32 @@ export async function showUpdateModal(newRelease, current) {
   }
   if (cancelBtn) cancelBtn.disabled = false;
 
-  // Cek apakah file APK pembaruan sudah pernah selesai diunduh di cache perangkat
-  if (window.AndroidBridge && typeof window.AndroidBridge.hasDownloadedUpdateApk === 'function') {
+  // Cek apakah paket pembaruan sudah pernah selesai diunduh di cache perangkat
+  const hasCachedAndroid = Boolean(
+    window.AndroidBridge &&
+    typeof window.AndroidBridge.hasDownloadedUpdateApk === 'function' &&
+    window.AndroidBridge.hasDownloadedUpdateApk()
+  );
+  const hasCachedWindows = Boolean(
+    window.WindowsBridge &&
+    typeof window.WindowsBridge.hasDownloadedUpdate === 'function' &&
+    window.WindowsBridge.hasDownloadedUpdate(newRelease?.versionCode)
+  );
+  if (hasCachedAndroid || hasCachedWindows) {
     try {
-      if (window.AndroidBridge.hasDownloadedUpdateApk()) {
-        if (progressContainer) progressContainer.classList.remove('hidden');
-        if (progressBar) progressBar.style.width = '100%';
-        const statusText = document.getElementById('updateProgressStatus');
-        if (statusText) {
-          statusText.innerHTML = `
-            <span class="text-emerald-700 font-bold">Paket pembaruan sudah siap di perangkat!</span>
-            <span class="block text-[10px] text-stone-500 font-normal mt-0.5">Tekan tombol hijau <strong>"Pasang Sekarang"</strong> di bawah untuk memasang.</span>
-          `;
-        }
-        if (downloadBtn) downloadBtn.classList.add('hidden');
-        if (installBtn) {
-          installBtn.classList.remove('hidden');
-          installBtn.disabled = false;
-        }
+      if (progressContainer) progressContainer.classList.remove('hidden');
+      if (progressBar) progressBar.style.width = '100%';
+      const statusText = document.getElementById('updateProgressStatus');
+      if (statusText) {
+        statusText.innerHTML = `
+          <span class="text-emerald-700 font-bold">Paket pembaruan sudah siap di perangkat!</span>
+          <span class="block text-[10px] text-stone-500 font-normal mt-0.5">Tekan tombol hijau <strong>"Pasang Sekarang"</strong> di bawah untuk memasang.</span>
+        `;
+      }
+      if (downloadBtn) downloadBtn.classList.add('hidden');
+      if (installBtn) {
+        installBtn.classList.remove('hidden');
+        installBtn.disabled = false;
       }
     } catch (_) {}
   }
@@ -202,14 +211,31 @@ export function installDownloadedUpdate() {
       return;
     }
   }
+  if (window.WindowsBridge && typeof window.WindowsBridge.installDownloadedUpdate === 'function') {
+    window.WindowsBridge.installDownloadedUpdate();
+    showToast('Menjalankan pembaruan Windows dan memulai ulang aplikasi...', 'info', 4000);
+    return;
+  }
 
   // Jika belum ada file di cache atau gagal, tawarkan unduh ulang
-  if (updateInfo && updateInfo.apkUrl) {
+  if (updateInfo && (updateInfo.apkUrl || resolveWindowsUpdateUrl(updateInfo))) {
     showToast('Mengunduh ulang paket pembaruan...', 'info');
     startAppUpdate();
   } else {
     showToast('File paket pembaruan belum siap.', 'warning');
   }
+}
+
+export function resolveWindowsUpdateUrl(info, mode = '') {
+  if (!info || typeof info !== 'object') return '';
+  const m = String(mode || '').toLowerCase();
+  if (m === 'portable') {
+    return info.windowsUrl || info.windowsSetupUrl || info.windowsMsiUrl || '';
+  }
+  if (m === 'setup') {
+    return info.windowsSetupUrl || info.windowsMsiUrl || info.windowsUrl || '';
+  }
+  return info.windowsMsiUrl || info.windowsSetupUrl || info.windowsUrl || '';
 }
 
 /**
@@ -218,7 +244,7 @@ export function installDownloadedUpdate() {
 export function startAppUpdate() {
   playClick('pop');
   const isWindows = Boolean(window.WindowsBridge) || !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
-  const targetWinUrl = updateInfo.windowsMsiUrl || updateInfo.windowsSetupUrl || updateInfo.windowsUrl;
+  const targetWinUrl = resolveWindowsUpdateUrl(updateInfo);
   if (!updateInfo || (!updateInfo.apkUrl && !targetWinUrl)) {
     showToast('Tautan pembaruan tidak valid.', 'error');
     return;
@@ -269,12 +295,28 @@ export function startAppUpdate() {
       a.remove();
       closeUpdateModal();
     }, 1500);
+  } else if (window.WindowsBridge && typeof window.WindowsBridge.downloadAndInstallUpdate === 'function') {
+    const mode = typeof window.WindowsBridge.getInstallMode === 'function' ? window.WindowsBridge.getInstallMode() : 'msi';
+    const dlUrl = resolveWindowsUpdateUrl(updateInfo, mode);
+    if (!dlUrl) {
+      onUpdateDownloadError('Tautan pembaruan Windows tidak tersedia.');
+      return;
+    }
+    if (statusText) statusText.textContent = 'Menghubungkan ke server pembaruan...';
+    try {
+      window.WindowsBridge.downloadAndInstallUpdate(dlUrl, Number(updateInfo.versionCode || 0));
+    } catch (e) {
+      onUpdateDownloadError(e.message || 'Gagal memulai pembaruan Windows.');
+    }
   } else if (window.WindowsBridge || (isWindows && targetWinUrl)) {
     const dlUrl = targetWinUrl || updateInfo.apkUrl;
     const dlName = (dlUrl || '').endsWith('.msi')
       ? 'Aristotle-POS-Windows.msi'
       : ((dlUrl || '').includes('Setup') ? 'Aristotle-POS-Setup.exe' : 'Aristotle-POS-Windows.exe');
     if (statusText) statusText.textContent = 'Mengunduh installer pembaruan Windows...';
+    if (window.WindowsBridge) {
+      showToast('Aplikasi Windows ini belum punya pembaru otomatis 1-klik. Pasang pembaruan ini sekali agar update berikutnya otomatis.', 'info', 7000);
+    }
     const a = document.createElement('a');
     a.href = dlUrl;
     a.download = dlName;
@@ -283,7 +325,7 @@ export function startAppUpdate() {
     setTimeout(() => {
       a.remove();
       closeUpdateModal();
-      showToast('Installer pembaruan Windows sedang diunduh. Jalankan file tersebut setelah selesai.', 'info', 5000);
+      showToast('Installer pembaruan Windows sedang diunduh. Tutup aplikasi lalu jalankan file tersebut setelah selesai.', 'info', 6000);
     }, 1000);
   } else {
     // 3. Mode Browser HP
@@ -347,10 +389,17 @@ export function onUpdateDownloadProgress(percent = 0, downloaded = 0, total = 0)
     if (percentEl) percentEl.textContent = '100%';
     if (metaEl) metaEl.textContent = tot > 0 ? `${fmtUpdateMB(down)} dari ${fmtUpdateMB(tot)}` : `${fmtUpdateMB(down)} terunduh`;
     if (statusText) {
-      statusText.innerHTML = `
-        <span class="text-emerald-700 font-bold">Memverifikasi keaslian paket...</span>
-        <span class="block text-[10px] text-stone-500 font-normal mt-0.5">Jika jendela installer tidak terbuka otomatis, tekan tombol hijau <strong>"Pasang Sekarang"</strong> di bawah.</span>
-      `;
+      if (window.WindowsBridge) {
+        statusText.innerHTML = `
+          <span class="text-emerald-700 font-bold">Paket terverifikasi. Memasang pembaruan dan memulai ulang aplikasi...</span>
+          <span class="block text-[10px] text-stone-500 font-normal mt-0.5">Jika pemasangan tidak jalan otomatis, tekan tombol hijau <strong>"Pasang Sekarang"</strong> di bawah.</span>
+        `;
+      } else {
+        statusText.innerHTML = `
+          <span class="text-emerald-700 font-bold">Memverifikasi keaslian paket...</span>
+          <span class="block text-[10px] text-stone-500 font-normal mt-0.5">Jika jendela installer tidak terbuka otomatis, tekan tombol hijau <strong>"Pasang Sekarang"</strong> di bawah.</span>
+        `;
+      }
     }
     if (downloadBtn) downloadBtn.classList.add('hidden');
     if (installBtn) {

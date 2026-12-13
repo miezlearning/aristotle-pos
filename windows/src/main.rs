@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod printer;
+mod updater;
 
 use std::fs;
 use std::path::PathBuf;
@@ -27,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 164;
+const APP_VERSION_CODE: i32 = 165;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {
@@ -37,6 +38,15 @@ enum UserEvent {
         error_msg: String,
     },
     RefreshState,
+    UpdateProgress {
+        percent: i32,
+        downloaded: u64,
+        total: u64,
+    },
+    UpdateError {
+        message: String,
+    },
+    UpdateReadyToInstall,
 }
 
 struct PrintJob {
@@ -56,6 +66,9 @@ struct PrefsFile {
 struct BridgeStateSnapshot {
     version_name: &'static str,
     version_code: i32,
+    install_mode: &'static str,
+    has_downloaded_update: bool,
+    downloaded_update_version: i32,
     installed_printers: Vec<InstalledPrinterInfo>,
     preferred_printer: String,
     connected_printer: String,
@@ -93,6 +106,15 @@ enum IpcCommand {
         #[serde(rename = "printerName", default)]
         printer_name: String,
     },
+    #[serde(rename = "downloadAndInstallUpdate")]
+    DownloadAndInstallUpdate {
+        #[serde(default)]
+        url: String,
+        #[serde(rename = "versionCode", default)]
+        version_code: i32,
+    },
+    #[serde(rename = "installDownloadedUpdate")]
+    InstallDownloadedUpdate,
 }
 
 fn app_data_dir() -> PathBuf {
@@ -127,7 +149,7 @@ fn is_first_party_url(url: &str) -> bool {
     lower.starts_with("https://miezlearning.github.io/aristotle-pos")
 }
 
-fn build_state_snapshot(preferred: &str) -> BridgeStateSnapshot {
+fn build_state_snapshot(preferred: &str, updates_dir: &PathBuf) -> BridgeStateSnapshot {
     let installed_printers = get_installed_printers();
     let connected = resolve_target_printer_from(&installed_printers, None, Some(preferred)).unwrap_or_default();
     let matched = installed_printers
@@ -139,9 +161,13 @@ fn build_state_snapshot(preferred: &str) -> BridgeStateSnapshot {
         .map(|p| p.status_text.clone())
         .unwrap_or_else(|| "Belum terpasang".to_string());
     let connected_queued_jobs = matched.map(|p| p.queued_jobs).unwrap_or(0);
+    let cached = updater::get_cached_update_state(updates_dir, APP_VERSION_CODE);
     BridgeStateSnapshot {
         version_name: APP_VERSION_NAME,
         version_code: APP_VERSION_CODE,
+        install_mode: updater::detect_install_mode(),
+        has_downloaded_update: cached.has_downloaded_update,
+        downloaded_update_version: cached.downloaded_update_version,
         installed_printers,
         preferred_printer: preferred.to_string(),
         connected_printer: connected,
@@ -220,7 +246,11 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
       }},
       cancelActivePrint: () => sendIpc({{ cmd: 'cancelActivePrint' }}),
       openPrintersSettings: () => sendIpc({{ cmd: 'openPrintersSettings' }}),
-      refreshPrintersNow: () => sendIpc({{ cmd: 'refreshPrinters' }})
+      refreshPrintersNow: () => sendIpc({{ cmd: 'refreshPrinters' }}),
+      getInstallMode: () => String(window.__ARISTOTLE_WIN_STATE?.installMode || 'portable'),
+      hasDownloadedUpdate: (targetCode) => Boolean(window.__ARISTOTLE_WIN_STATE?.hasDownloadedUpdate && (!targetCode || Number(window.__ARISTOTLE_WIN_STATE?.downloadedUpdateVersion || 0) >= Number(targetCode))),
+      downloadAndInstallUpdate: (url, versionCode) => sendIpc({{ cmd: 'downloadAndInstallUpdate', url: String(url || ''), versionCode: Number(versionCode || 0) }}),
+      installDownloadedUpdate: () => sendIpc({{ cmd: 'installDownloadedUpdate' }})
     }};
   }} catch (err) {{
     console.warn('WindowsBridge init note:', err);
@@ -268,15 +298,23 @@ fn open_windows_printer_settings() {
 }
 
 fn main() {
+    if updater::maybe_run_apply_update_helper() {
+        return;
+    }
+
     let data_dir = app_data_dir();
     let web_data_dir = data_dir.join("WebView2");
+    let updates_dir = data_dir.join("updates");
     let _ = fs::create_dir_all(&web_data_dir);
+    let _ = fs::create_dir_all(&updates_dir);
+    updater::cleanup_old_updates(&updates_dir, APP_VERSION_CODE);
     let prefs_path = data_dir.join("printer-prefs.json");
 
     let initial_pref = load_preferred_printer(&prefs_path);
     let preferred_printer = Arc::new(Mutex::new(initial_pref.clone()));
     let current_url = Arc::new(Mutex::new(PRODUCTION_URL.to_string()));
     let cancel_flag = Arc::new(AtomicBool::new(false));
+    let update_busy = Arc::new(AtomicBool::new(false));
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
@@ -344,6 +382,7 @@ fn main() {
 
     let monitor_pref = Arc::clone(&preferred_printer);
     let monitor_proxy = proxy.clone();
+    let monitor_updates_dir = updates_dir.clone();
     std::thread::Builder::new()
         .name("AristotlePrinterMonitor".to_string())
         .spawn(move || {
@@ -351,7 +390,7 @@ fn main() {
             loop {
                 std::thread::sleep(Duration::from_millis(1200));
                 let pref_now = monitor_pref.lock().map(|g| g.clone()).unwrap_or_default();
-                let snap = build_state_snapshot(&pref_now);
+                let snap = build_state_snapshot(&pref_now, &monitor_updates_dir);
                 if let Ok(json) = serde_json::to_string(&snap) {
                     if json != last_json {
                         last_json = json;
@@ -372,7 +411,7 @@ fn main() {
 
     set_window_icon_from_exe_resource(window.hwnd());
 
-    let initial_snapshot = build_state_snapshot(&initial_pref);
+    let initial_snapshot = build_state_snapshot(&initial_pref, &updates_dir);
     let init_script = build_init_script(&initial_snapshot);
 
     let mut web_context = WebContext::new(Some(web_data_dir));
@@ -380,6 +419,8 @@ fn main() {
     let ipc_pref = Arc::clone(&preferred_printer);
     let ipc_prefs_path = prefs_path.clone();
     let ipc_cancel = Arc::clone(&cancel_flag);
+    let ipc_update_busy = Arc::clone(&update_busy);
+    let ipc_updates_dir = updates_dir.clone();
     let ipc_proxy = proxy.clone();
 
     let nav_url = Arc::clone(&current_url);
@@ -455,6 +496,44 @@ fn main() {
                     let _ = clear_printer_queue(&target);
                     let _ = ipc_proxy.send_event(UserEvent::RefreshState);
                 }
+                IpcCommand::DownloadAndInstallUpdate { url, version_code } => {
+                    if ipc_update_busy.swap(true, Ordering::SeqCst) {
+                        return;
+                    }
+                    let thread_busy = Arc::clone(&ipc_update_busy);
+                    let thread_proxy = ipc_proxy.clone();
+                    let thread_dir = ipc_updates_dir.clone();
+                    std::thread::Builder::new()
+                        .name("AristotleUpdaterDownload".to_string())
+                        .spawn(move || {
+                            let res = updater::download_and_verify_update(
+                                &url,
+                                version_code,
+                                &thread_dir,
+                                |percent, downloaded, total| {
+                                    let _ = thread_proxy.send_event(UserEvent::UpdateProgress {
+                                        percent,
+                                        downloaded,
+                                        total,
+                                    });
+                                },
+                            );
+                            thread_busy.store(false, Ordering::SeqCst);
+                            match res {
+                                Ok(_) => {
+                                    let _ = thread_proxy.send_event(UserEvent::RefreshState);
+                                    let _ = thread_proxy.send_event(UserEvent::UpdateReadyToInstall);
+                                }
+                                Err(message) => {
+                                    let _ = thread_proxy.send_event(UserEvent::UpdateError { message });
+                                }
+                            }
+                        })
+                        .ok();
+                }
+                IpcCommand::InstallDownloadedUpdate => {
+                    let _ = ipc_proxy.send_event(UserEvent::UpdateReadyToInstall);
+                }
             }
         })
         .build(&window)
@@ -486,12 +565,46 @@ fn main() {
             }
             Event::UserEvent(UserEvent::RefreshState) => {
                 let pref_now = preferred_printer.lock().map(|g| g.clone()).unwrap_or_default();
-                let snap = build_state_snapshot(&pref_now);
+                let snap = build_state_snapshot(&pref_now, &updates_dir);
                 if let Ok(json) = serde_json::to_string(&snap) {
                     let script = format!(
                         "try{{if(location.protocol==='https:'&&location.hostname==='miezlearning.github.io'&&location.pathname.startsWith('/aristotle-pos')){{window.__ARISTOTLE_WIN_STATE={json};if(window.KasirApp&&typeof window.KasirApp.updatePrinterUIStatus==='function')window.KasirApp.updatePrinterUIStatus(true);}}}}catch(_){{}}"
                     );
                     let _ = webview.evaluate_script(&script);
+                }
+            }
+            Event::UserEvent(UserEvent::UpdateProgress {
+                percent,
+                downloaded,
+                total,
+            }) => {
+                let script = format!(
+                    "try{{window.KasirApp&&window.KasirApp.onUpdateDownloadProgress&&window.KasirApp.onUpdateDownloadProgress({percent},{downloaded},{total});}}catch(_){{}}"
+                );
+                let _ = webview.evaluate_script(&script);
+                if percent >= 100 {
+                    let _ = proxy.send_event(UserEvent::RefreshState);
+                }
+            }
+            Event::UserEvent(UserEvent::UpdateError { message }) => {
+                let msg_json = serde_json::to_string(&message).unwrap_or_else(|_| "\"Gagal\"".to_string());
+                let script = format!(
+                    "try{{window.KasirApp&&window.KasirApp.onUpdateDownloadError&&window.KasirApp.onUpdateDownloadError({msg_json});}}catch(_){{}}"
+                );
+                let _ = webview.evaluate_script(&script);
+            }
+            Event::UserEvent(UserEvent::UpdateReadyToInstall) => {
+                match updater::launch_installer_helper(&updates_dir) {
+                    Ok(()) => {
+                        *control_flow = ControlFlow::Exit;
+                    }
+                    Err(message) => {
+                        let msg_json = serde_json::to_string(&message).unwrap_or_else(|_| "\"Gagal memasang pembaruan.\"".to_string());
+                        let script = format!(
+                            "try{{window.KasirApp&&window.KasirApp.onUpdateDownloadError&&window.KasirApp.onUpdateDownloadError({msg_json});}}catch(_){{}}"
+                        );
+                        let _ = webview.evaluate_script(&script);
+                    }
                 }
             }
             _ => {}
