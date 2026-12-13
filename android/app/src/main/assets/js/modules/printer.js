@@ -202,7 +202,12 @@ if (typeof window !== 'undefined') {
         if (val) {
           const parsed = JSON.parse(val);
           if (parsed?.bluetoothAddress && window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
-            window.AndroidBridge.setPreferredPrinter(parsed.bluetoothAddress);
+            const curPref = typeof window.AndroidBridge.getPreferredPrinter === 'function'
+              ? String(window.AndroidBridge.getPreferredPrinter() || '').trim()
+              : '';
+            if (curPref.toLowerCase() !== String(parsed.bluetoothAddress).trim().toLowerCase()) {
+              window.AndroidBridge.setPreferredPrinter(parsed.bluetoothAddress);
+            }
             break;
           }
         }
@@ -219,15 +224,37 @@ function bytesToBase64(bytes) {
   return window.btoa(binary);
 }
 
+function withTimeout(promise, ms, errMsg = 'Koneksi ke printer timeout.') {
+  let tid = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    tid = setTimeout(() => {
+      const err = new Error(errMsg);
+      err.name = 'TimeoutError';
+      reject(err);
+    }, ms);
+  });
+  return Promise.race([
+    Promise.resolve(promise).finally(() => { if (tid) clearTimeout(tid); }),
+    timeoutPromise
+  ]);
+}
+
 function runNativeCallbackPrint(prefix, dispatchFn, onFallback = null) {
   return new Promise((resolve) => {
     const callbackId = `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     window.__nativePrintCallbacks = window.__nativePrintCallbacks || {};
     const timer = setTimeout(() => {
       delete window.__nativePrintCallbacks[callbackId];
-      lastNativeBluetoothError = 'Koneksi ke printer timeout (15 detik).';
+      lastNativeBluetoothError = 'Koneksi ke printer timeout (20 detik). Pastikan printer menyala & dekat perangkat.';
+      try {
+        if (prefix === 'win') {
+          window.WindowsBridge?.cancelActivePrint?.();
+        } else {
+          window.AndroidBridge?.cancelActivePrint?.();
+        }
+      } catch (_) {}
       resolve(false);
-    }, 15000);
+    }, 20000);
 
     window.__nativePrintCallbacks[callbackId] = (success, errorMsg) => {
       clearTimeout(timer);
@@ -346,7 +373,12 @@ export function getPrintersByRole(role) {
 function setActivePrinterAddress(address) {
   try {
     if (window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function' && address) {
-      window.AndroidBridge.setPreferredPrinter(address);
+      const currentPref = typeof window.AndroidBridge.getPreferredPrinter === 'function'
+        ? String(window.AndroidBridge.getPreferredPrinter() || '').trim()
+        : '';
+      if (currentPref.toLowerCase() !== String(address).trim().toLowerCase()) {
+        window.AndroidBridge.setPreferredPrinter(address);
+      }
     }
     if (window.WindowsBridge && typeof window.WindowsBridge.setPreferredPrinter === 'function') {
       const str = String(address || '').trim();
@@ -1850,9 +1882,7 @@ export function selectNativeBluetoothPrinter(address, name) {
     closeNativeBluetoothDevicePickerModal();
     return;
   }
-  if (window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
-    window.AndroidBridge.setPreferredPrinter(address);
-  }
+  setActivePrinterAddress(address);
   if (!state.printerConfig) state.printerConfig = {};
   state.printerConfig.bluetoothAddress = address;
   state.printerConfig.bluetoothName = name;
@@ -2062,59 +2092,69 @@ function buildPrinterSelfTestBytes(entry) {
 export async function testPrinterEntry(id) {
   const entry = getPrinterList().find(p => p.id === id);
   if (!entry) return;
-  playClick('tap');
-  if (entry.transport === 'winspool' && window.WindowsBridge) {
-    showToast(`Tes ke ${entry.name || 'Printer USB'}...`, 'info', 1500);
-    const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
-    showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${lastNativeBluetoothError || entry.name + ' tidak merespons.'}`, ok ? 'success' : 'error', 3500);
-    return;
-  }
   if (entry.transport === 'browser') {
+    playClick('tap');
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
     if (roles.includes('kitchen') && !roles.includes('receipt')) {
       return await testPrintKitchenTicket();
     }
     return await testPrintReceipt();
   }
-  if (entry.transport === 'webusb') {
-    showToast(`Tes ke ${entry.name || 'WebUSB'}...`, 'info', 1500);
-    try {
-      await sendWebUsbData(buildPrinterSelfTestBytes(entry));
-      recordPrintResult(entry.address, true);
-      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
-    } catch (e) {
-      recordPrintResult(entry.address, false);
-      showToast(`Tes gagal: ${e.message || 'Printer WebUSB tidak terhubung.'}`, 'error', 3500);
-    }
+  playClick('tap');
+  if (isPrinterActionBusy) {
+    showToast('Sedang memproses uji coba sebelumnya. Ketuk Batal pada bilah cetak bila macet.', 'info', 2000);
     return;
   }
-  if (entry.transport === 'serial') {
-    showToast(`Tes ke ${entry.name || 'USB Serial'}...`, 'info', 1500);
-    try {
-      await sendSerialData(buildPrinterSelfTestBytes(entry));
-      recordPrintResult(entry.address, true);
-      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
-    } catch (e) {
-      recordPrintResult(entry.address, false);
-      showToast(`Tes gagal: ${e.message || 'Port USB tidak terhubung.'}`, 'error', 3500);
+  isPrinterActionBusy = true;
+  try {
+    if (entry.transport === 'winspool' && window.WindowsBridge) {
+      showToast(`Tes ke ${entry.name || 'Printer USB'}...`, 'info', 1500);
+      const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
+      showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${lastNativeBluetoothError || entry.name + ' tidak merespons.'}`, ok ? 'success' : 'error', 3500);
+      return;
     }
-    return;
-  }
-  if (!window.AndroidBridge) {
-    showToast(`Tes ke ${entry.name || 'Bluetooth'}...`, 'info', 1500);
-    try {
-      await sendBluetoothData(buildPrinterSelfTestBytes(entry));
-      recordPrintResult(entry.address, true);
-      showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
-    } catch (e) {
-      recordPrintResult(entry.address, false);
-      showToast(`Tes gagal: ${e.message || 'Bluetooth tidak terhubung.'}`, 'error', 3500);
+    if (entry.transport === 'webusb') {
+      showToast(`Tes ke ${entry.name || 'WebUSB'}...`, 'info', 1500);
+      try {
+        await sendWebUsbData(buildPrinterSelfTestBytes(entry));
+        recordPrintResult(entry.address, true);
+        showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+      } catch (e) {
+        recordPrintResult(entry.address, false);
+        showToast(`Tes gagal: ${e.message || 'Printer WebUSB tidak terhubung.'}`, 'error', 3500);
+      }
+      return;
     }
-    return;
+    if (entry.transport === 'serial') {
+      showToast(`Tes ke ${entry.name || 'USB Serial'}...`, 'info', 1500);
+      try {
+        await sendSerialData(buildPrinterSelfTestBytes(entry));
+        recordPrintResult(entry.address, true);
+        showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+      } catch (e) {
+        recordPrintResult(entry.address, false);
+        showToast(`Tes gagal: ${e.message || 'Port USB tidak terhubung.'}`, 'error', 3500);
+      }
+      return;
+    }
+    if (!window.AndroidBridge) {
+      showToast(`Tes ke ${entry.name || 'Bluetooth'}...`, 'info', 1500);
+      try {
+        await sendBluetoothData(buildPrinterSelfTestBytes(entry));
+        recordPrintResult(entry.address, true);
+        showToast(`Tes berhasil: ${entry.name}`, 'success', 3000);
+      } catch (e) {
+        recordPrintResult(entry.address, false);
+        showToast(`Tes gagal: ${e.message || 'Bluetooth tidak terhubung.'}`, 'error', 3500);
+      }
+      return;
+    }
+    showToast(`Tes ke ${entry.name || 'printer'}...`, 'info', 1500);
+    const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
+    showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${lastNativeBluetoothError || (entry.name + ' tidak jawab.')}`, ok ? 'success' : 'error', 3500);
+  } finally {
+    isPrinterActionBusy = false;
   }
-  showToast(`Tes ke ${entry.name || 'printer'}...`, 'info', 1500);
-  const ok = await sendBytesToPrinterEntry(entry, buildPrinterSelfTestBytes(entry));
-  showToast(ok ? `Tes berhasil: ${entry.name}` : `Tes gagal: ${entry.name} tidak jawab.`, ok ? 'success' : 'error', 3000);
 }
 
 export function renderPrinterList(force = false) {
@@ -2446,8 +2486,8 @@ async function resolveWritableBleCharacteristic(server, device) {
   const cachedLoc = bleCharLocatorCache.get(devKey);
   if (cachedLoc && server) {
     try {
-      const srv = await server.getPrimaryService(cachedLoc.serviceUuid);
-      const chr = await srv.getCharacteristic(cachedLoc.charUuid);
+      const srv = await withTimeout(server.getPrimaryService(cachedLoc.serviceUuid), 6000, 'Timeout membaca layanan BLE printer.');
+      const chr = await withTimeout(srv.getCharacteristic(cachedLoc.charUuid), 6000, 'Timeout membaca karakteristik BLE printer.');
       if (chr && (chr.properties?.writeWithoutResponse || chr.properties?.write)) {
         return chr;
       }
@@ -2456,7 +2496,7 @@ async function resolveWritableBleCharacteristic(server, device) {
     }
   }
 
-  const services = await server.getPrimaryServices();
+  const services = await withTimeout(server.getPrimaryServices(), 6000, 'Timeout memindai layanan BLE printer.');
   let primaryChar = null;
   let primaryServiceUuid = null;
   let fallbackChar = null;
@@ -2464,7 +2504,7 @@ async function resolveWritableBleCharacteristic(server, device) {
 
   await Promise.all(services.map(async (service) => {
     try {
-      const characteristics = await service.getCharacteristics();
+      const characteristics = await withTimeout(service.getCharacteristics(), 6000, 'Timeout membaca port BLE printer.');
       for (const char of characteristics) {
         if (char.properties.writeWithoutResponse && !primaryChar) {
           primaryChar = char;
@@ -2490,12 +2530,14 @@ export async function autoReconnectBluetooth() {
     return false;
   }
   try {
-    const devices = await navigator.bluetooth.getDevices();
+    const devices = await withTimeout(navigator.bluetooth.getDevices(), 4000, 'Timeout membaca perangkat BLE.');
     if (!devices || devices.length === 0) return false;
     for (const dev of devices) {
       try {
         if (!dev?.gatt) continue;
-        const server = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+        const server = dev.gatt.connected
+          ? dev.gatt
+          : await withTimeout(dev.gatt.connect(), 6000, 'Timeout menyambung ulang Bluetooth BLE.');
         const chr = await resolveWritableBleCharacteristic(server, dev);
         if (chr) {
           bluetoothDevice = dev;
@@ -2505,7 +2547,9 @@ export async function autoReconnectBluetooth() {
           updatePrinterUIStatus(true);
           return true;
         }
-      } catch (_) {}
+      } catch (_) {
+        try { dev?.gatt?.disconnect?.(); } catch (_) {}
+      }
     }
   } catch (_) {}
   return false;
@@ -2572,7 +2616,11 @@ export async function connectBluetoothPrinter(addToList = false) {
     if (!bluetoothDevice) return false;
 
     showToast(`Menghubungkan ke ${bluetoothDevice.name || 'Printer'}...`, 'info');
-    const server = await bluetoothDevice.gatt.connect();
+    const server = await withTimeout(
+      bluetoothDevice.gatt.connect(),
+      8000,
+      'Koneksi GATT printer timeout (8 detik). Pastikan printer menyala & belum tersambung ke HP lain.'
+    );
     bluetoothCharacteristic = await resolveWritableBleCharacteristic(server, bluetoothDevice);
     attachBluetoothDisconnectHook(bluetoothDevice);
 
@@ -2636,11 +2684,16 @@ async function sendBluetoothData(bytes, sessionId = null) {
   if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
   if (bluetoothDevice && bluetoothDevice.gatt && !bluetoothDevice.gatt.connected) {
     try {
-      const server = await bluetoothDevice.gatt.connect();
+      const server = await withTimeout(
+        bluetoothDevice.gatt.connect(),
+        8000,
+        'Sambung ulang Bluetooth BLE timeout (8 detik).'
+      );
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       bluetoothCharacteristic = await resolveWritableBleCharacteristic(server, bluetoothDevice);
     } catch (connErr) {
       if (connErr?.name === 'AbortError') throw connErr;
+      try { bluetoothDevice?.gatt?.disconnect?.(); } catch (_) {}
       bluetoothCharacteristic = null;
     }
   }
@@ -2669,9 +2722,17 @@ async function sendBluetoothData(bytes, sessionId = null) {
     const writeChunk = async (chunk) => {
       if (isPrintSessionCancelled(sessionId)) throw createPrintAbortError();
       if (canWriteNoResp) {
-        await bluetoothCharacteristic.writeValueWithoutResponse(chunk);
+        await withTimeout(
+          bluetoothCharacteristic.writeValueWithoutResponse(chunk),
+          4000,
+          'Kirim data Bluetooth timeout (printer tidak merespons).'
+        );
       } else {
-        await bluetoothCharacteristic.writeValue(chunk);
+        await withTimeout(
+          bluetoothCharacteristic.writeValue(chunk),
+          4000,
+          'Kirim data Bluetooth timeout (printer tidak merespons).'
+        );
       }
     };
 
@@ -2686,6 +2747,7 @@ async function sendBluetoothData(bytes, sessionId = null) {
         i += chunk.length;
       } catch (chunkErr) {
         if (chunkErr?.name === 'AbortError') throw chunkErr;
+        if (chunkErr?.name === 'TimeoutError') throw chunkErr;
         const smallerIdx = probeSizes.findIndex(s => s < chunkSize);
         if (smallerIdx !== -1) {
           chunkSize = probeSizes[smallerIdx];
@@ -2699,6 +2761,9 @@ async function sendBluetoothData(bytes, sessionId = null) {
   } catch (e) {
     if (e?.name === 'AbortError') throw e;
     console.error('Kirim Bluetooth gagal:', e);
+    if (e?.name === 'TimeoutError') {
+      try { bluetoothDevice?.gatt?.disconnect?.(); } catch (_) {}
+    }
     bluetoothCharacteristic = null;
     bleChunkSizeCache.delete(devKey);
     updatePrinterUIStatus(true);
@@ -5741,7 +5806,7 @@ function getSampleTxData() {
 export async function testPrintReceipt() {
   playClick('tap');
   if (isPrinterActionBusy) {
-    showToast('Sedang memproses uji coba sebelumnya...', 'info', 1500);
+    showToast('Sedang memproses uji coba sebelumnya. Ketuk Batal pada bilah cetak bila macet.', 'info', 2000);
     return;
   }
   isPrinterActionBusy = true;
@@ -5774,7 +5839,7 @@ export async function testPrintReceipt() {
 export async function testPrintKitchenTicket() {
   playClick('tap');
   if (isPrinterActionBusy) {
-    showToast('Sedang memproses uji coba sebelumnya...', 'info', 1500);
+    showToast('Sedang memproses uji coba sebelumnya. Ketuk Batal pada bilah cetak bila macet.', 'info', 2000);
     return;
   }
   isPrinterActionBusy = true;

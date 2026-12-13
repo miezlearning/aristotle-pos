@@ -136,6 +136,17 @@ export const state = {
   shifts: []
 };
 
+function syncAndroidPreferredPrinter(address) {
+  const addr = String(address || '').trim();
+  if (!addr || !window.AndroidBridge || typeof window.AndroidBridge.setPreferredPrinter !== 'function') return;
+  const cur = typeof window.AndroidBridge.getPreferredPrinter === 'function'
+    ? String(window.AndroidBridge.getPreferredPrinter() || '').trim()
+    : '';
+  if (cur.toLowerCase() !== addr.toLowerCase()) {
+    window.AndroidBridge.setPreferredPrinter(addr);
+  }
+}
+
 /**
  * Muat seluruh data dari LocalStorage ke State
  */
@@ -310,8 +321,8 @@ export function initState() {
   }
 
   // Sinkronkan ke Android Native jika ada alamat printer Bluetooth tersimpan
-  if (state.printerConfig?.bluetoothAddress && window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
-    window.AndroidBridge.setPreferredPrinter(state.printerConfig.bluetoothAddress);
+  if (state.printerConfig?.bluetoothAddress) {
+    syncAndroidPreferredPrinter(state.printerConfig.bluetoothAddress);
   }
 
   // 9. Muat Konfigurasi Notifikasi
@@ -382,8 +393,8 @@ export function savePrinterConfig(newConfig) {
     state.printerConfig = { ...state.printerConfig, ...newConfig };
   }
   localStorage.setItem(currentStorageKeys.PRINTER, JSON.stringify(state.printerConfig));
-  if (state.printerConfig?.bluetoothAddress && window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
-    window.AndroidBridge.setPreferredPrinter(state.printerConfig.bluetoothAddress);
+  if (state.printerConfig?.bluetoothAddress) {
+    syncAndroidPreferredPrinter(state.printerConfig.bluetoothAddress);
   }
 }
 
