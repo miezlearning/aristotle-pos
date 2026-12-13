@@ -1,6 +1,6 @@
 [package]
 name = "aristotle-pos-windows"
-version = "1.2.114"
+version = "1.2.115"
 edition = "2021"
 
 [[bin]]
@@ -14,11 +14,14 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"
 windows-sys = { version = "0.59", features = [
+  "Win32_Devices_DeviceAndDriverInstallation",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_Graphics_Printing",
   "Win32_Security",
+  "Win32_Storage_FileSystem",
   "Win32_System_LibraryLoader",
+  "Win32_System_Registry",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging",
 ] }

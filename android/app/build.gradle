@@ -2,8 +2,8 @@ plugins {
     id 'com.android.application'
 }
 
-def appVersionCode = project.hasProperty('customVersionCode') ? project.property('customVersionCode').toInteger() : 163
-def appVersionName = project.hasProperty('customVersionName') ? project.property('customVersionName') : "1.2.114"
+def appVersionCode = project.hasProperty('customVersionCode') ? project.property('customVersionCode').toInteger() : 164
+def appVersionName = project.hasProperty('customVersionName') ? project.property('customVersionName') : "1.2.115"
 
 android {
     namespace 'com.aristotle.pos'

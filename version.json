@@ -1,13 +1,12 @@
 {
-  "versionCode": 163,
-  "versionName": "1.2.114",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.114/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.114/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.114/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.114/Aristotle-POS-Setup.exe",
+  "versionCode": 164,
+  "versionName": "1.2.115",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.115/Aristotle-POS-Setup.exe",
   "changelog": [
-    "Perbaiki deteksi status riil printer USB Windows (online/offline/port), verifikasi antrean cetak GetJobW, dan bug nama alias winspool",
-    "Tambahkan pembersih antrean cetak macet 1-klik serta status jujur mode dialog di browser/PWA"
+    "Deteksi real-time status fisik kabel USB, port COM, Bluetooth, dan seluruh metode printer"
   ],
   "releaseDate": "2026-12-13"
 }

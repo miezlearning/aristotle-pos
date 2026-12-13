@@ -1,10 +1,17 @@
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use serde::Serialize;
-use windows_sys::Win32::Foundation::{GetLastError, BOOL, HANDLE};
+use windows_sys::core::GUID;
+use windows_sys::Win32::Devices::DeviceAndDriverInstallation::{
+    SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces, SetupDiGetClassDevsW,
+    SetupDiOpenDeviceInterfaceRegKey, DIGCF_DEVICEINTERFACE, DIGCF_PRESENT,
+    SP_DEVICE_INTERFACE_DATA,
+};
+use windows_sys::Win32::Foundation::{ERROR_SUCCESS, GetLastError, BOOL, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Graphics::Printing::{
     ClosePrinter, EndDocPrinter, EndPagePrinter, EnumJobsW, EnumPrintersW, GetDefaultPrinterW,
     GetJobW, GetPrinterW, OpenPrinterW, SetJobW, StartDocPrinterW, StartPagePrinter, WritePrinter,
@@ -14,6 +21,17 @@ use windows_sys::Win32::Graphics::Printing::{
     PRINTER_ENUM_LOCAL, PRINTER_INFO_2W, PRINTER_STATUS_DOOR_OPEN, PRINTER_STATUS_ERROR,
     PRINTER_STATUS_NOT_AVAILABLE, PRINTER_STATUS_OFFLINE, PRINTER_STATUS_PAPER_OUT,
     PRINTER_STATUS_PAUSED,
+};
+use windows_sys::Win32::Storage::FileSystem::QueryDosDeviceW;
+use windows_sys::Win32::System::Registry::{
+    RegCloseKey, RegQueryValueExW, HKEY, KEY_READ, REG_DWORD, REG_SZ,
+};
+
+const GUID_DEVINTERFACE_USBPRINT: GUID = GUID {
+    data1: 0x28d78fad,
+    data2: 0x5a12,
+    data3: 0x11d1,
+    data4: [0xae, 0x5b, 0x00, 0x00, 0xf8, 0x03, 0xa8, 0xc2],
 };
 
 const THERMAL_KEYWORDS: &[&str] = &[
@@ -104,7 +122,191 @@ fn evaluate_printer_status(attributes: u32, status: u32) -> (bool, &'static str)
     (true, "Siap (Online)")
 }
 
-unsafe fn inspect_printer_handle(handle: HANDLE) -> Option<(String, bool, &'static str, u32)> {
+fn get_active_usb_print_ports() -> Option<HashSet<String>> {
+    unsafe {
+        let hdev = SetupDiGetClassDevsW(
+            &GUID_DEVINTERFACE_USBPRINT,
+            null(),
+            null_mut(),
+            DIGCF_PRESENT | DIGCF_DEVICEINTERFACE,
+        );
+        if hdev == -1isize || hdev == 0 {
+            return None;
+        }
+
+        let mut ports = HashSet::new();
+        let val_port_num = to_wide_null("Port Number");
+        let val_base_name = to_wide_null("Base Name");
+        let mut member_index = 0u32;
+
+        loop {
+            let mut iface_data: SP_DEVICE_INTERFACE_DATA = std::mem::zeroed();
+            iface_data.cbSize = std::mem::size_of::<SP_DEVICE_INTERFACE_DATA>() as u32;
+            if SetupDiEnumDeviceInterfaces(
+                hdev,
+                null(),
+                &GUID_DEVINTERFACE_USBPRINT,
+                member_index,
+                &mut iface_data,
+            ) == 0
+            {
+                break;
+            }
+            member_index += 1;
+
+            let hkey: HKEY = SetupDiOpenDeviceInterfaceRegKey(hdev, &iface_data, 0, KEY_READ);
+            if hkey.is_null() || hkey == (INVALID_HANDLE_VALUE as HKEY) {
+                continue;
+            }
+
+            let mut reg_type: u32 = 0;
+            let mut port_num: u32 = 0;
+            let mut buf_size: u32 = std::mem::size_of::<u32>() as u32;
+            let rc = RegQueryValueExW(
+                hkey,
+                val_port_num.as_ptr(),
+                null(),
+                &mut reg_type,
+                (&mut port_num as *mut u32) as *mut u8,
+                &mut buf_size,
+            );
+
+            if rc == ERROR_SUCCESS && reg_type == REG_DWORD && port_num > 0 {
+                let mut base_type: u32 = 0;
+                let mut base_buf = [0u16; 32];
+                let mut base_bytes = (base_buf.len() * std::mem::size_of::<u16>()) as u32;
+                let base_rc = RegQueryValueExW(
+                    hkey,
+                    val_base_name.as_ptr(),
+                    null(),
+                    &mut base_type,
+                    base_buf.as_mut_ptr() as *mut u8,
+                    &mut base_bytes,
+                );
+                let base_name = if base_rc == ERROR_SUCCESS && base_type == REG_SZ && base_bytes >= 2 {
+                    let len = base_buf.iter().position(|&c| c == 0).unwrap_or(base_buf.len());
+                    let s = std::ffi::OsString::from_wide(&base_buf[..len])
+                        .to_string_lossy()
+                        .trim()
+                        .to_ascii_uppercase();
+                    if s.is_empty() {
+                        "USB".to_string()
+                    } else {
+                        s
+                    }
+                } else {
+                    "USB".to_string()
+                };
+                ports.insert(format!("{base_name}{port_num:03}"));
+            }
+
+            RegCloseKey(hkey);
+        }
+
+        SetupDiDestroyDeviceInfoList(hdev);
+        Some(ports)
+    }
+}
+
+fn is_com_port_present(port_token: &str) -> bool {
+    let clean = port_token.trim().trim_end_matches(':');
+    if clean.is_empty() {
+        return false;
+    }
+    let wide = to_wide_null(clean);
+    let mut target_buf = [0u16; 260];
+    unsafe { QueryDosDeviceW(wide.as_ptr(), target_buf.as_mut_ptr(), target_buf.len() as u32) != 0 }
+}
+
+fn is_virtual_port_token(tok: &str) -> bool {
+    matches!(tok, "PORTPROMPT" | "NUL" | "FILE" | "SHRFAX" | "XPSPORT" | "FAX")
+}
+
+fn is_usb_port_token(tok: &str) -> bool {
+    tok.len() > 3 && tok.starts_with("USB") && tok[3..].bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_com_port_token(tok: &str) -> bool {
+    tok.len() > 3 && tok.starts_with("COM") && tok[3..].bytes().all(|b| b.is_ascii_digit())
+}
+
+fn evaluate_port_and_spool_status<F>(
+    printer_name: &str,
+    port_name: &str,
+    attributes: u32,
+    status: u32,
+    active_usb_ports: Option<&HashSet<String>>,
+    com_checker: F,
+) -> (bool, String)
+where
+    F: Fn(&str) -> bool,
+{
+    if is_virtual_printer(printer_name) {
+        return (false, "Printer virtual (bukan thermal)".to_string());
+    }
+
+    let tokens: Vec<String> = port_name
+        .split(',')
+        .map(|s| s.trim().trim_end_matches(':').to_ascii_uppercase())
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if !tokens.is_empty() && tokens.iter().all(|t| is_virtual_port_token(t)) {
+        return (false, "Printer virtual (bukan thermal)".to_string());
+    }
+
+    let usb_tokens: Vec<&String> = tokens.iter().filter(|t| is_usb_port_token(t)).collect();
+    let com_tokens: Vec<&String> = tokens.iter().filter(|t| is_com_port_token(t)).collect();
+
+    if !usb_tokens.is_empty() || !com_tokens.is_empty() {
+        let mut any_present = false;
+
+        if !usb_tokens.is_empty() {
+            if let Some(active) = active_usb_ports {
+                if usb_tokens.iter().any(|t| active.contains(*t)) {
+                    any_present = true;
+                }
+            } else {
+                any_present = true;
+            }
+        }
+
+        if !any_present && !com_tokens.is_empty() && com_tokens.iter().any(|t| com_checker(t)) {
+            any_present = true;
+        }
+
+        if !any_present {
+            if let Some(first_usb) = usb_tokens.first() {
+                if let Some(active) = active_usb_ports {
+                    if !active.is_empty() {
+                        let mut active_sorted: Vec<&str> = active.iter().map(|s| s.as_str()).collect();
+                        active_sorted.sort_unstable();
+                        return (
+                            false,
+                            format!(
+                                "Salah port USB (driver di {}, kabel di {})",
+                                first_usb,
+                                active_sorted.join(", ")
+                            ),
+                        );
+                    }
+                    return (false, "Kabel USB tercabut / printer mati".to_string());
+                }
+            }
+            if let Some(first_com) = com_tokens.first() {
+                return (
+                    false,
+                    format!("Port {first_com} tidak terdeteksi / tercabut"),
+                );
+            }
+        }
+    }
+
+    let (online, text) = evaluate_printer_status(attributes, status);
+    (online, text.to_string())
+}
+
+unsafe fn inspect_printer_handle(handle: HANDLE, printer_name: &str) -> Option<(String, bool, String, u32)> {
     let mut needed: u32 = 0;
     GetPrinterW(handle, 2, null_mut(), 0, &mut needed);
     if needed == 0 {
@@ -116,7 +318,15 @@ unsafe fn inspect_printer_handle(handle: HANDLE) -> Option<(String, bool, &'stat
     }
     let info = &*(buf.as_ptr() as *const PRINTER_INFO_2W);
     let port_name = pwstr_to_string(info.pPortName).trim().to_string();
-    let (is_online, status_text) = evaluate_printer_status(info.Attributes, info.Status);
+    let active_usb = get_active_usb_print_ports();
+    let (is_online, status_text) = evaluate_port_and_spool_status(
+        printer_name,
+        &port_name,
+        info.Attributes,
+        info.Status,
+        active_usb.as_ref(),
+        is_com_port_present,
+    );
     Some((port_name, is_online, status_text, info.cJobs))
 }
 
@@ -138,6 +348,7 @@ fn get_default_printer_name() -> String {
 
 pub fn get_installed_printers() -> Vec<InstalledPrinterInfo> {
     let default_name = get_default_printer_name();
+    let active_usb = get_active_usb_print_ports();
     let mut list: Vec<InstalledPrinterInfo> = Vec::new();
     let flags = PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS;
 
@@ -174,8 +385,14 @@ pub fn get_installed_printers() -> Vec<InstalledPrinterInfo> {
                     let is_default =
                         !default_name.is_empty() && trimmed.eq_ignore_ascii_case(&default_name);
                     let is_thermal = is_thermal_name(&trimmed);
-                    let (is_online, status_text) =
-                        evaluate_printer_status(info.Attributes, info.Status);
+                    let (is_online, status_text) = evaluate_port_and_spool_status(
+                        &trimmed,
+                        &port_name,
+                        info.Attributes,
+                        info.Status,
+                        active_usb.as_ref(),
+                        is_com_port_present,
+                    );
                     list.push(InstalledPrinterInfo {
                         address: format!("winspool:{trimmed}"),
                         name: trimmed,
@@ -184,7 +401,7 @@ pub fn get_installed_printers() -> Vec<InstalledPrinterInfo> {
                         is_default,
                         is_thermal_candidate: is_thermal,
                         is_online,
-                        status_text: status_text.to_string(),
+                        status_text,
                         queued_jobs: info.cJobs,
                     });
                 }
@@ -204,8 +421,11 @@ pub fn get_installed_printers() -> Vec<InstalledPrinterInfo> {
     list
 }
 
-pub fn resolve_target_printer(requested: Option<&str>, preferred: Option<&str>) -> Option<String> {
-    let installed = get_installed_printers();
+pub fn resolve_target_printer_from(
+    installed: &[InstalledPrinterInfo],
+    requested: Option<&str>,
+    preferred: Option<&str>,
+) -> Option<String> {
     if installed.is_empty() {
         return None;
     }
@@ -257,6 +477,11 @@ pub fn resolve_target_printer(requested: Option<&str>, preferred: Option<&str>) 
         .iter()
         .find(|p| !is_virtual_printer(&p.name))
         .map(|p| p.name.clone())
+}
+
+pub fn resolve_target_printer(requested: Option<&str>, preferred: Option<&str>) -> Option<String> {
+    let installed = get_installed_printers();
+    resolve_target_printer_from(&installed, requested, preferred)
 }
 
 fn describe_job_error(status: u32) -> &'static str {
@@ -359,8 +584,8 @@ pub fn send_raw_bytes(
             ));
         }
 
-        let (port_name, is_online, status_text, _) = inspect_printer_handle(handle)
-            .unwrap_or_else(|| (String::new(), true, "Siap (Online)", 0));
+        let (port_name, is_online, status_text, _) = inspect_printer_handle(handle, printer_name)
+            .unwrap_or_else(|| (String::new(), true, "Siap (Online)".to_string(), 0));
         let port_label = if port_name.is_empty() {
             "-".to_string()
         } else {
@@ -502,5 +727,132 @@ pub fn clear_printer_queue(printer_name: &str) -> Result<u32, String> {
 
         ClosePrinter(handle);
         Ok(deleted)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn evaluate_usb_plugged_and_unplugged() {
+        let mut active = HashSet::new();
+        active.insert("USB001".to_string());
+
+        let (ok, text) = evaluate_port_and_spool_status(
+            "POS-58",
+            "USB001",
+            0,
+            0,
+            Some(&active),
+            |_| false,
+        );
+        assert!(ok);
+        assert_eq!(text, "Siap (Online)");
+
+        let empty = HashSet::new();
+        let (ok_unplugged, text_unplugged) = evaluate_port_and_spool_status(
+            "POS-58(copy of 1)",
+            "USB001",
+            0,
+            0,
+            Some(&empty),
+            |_| false,
+        );
+        assert!(!ok_unplugged);
+        assert_eq!(text_unplugged, "Kabel USB tercabut / printer mati");
+    }
+
+    #[test]
+    fn evaluate_usb_wrong_port_and_pooling() {
+        let mut active = HashSet::new();
+        active.insert("USB002".to_string());
+
+        let (ok_mismatch, text_mismatch) = evaluate_port_and_spool_status(
+            "POS-58(copy of 1)",
+            "USB001",
+            0,
+            0,
+            Some(&active),
+            |_| false,
+        );
+        assert!(!ok_mismatch);
+        assert!(text_mismatch.contains("Salah port USB"));
+        assert!(text_mismatch.contains("USB001"));
+        assert!(text_mismatch.contains("USB002"));
+
+        let (ok_pool, text_pool) = evaluate_port_and_spool_status(
+            "POS-58",
+            "USB001,USB002",
+            0,
+            0,
+            Some(&active),
+            |_| false,
+        );
+        assert!(ok_pool);
+        assert_eq!(text_pool, "Siap (Online)");
+    }
+
+    #[test]
+    fn evaluate_com_virtual_and_spool_flags() {
+        let empty = HashSet::new();
+
+        let (ok_com_off, text_com_off) = evaluate_port_and_spool_status(
+            "POS-58",
+            "COM10:",
+            0,
+            0,
+            Some(&empty),
+            |_| false,
+        );
+        assert!(!ok_com_off);
+        assert_eq!(text_com_off, "Port COM10 tidak terdeteksi / tercabut");
+
+        let (ok_com_on, _) = evaluate_port_and_spool_status(
+            "POS-58",
+            "COM10:",
+            0,
+            0,
+            Some(&empty),
+            |p| p == "COM10",
+        );
+        assert!(ok_com_on);
+
+        let (ok_pdf, text_pdf) = evaluate_port_and_spool_status(
+            "Microsoft Print to PDF",
+            "PORTPROMPT:",
+            0,
+            0,
+            Some(&empty),
+            |_| false,
+        );
+        assert!(!ok_pdf);
+        assert_eq!(text_pdf, "Printer virtual (bukan thermal)");
+
+        let mut active = HashSet::new();
+        active.insert("USB001".to_string());
+        let (ok_paper, text_paper) = evaluate_port_and_spool_status(
+            "POS-58",
+            "USB001",
+            0,
+            PRINTER_STATUS_PAPER_OUT,
+            Some(&active),
+            |_| false,
+        );
+        assert!(!ok_paper);
+        assert_eq!(text_paper, "Kertas habis");
+    }
+
+    #[test]
+    fn host_installed_printers_smoke() {
+        let active_usb = get_active_usb_print_ports();
+        println!("Active USBPRINT ports: {:?}", active_usb);
+        let list = get_installed_printers();
+        for p in &list {
+            println!(
+                "Printer: name={:?}, port={:?}, online={}, status={:?}",
+                p.name, p.port_name, p.is_online, p.status_text
+            );
+        }
     }
 }

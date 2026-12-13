@@ -162,6 +162,7 @@ public class MainActivity extends AppCompatActivity {
     private UsbEndpoint activeUsbEndpointOut = null;
     private final Object usbLock = new Object();
     private BroadcastReceiver usbReceiver = null;
+    private BroadcastReceiver bluetoothStateReceiver = null;
 
     // Callback untuk pemilih file/gambar (HTML <input type="file">)
     private ValueCallback<Uri[]> filePathCallback;
@@ -470,6 +471,7 @@ public class MainActivity extends AppCompatActivity {
         // Inisialisasi USB Host Manager untuk printer thermal kabel OTG / USB Hub
         usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
         setupUsbReceiver();
+        setupBluetoothStateReceiver();
         connectUsbPrinter(false);
 
         // Warmup printer standby di latar belakang agar HP Staf langsung bisa cetak tanpa cold delay
@@ -948,6 +950,22 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public boolean isBluetoothPrinterConnected() {
+            if (bluetoothAdapter == null || !bluetoothAdapter.isEnabled()) return false;
+            synchronized (socketLock) {
+                return activeSocket != null && activeSocket.isConnected() && activeOutputStream != null;
+            }
+        }
+
+        @JavascriptInterface
+        public String getConnectedBluetoothAddress() {
+            if (!isBluetoothPrinterConnected()) return "";
+            synchronized (socketLock) {
+                return connectedDeviceAddress != null ? connectedDeviceAddress : "";
+            }
+        }
+
+        @JavascriptInterface
         public String getConnectedPrinterInfo() {
             synchronized (usbLock) {
                 if (activeUsbConnection != null && activeUsbEndpointOut != null) {
@@ -1348,6 +1366,53 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void notifyWebViewPrinterStatusChanged() {
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript("window.KasirApp && window.KasirApp.updatePrinterUIStatus && window.KasirApp.updatePrinterUIStatus(true);", null);
+            }
+        });
+    }
+
+    private void setupBluetoothStateReceiver() {
+        bluetoothStateReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (intent == null) return;
+                String action = intent.getAction();
+                if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)) {
+                    BluetoothDevice dev = (BluetoothDevice) intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+                    synchronized (socketLock) {
+                        if (activeSocket != null && (dev == null || connectedDeviceAddress == null || connectedDeviceAddress.equalsIgnoreCase(dev.getAddress()))) {
+                            Log.d(TAG, "Bluetooth ACL disconnected: " + (dev != null ? dev.getAddress() : "active"));
+                            closeActiveSocket();
+                        }
+                    }
+                    notifyWebViewPrinterStatusChanged();
+                } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+                    int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+                    if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                        Log.d(TAG, "Bluetooth adapter mati, menutup soket aktif");
+                        closeActiveSocket();
+                    }
+                    notifyWebViewPrinterStatusChanged();
+                } else if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action)) {
+                    notifyWebViewPrinterStatusChanged();
+                }
+            }
+        };
+
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+        filter.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+        filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(bluetoothStateReceiver, filter, Context.RECEIVER_EXPORTED);
+        } else {
+            registerReceiver(bluetoothStateReceiver, filter);
+        }
+    }
+
     private void setupUsbReceiver() {
         usbReceiver = new BroadcastReceiver() {
             @Override
@@ -1360,11 +1425,7 @@ public class MainActivity extends AppCompatActivity {
                             if (device != null) {
                                 Log.d(TAG, "Izin USB diberikan untuk: " + device.getDeviceName());
                                 connectUsbDeviceInternal(device);
-                                runOnUiThread(() -> {
-                                    if (webView != null) {
-                                        webView.evaluateJavascript("window.KasirApp && window.KasirApp.updatePrinterUIStatus && window.KasirApp.updatePrinterUIStatus();", null);
-                                    }
-                                });
+                                notifyWebViewPrinterStatusChanged();
                             }
                         } else {
                             Log.w(TAG, "Izin USB ditolak oleh pengguna");
@@ -1374,25 +1435,16 @@ public class MainActivity extends AppCompatActivity {
                     UsbDevice device = (UsbDevice) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                     Log.d(TAG, "USB Device Attached: " + (device != null ? device.getDeviceName() : "null"));
                     connectUsbPrinter(false);
-                    runOnUiThread(() -> {
-                        if (webView != null) {
-                            webView.evaluateJavascript("window.KasirApp && window.KasirApp.updatePrinterUIStatus && window.KasirApp.updatePrinterUIStatus();", null);
-                        }
-                    });
+                    notifyWebViewPrinterStatusChanged();
                 } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                     UsbDevice device = (UsbDevice) intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
                     Log.d(TAG, "USB Device Detached: " + (device != null ? device.getDeviceName() : "null"));
                     synchronized (usbLock) {
-                        if (activeUsbDevice != null && device != null &&
-                            activeUsbDevice.getDeviceId() == device.getDeviceId()) {
+                        if (activeUsbDevice != null && (device == null || activeUsbDevice.getDeviceId() == device.getDeviceId() || findUsbThermalPrinter() == null)) {
                             closeActiveUsbConnection();
                         }
                     }
-                    runOnUiThread(() -> {
-                        if (webView != null) {
-                            webView.evaluateJavascript("window.KasirApp && window.KasirApp.updatePrinterUIStatus && window.KasirApp.updatePrinterUIStatus();", null);
-                        }
-                    });
+                    notifyWebViewPrinterStatusChanged();
                 }
             }
         };
@@ -1570,6 +1622,7 @@ public class MainActivity extends AppCompatActivity {
                 if (res < 0) {
                     Log.e(TAG, "Gagal bulkTransfer ke USB printer, return: " + res);
                     closeActiveUsbConnection();
+                    notifyWebViewPrinterStatusChanged();
                     return false;
                 }
                 offset += len;
@@ -1629,6 +1682,7 @@ public class MainActivity extends AppCompatActivity {
         } catch (IOException e) {
             Log.w(TAG, "Gagal kirim data printer: " + e.getMessage());
             closeActiveSocket();
+            notifyWebViewPrinterStatusChanged();
 
             // Hanya coba auto-reconnect 1x jika sebelumnya socket SUDAH aktif lalu terputus saat kirim data
             if (hadPriorActiveSocket) {
@@ -1638,9 +1692,11 @@ public class MainActivity extends AppCompatActivity {
                     writeDataChunked(freshOut, data);
                     Log.d(TAG, "Data terkirim tuntas setelah auto-reconnect!");
                     lastPrintErrorMessage = "";
+                    notifyWebViewPrinterStatusChanged();
                     return true;
                 } catch (Exception retryErr) {
                     closeActiveSocket();
+                    notifyWebViewPrinterStatusChanged();
                     lastPrintErrorMessage = "Koneksi terputus: " + retryErr.getMessage();
                     Log.e(TAG, lastPrintErrorMessage);
                     return false;
@@ -2536,6 +2592,10 @@ public class MainActivity extends AppCompatActivity {
         if (usbReceiver != null) {
             try { unregisterReceiver(usbReceiver); } catch (Exception ignored) {}
             usbReceiver = null;
+        }
+        if (bluetoothStateReceiver != null) {
+            try { unregisterReceiver(bluetoothStateReceiver); } catch (Exception ignored) {}
+            bluetoothStateReceiver = null;
         }
         closeActiveUsbConnection();
         printExecutor.shutdown();

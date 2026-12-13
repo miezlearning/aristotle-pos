@@ -10,7 +10,7 @@ use std::time::Duration;
 use base64::Engine;
 use printer::{
     clear_printer_queue, get_installed_printers, normalize_printer_name, resolve_target_printer,
-    send_raw_bytes, InstalledPrinterInfo,
+    resolve_target_printer_from, send_raw_bytes, InstalledPrinterInfo,
 };
 use serde::{Deserialize, Serialize};
 use tao::event::{Event, WindowEvent};
@@ -27,7 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 163;
+const APP_VERSION_CODE: i32 = 164;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {
@@ -129,7 +129,7 @@ fn is_first_party_url(url: &str) -> bool {
 
 fn build_state_snapshot(preferred: &str) -> BridgeStateSnapshot {
     let installed_printers = get_installed_printers();
-    let connected = resolve_target_printer(None, Some(preferred)).unwrap_or_default();
+    let connected = resolve_target_printer_from(&installed_printers, None, Some(preferred)).unwrap_or_default();
     let matched = installed_printers
         .iter()
         .find(|p| !connected.is_empty() && p.name.eq_ignore_ascii_case(&connected));
@@ -170,7 +170,7 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
     }};
     const maybeRefresh = () => {{
       const now = Date.now();
-      if (now - lastRefreshAt > 2500) {{
+      if (now - lastRefreshAt > 1200) {{
         lastRefreshAt = now;
         sendIpc({{ cmd: 'refreshPrinters' }});
       }}
@@ -219,7 +219,8 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
         }});
       }},
       cancelActivePrint: () => sendIpc({{ cmd: 'cancelActivePrint' }}),
-      openPrintersSettings: () => sendIpc({{ cmd: 'openPrintersSettings' }})
+      openPrintersSettings: () => sendIpc({{ cmd: 'openPrintersSettings' }}),
+      refreshPrintersNow: () => sendIpc({{ cmd: 'refreshPrinters' }})
     }};
   }} catch (err) {{
     console.warn('WindowsBridge init note:', err);
@@ -348,7 +349,7 @@ fn main() {
         .spawn(move || {
             let mut last_json = String::new();
             loop {
-                std::thread::sleep(Duration::from_secs(3));
+                std::thread::sleep(Duration::from_millis(1200));
                 let pref_now = monitor_pref.lock().map(|g| g.clone()).unwrap_or_default();
                 let snap = build_state_snapshot(&pref_now);
                 if let Ok(json) = serde_json::to_string(&snap) {
