@@ -60,12 +60,16 @@ jobs:
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
         with:
+          # Nama unik per run_attempt agar re-run tidak membuat artifact "github-pages" ganda
+          name: 'github-pages-${{ github.run_attempt }}'
           # Unggah direktori root (index.html, css, js, sw.js, manifest.json)
           path: '.'
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: 'github-pages-${{ github.run_attempt }}'
 
   # ==========================================
   # JOB 2: Build Native Android APK (Aristotle-POS.apk)
