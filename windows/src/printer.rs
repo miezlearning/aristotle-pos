@@ -229,7 +229,9 @@ fn get_active_usb_print_devices() -> Option<Vec<ActiveUsbPrinter>> {
                     &mut dev_info,
                 ) != 0
                 {
-                    device_path = pwstr_to_string((*detail_ptr).DevicePath.as_ptr());
+                    let device_path_ptr =
+                        std::ptr::addr_of!((*detail_ptr).DevicePath) as *const u16;
+                    device_path = pwstr_to_string(device_path_ptr);
                 }
             }
 

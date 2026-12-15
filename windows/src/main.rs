@@ -28,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 167;
+const APP_VERSION_CODE: i32 = 168;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {
@@ -67,6 +67,7 @@ struct BridgeStateSnapshot {
     version_name: &'static str,
     version_code: i32,
     install_mode: &'static str,
+    arch: &'static str,
     has_downloaded_update: bool,
     downloaded_update_version: i32,
     installed_printers: Vec<InstalledPrinterInfo>,
@@ -166,6 +167,7 @@ fn build_state_snapshot(preferred: &str, updates_dir: &PathBuf) -> BridgeStateSn
         version_name: APP_VERSION_NAME,
         version_code: APP_VERSION_CODE,
         install_mode: updater::detect_install_mode(),
+        arch: if cfg!(target_arch = "x86") { "x86" } else { "x64" },
         has_downloaded_update: cached.has_downloaded_update,
         downloaded_update_version: cached.downloaded_update_version,
         installed_printers,
@@ -253,6 +255,7 @@ fn build_init_script(initial_snapshot: &BridgeStateSnapshot) -> String {
       openPrintersSettings: () => sendIpc({{ cmd: 'openPrintersSettings' }}),
       refreshPrintersNow: () => sendIpc({{ cmd: 'refreshPrinters' }}),
       getInstallMode: () => String(window.__ARISTOTLE_WIN_STATE?.installMode || 'portable'),
+      getArch: () => String(window.__ARISTOTLE_WIN_STATE?.arch || 'x64'),
       hasDownloadedUpdate: (targetCode) => Boolean(window.__ARISTOTLE_WIN_STATE?.hasDownloadedUpdate && (!targetCode || Number(window.__ARISTOTLE_WIN_STATE?.downloadedUpdateVersion || 0) >= Number(targetCode))),
       downloadAndInstallUpdate: (url, versionCode) => sendIpc({{ cmd: 'downloadAndInstallUpdate', url: String(url || ''), versionCode: Number(versionCode || 0) }}),
       installDownloadedUpdate: () => sendIpc({{ cmd: 'installDownloadedUpdate' }})

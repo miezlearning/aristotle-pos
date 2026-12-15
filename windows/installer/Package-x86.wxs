@@ -1,0 +1,77 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Aristotle POS (32-bit)"
+           Manufacturer="Aristotle POS"
+           Version="$(var.AppVersion)"
+           UpgradeCode="E9C41E3A-6B7F-4D2B-9A4C-2A7E1C4B8F10"
+           Scope="perMachine"
+           Language="1033">
+
+    <SummaryInformation Description="Aplikasi Kasir Desktop Aristotle POS (32-bit)"
+                        Manufacturer="Aristotle POS" />
+
+    <MajorUpgrade DowngradeErrorMessage="Versi lebih baru dari [ProductName] sudah terpasang di komputer ini."
+                  AllowSameVersionUpgrades="yes" />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/miezlearning/aristotle-pos" />
+
+    <Feature Id="MainFeature" Title="Aristotle POS (32-bit)" Level="1">
+      <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="DesktopShortcut" />
+    </Feature>
+
+    <StandardDirectory Id="ProgramFilesFolder">
+      <Directory Id="INSTALLFOLDER" Name="Aristotle POS">
+        <Component Id="MainExecutable" Guid="9f3a1c2e-7b4d-4e8a-a6c1-3d5e7f901234">
+          <File Id="AristotleExe"
+                Source="$(var.DistDir)\Aristotle-POS-Windows-x86.exe"
+                Name="Aristotle-POS-Windows-x86.exe"
+                KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="Aristotle POS">
+        <Component Id="StartMenuShortcut" Guid="8b2e4f6a-1c3d-4a5e-9f7b-2e4d6a8c9012">
+          <Shortcut Id="ApplicationStartMenuShortcut"
+                    Name="Aristotle POS"
+                    Description="Buka Aplikasi Kasir Aristotle POS"
+                    Target="[INSTALLFOLDER]Aristotle-POS-Windows-x86.exe"
+                    WorkingDirectory="INSTALLFOLDER"
+                    Icon="AppIcon.ico" />
+          <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                        Directory="ApplicationProgramsFolder"
+                        On="uninstall" />
+          <RegistryValue Root="HKCU"
+                         Key="Software\AristotlePOS\Installer"
+                         Name="StartMenuShortcut"
+                         Type="integer"
+                         Value="1"
+                         KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder">
+      <Component Id="DesktopShortcut" Guid="5d7a9c1e-3f2b-4c6d-8e5a-1b3c5d7e9012">
+        <Shortcut Id="ApplicationDesktopShortcut"
+                  Name="Aristotle POS"
+                  Description="Buka Aplikasi Kasir Aristotle POS"
+                  Target="[INSTALLFOLDER]Aristotle-POS-Windows-x86.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\AristotlePOS\Installer"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+  </Package>
+</Wix>

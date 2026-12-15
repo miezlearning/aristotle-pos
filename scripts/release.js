@@ -56,6 +56,9 @@ const updatedVersionData = {
   windowsUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows.exe`,
   windowsMsiUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows.msi`,
   windowsSetupUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Setup.exe`,
+  windowsX86Url: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows-x86.exe`,
+  windowsX86MsiUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Windows-x86.msi`,
+  windowsX86SetupUrl: `https://github.com/miezlearning/aristotle-pos/releases/download/v${targetVersion}/Aristotle-POS-Setup-x86.exe`,
   changelog: changelog,
   releaseDate: today
 };
@@ -129,6 +132,9 @@ const notesLines = [
   `| Windows PC / Laptop | Installer Resmi (.msi) | [Unduh Windows MSI](${baseDownloadUrl}/Aristotle-POS-Windows.msi) |`,
   `| Windows PC / Laptop | Wizard Setup (.exe) | [Unduh Windows Setup](${baseDownloadUrl}/Aristotle-POS-Setup.exe) |`,
   `| Windows PC / Laptop | Portabel Langsung (.exe) | [Unduh Windows Portabel](${baseDownloadUrl}/Aristotle-POS-Windows.exe) |`,
+  `| Windows PC / Laptop 32-bit | Installer Resmi (.msi) | [Unduh Windows 32-bit MSI](${baseDownloadUrl}/Aristotle-POS-Windows-x86.msi) |`,
+  `| Windows PC / Laptop 32-bit | Wizard Setup (.exe) | [Unduh Windows 32-bit Setup](${baseDownloadUrl}/Aristotle-POS-Setup-x86.exe) |`,
+  `| Windows PC / Laptop 32-bit | Portabel Langsung (.exe) | [Unduh Windows 32-bit Portabel](${baseDownloadUrl}/Aristotle-POS-Windows-x86.exe) |`,
   `| Android HP / Tablet | Aplikasi Android (.apk) | [Unduh Android APK](${baseDownloadUrl}/Aristotle-POS.apk) |`,
   '| Web / PWA | Buka Langsung di Browser | [Buka Web / PWA](https://miezlearning.github.io/aristotle-pos/) |',
   '',
@@ -174,4 +180,3 @@ if (fs.existsSync(assetsDir)) {
 }
 
 console.log(`\nBerhasil memperbarui ke v${targetVersion}! Tinggal 'git commit' dan 'git push' ke master untuk memicu rilis CI/CD otomatis.`);
-

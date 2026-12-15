@@ -194,6 +194,8 @@ jobs:
 
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: i686-pc-windows-msvc
 
       - name: Cache Rust Cargo Dependencies
         uses: Swatinem/rust-cache@v2
@@ -249,7 +251,27 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "ISCC.exe (Inno Setup) tidak tersedia" }
           & $iscc "/DAppVersion=$ver" "/DDistDir=$distDir" "windows\installer\AristotlePOS.iss"
 
-          foreach ($fname in @("Aristotle-POS-Windows.exe", "Aristotle-POS-Windows.msi", "Aristotle-POS-Setup.exe")) {
+          # Build 32-bit (i686) EXE & installers for legacy 32-bit Windows PCs (e.g. Lenovo AIO)
+          cargo build --release --target i686-pc-windows-msvc --manifest-path windows/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $builtExe32 = "windows/target/i686-pc-windows-msvc/release/Aristotle-POS-Windows.exe"
+          if (-not (Test-Path $builtExe32)) { throw "Hasil compile Rust 32-bit Aristotle-POS-Windows.exe tidak ditemukan" }
+          Copy-Item $builtExe32 (Join-Path $distDir "Aristotle-POS-Windows-x86.exe") -Force
+
+          # Build MSI 32-bit via WiX Toolset v5
+          wix build windows/installer/Package-x86.wxs `
+            -arch x86 `
+            -d "AppVersion=$ver" `
+            -d "DistDir=$distDir" `
+            -d "IconPath=$iconPath" `
+            -o (Join-Path $distDir "Aristotle-POS-Windows-x86.msi")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Build Wizard Setup 32-bit via Inno Setup 6
+          & $iscc "/DAppVersion=$ver" "/DDistDir=$distDir" "windows\installer\AristotlePOS-x86.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          foreach ($fname in @("Aristotle-POS-Windows.exe", "Aristotle-POS-Windows.msi", "Aristotle-POS-Setup.exe", "Aristotle-POS-Windows-x86.exe", "Aristotle-POS-Windows-x86.msi", "Aristotle-POS-Setup-x86.exe")) {
             $fpath = Join-Path $distDir $fname
             if (-not (Test-Path $fpath)) { throw "$fname tidak ditemukan" }
             $hash = (Get-FileHash $fpath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -267,6 +289,12 @@ jobs:
             dist-windows/Aristotle-POS-Windows.msi.sha256
             dist-windows/Aristotle-POS-Setup.exe
             dist-windows/Aristotle-POS-Setup.exe.sha256
+            dist-windows/Aristotle-POS-Windows-x86.exe
+            dist-windows/Aristotle-POS-Windows-x86.exe.sha256
+            dist-windows/Aristotle-POS-Windows-x86.msi
+            dist-windows/Aristotle-POS-Windows-x86.msi.sha256
+            dist-windows/Aristotle-POS-Setup-x86.exe
+            dist-windows/Aristotle-POS-Setup-x86.exe.sha256
           retention-days: 30
 
   # ==========================================
@@ -322,6 +350,9 @@ jobs:
               '| Windows PC / Laptop | Installer Resmi (.msi) | [Unduh Windows MSI](' + base + '/Aristotle-POS-Windows.msi) |',
               '| Windows PC / Laptop | Wizard Setup (.exe) | [Unduh Windows Setup](' + base + '/Aristotle-POS-Setup.exe) |',
               '| Windows PC / Laptop | Portabel Langsung (.exe) | [Unduh Windows Portabel](' + base + '/Aristotle-POS-Windows.exe) |',
+              '| Windows PC / Laptop 32-bit | Installer Resmi (.msi) | [Unduh Windows 32-bit MSI](' + base + '/Aristotle-POS-Windows-x86.msi) |',
+              '| Windows PC / Laptop 32-bit | Wizard Setup (.exe) | [Unduh Windows 32-bit Setup](' + base + '/Aristotle-POS-Setup-x86.exe) |',
+              '| Windows PC / Laptop 32-bit | Portabel Langsung (.exe) | [Unduh Windows 32-bit Portabel](' + base + '/Aristotle-POS-Windows-x86.exe) |',
               '| Android HP / Tablet | Aplikasi Android (.apk) | [Unduh Android APK](' + base + '/Aristotle-POS.apk) |',
               '| Web / PWA | Buka Langsung di Browser | [Buka Web / PWA](https://miezlearning.github.io/aristotle-pos/) |',
               '',
@@ -350,6 +381,12 @@ jobs:
             release-assets/Aristotle-POS-Windows.msi.sha256
             release-assets/Aristotle-POS-Setup.exe
             release-assets/Aristotle-POS-Setup.exe.sha256
+            release-assets/Aristotle-POS-Windows-x86.exe
+            release-assets/Aristotle-POS-Windows-x86.exe.sha256
+            release-assets/Aristotle-POS-Windows-x86.msi
+            release-assets/Aristotle-POS-Windows-x86.msi.sha256
+            release-assets/Aristotle-POS-Setup-x86.exe
+            release-assets/Aristotle-POS-Setup-x86.exe.sha256
           prerelease: false
           draft: false
         env:

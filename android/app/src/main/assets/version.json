@@ -1,12 +1,16 @@
 {
-  "versionCode": 167,
-  "versionName": "1.2.118",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.118/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.118/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.118/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.118/Aristotle-POS-Setup.exe",
+  "versionCode": 168,
+  "versionName": "1.2.119",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Perbaikan anti-hang cetak Bluetooth di HP (cegah deadlock UI, tabrakan warmup RFCOMM, dan timeout otomatis)"
+    "Tambah build Windows 32-bit (x86): installer MSI, Setup, dan portabel untuk PC lama seperti Lenovo AIO 32-bit",
+    "Perbaikan kompatibilitas compile 32-bit pada modul printer USB, dan updater Windows kini sadar arsitektur"
   ],
-  "releaseDate": "2026-12-13"
+  "releaseDate": "2026-12-15"
 }

@@ -226,16 +226,18 @@ export function installDownloadedUpdate() {
   }
 }
 
-export function resolveWindowsUpdateUrl(info, mode = '') {
+export function resolveWindowsUpdateUrl(info, mode = '', arch = '') {
   if (!info || typeof info !== 'object') return '';
   const m = String(mode || '').toLowerCase();
+  const x86 = String(arch || '').toLowerCase() === 'x86';
+  const pick = (...vals) => vals.find((v) => typeof v === 'string' && v) || '';
   if (m === 'portable') {
-    return info.windowsUrl || info.windowsSetupUrl || info.windowsMsiUrl || '';
+    return pick(x86 ? info.windowsX86Url : '', info.windowsUrl, info.windowsX86SetupUrl, info.windowsSetupUrl, info.windowsX86MsiUrl, info.windowsMsiUrl);
   }
   if (m === 'setup') {
-    return info.windowsSetupUrl || info.windowsMsiUrl || info.windowsUrl || '';
+    return pick(x86 ? info.windowsX86SetupUrl : '', info.windowsSetupUrl, info.windowsX86MsiUrl, info.windowsMsiUrl, info.windowsX86Url, info.windowsUrl);
   }
-  return info.windowsMsiUrl || info.windowsSetupUrl || info.windowsUrl || '';
+  return pick(x86 ? info.windowsX86MsiUrl : '', info.windowsMsiUrl, info.windowsX86SetupUrl, info.windowsSetupUrl, info.windowsX86Url, info.windowsUrl);
 }
 
 /**
@@ -297,7 +299,8 @@ export function startAppUpdate() {
     }, 1500);
   } else if (window.WindowsBridge && typeof window.WindowsBridge.downloadAndInstallUpdate === 'function') {
     const mode = typeof window.WindowsBridge.getInstallMode === 'function' ? window.WindowsBridge.getInstallMode() : 'msi';
-    const dlUrl = resolveWindowsUpdateUrl(updateInfo, mode);
+    const arch = typeof window.WindowsBridge.getArch === 'function' ? window.WindowsBridge.getArch() : '';
+    const dlUrl = resolveWindowsUpdateUrl(updateInfo, mode, arch);
     if (!dlUrl) {
       onUpdateDownloadError('Tautan pembaruan Windows tidak tersedia.');
       return;
@@ -310,9 +313,7 @@ export function startAppUpdate() {
     }
   } else if (window.WindowsBridge || (isWindows && targetWinUrl)) {
     const dlUrl = targetWinUrl || updateInfo.apkUrl;
-    const dlName = (dlUrl || '').endsWith('.msi')
-      ? 'Aristotle-POS-Windows.msi'
-      : ((dlUrl || '').includes('Setup') ? 'Aristotle-POS-Setup.exe' : 'Aristotle-POS-Windows.exe');
+    const dlName = (dlUrl || '').split('/').pop() || 'Aristotle-POS-Windows.exe';
     if (statusText) statusText.textContent = 'Mengunduh installer pembaruan Windows...';
     if (window.WindowsBridge) {
       showToast('Aplikasi Windows ini belum punya pembaru otomatis 1-klik. Pasang pembaruan ini sekali agar update berikutnya otomatis.', 'info', 7000);
