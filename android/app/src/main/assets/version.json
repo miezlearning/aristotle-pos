@@ -1,16 +1,15 @@
 {
-  "versionCode": 168,
-  "versionName": "1.2.119",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.119/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 169,
+  "versionName": "1.2.120",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.120/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Tambah build Windows 32-bit (x86): installer MSI, Setup, dan portabel untuk PC lama seperti Lenovo AIO 32-bit",
-    "Perbaikan kompatibilitas compile 32-bit pada modul printer USB, dan updater Windows kini sadar arsitektur"
+    "Perbaiki error VCRUNTIME140.dll tidak ditemukan di Windows bersih/reset: runtime MSVC kini di-link statis (crt-static) langsung ke aplikasi Windows"
   ],
   "releaseDate": "2026-12-15"
 }

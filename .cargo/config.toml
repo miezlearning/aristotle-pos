@@ -1,0 +1,9 @@
+# PC venue sering berupa Windows bersih/reset tanpa Visual C++ Redistributable.
+# Link MSVC CRT secara statis agar aplikasi tidak bergantung pada
+# VCRUNTIME140.dll / MSVCP140.dll terpasang di mesin(target).
+
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
