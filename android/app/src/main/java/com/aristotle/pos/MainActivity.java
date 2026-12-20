@@ -147,10 +147,11 @@ public class MainActivity extends AppCompatActivity {
     private BluetoothAdapter bluetoothAdapter;
     private volatile String preferredPrinterAddress = null;
     private volatile String lastPrintErrorMessage = "";
+    private volatile String lastProbeErrorMessage = "";
 
     // Persistent Bluetooth Socket & Output Stream for Instant Zero-Delay Printing
     private static final int BT_CONNECT_TIMEOUT_MS = 6500;
-    private static final int BT_PROBE_TIMEOUT_MS = 3500;
+    private static final int BT_PROBE_TIMEOUT_MS = 5500;
     private volatile BluetoothSocket activeSocket = null;
     private volatile OutputStream activeOutputStream = null;
     private volatile String connectedDeviceAddress = null;
@@ -163,6 +164,7 @@ public class MainActivity extends AppCompatActivity {
     private final ExecutorService printExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService backgroundTaskExecutor = Executors.newCachedThreadPool();
     private final ScheduledExecutorService btTimeoutScheduler = Executors.newSingleThreadScheduledExecutor();
+    private volatile ScheduledFuture<?> idleDisconnectFuture = null;
     private volatile boolean printCancelRequested = false;
 
     // USB Host & OTG Thermal Printer Support
@@ -432,18 +434,22 @@ public class MainActivity extends AppCompatActivity {
                 }
             }
 
-            // 2. Izin Kamera Web untuk Scan QRIS & Barcode Scanner
+            // 2. Izin Kamera Web untuk Scan QRIS & Barcode Scanner (hanya halaman first-party)
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 MainActivity.this.runOnUiThread(() -> {
-                    request.grant(request.getResources());
+                    if (MainActivity.this.isFirstPartyPage()) {
+                        request.grant(request.getResources());
+                    } else {
+                        request.deny();
+                    }
                 });
             }
 
-            // 3. Izin Lokasi jika diminta
+            // 3. Izin Lokasi web tidak dipakai oleh aplikasi POS
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
-                callback.invoke(origin, true, false);
+                callback.invoke(origin, false, false);
             }
 
             // 4. Alert bawaan JavaScript
@@ -568,6 +574,10 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (idleDisconnectFuture != null) {
+            idleDisconnectFuture.cancel(false);
+            idleDisconnectFuture = null;
+        }
         warmupPrinterConnectionAsync();
         if (pendingInstallAfterPermission) {
             pendingInstallAfterPermission = false;
@@ -575,6 +585,22 @@ public class MainActivity extends AppCompatActivity {
                 installExistingUpdateApk();
             }
         }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (idleDisconnectFuture != null) {
+            idleDisconnectFuture.cancel(false);
+        }
+        idleDisconnectFuture = btTimeoutScheduler.schedule(() -> {
+            backgroundTaskExecutor.execute(() -> {
+                if (!isConnectingOrPrinting.get()) {
+                    closeActiveSocket();
+                    notifyWebViewPrinterStatusChanged();
+                }
+            });
+        }, 15, TimeUnit.SECONDS);
     }
 
     private void checkAndRequestPermissions() {
@@ -604,17 +630,6 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permissionsNeeded.add(Manifest.permission.POST_NOTIFICATIONS);
-            }
-        }
-
-        // Izin Galeri / Memori
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-                permissionsNeeded.add(Manifest.permission.READ_MEDIA_IMAGES);
-            }
-        } else {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                permissionsNeeded.add(Manifest.permission.READ_EXTERNAL_STORAGE);
             }
         }
 
@@ -1025,6 +1040,22 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @JavascriptInterface
+        public void disconnectBluetooth() {
+            if (idleDisconnectFuture != null) {
+                idleDisconnectFuture.cancel(false);
+                idleDisconnectFuture = null;
+            }
+            backgroundTaskExecutor.execute(() -> {
+                try {
+                    closePendingConnectSocket();
+                    closePendingProbeSocket();
+                    closeActiveSocket();
+                } catch (Exception ignored) {}
+                notifyWebViewPrinterStatusChanged();
+            });
+        }
+
+        @JavascriptInterface
         public void cancelActivePrint() {
             printCancelRequested = true;
             lastPrintErrorMessage = "Pencetakan dibatalkan oleh pengguna.";
@@ -1117,7 +1148,7 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (webView != null) {
                         webView.evaluateJavascript(
-                            "window.__onNativeProbeResult && window.__onNativeProbeResult('" + safeId + "', false);",
+                            "window.__onNativeProbeResult && window.__onNativeProbeResult('" + safeId + "', false, 'Halaman tidak tepercaya.');",
                             null);
                     }
                 });
@@ -1125,17 +1156,23 @@ public class MainActivity extends AppCompatActivity {
             }
             backgroundTaskExecutor.execute(() -> {
                 boolean ok = false;
+                String errMsg = "";
                 try {
                     closePendingProbeSocket();
                     ok = probeBluetoothAddress(address);
+                    if (!ok) {
+                        errMsg = lastProbeErrorMessage != null ? lastProbeErrorMessage : "";
+                    }
                 } catch (Exception e) {
-                    Log.w(TAG, "Probe gagal: " + e.getMessage());
+                    errMsg = e.getMessage() != null ? e.getMessage() : "Probe gagal.";
+                    Log.w(TAG, "Probe gagal: " + errMsg);
                 }
                 final boolean result = ok;
+                final String safeErr = errMsg.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", " ");
                 runOnUiThread(() -> {
                     if (webView != null) {
                         webView.evaluateJavascript(
-                            "window.__onNativeProbeResult && window.__onNativeProbeResult('" + safeId + "', " + result + ");",
+                            "window.__onNativeProbeResult && window.__onNativeProbeResult('" + safeId + "', " + result + ", '" + safeErr + "');",
                             null);
                     }
                 });
@@ -1366,62 +1403,7 @@ public class MainActivity extends AppCompatActivity {
             String targetName = targetDevice.getName() != null ? targetDevice.getName() : targetDevice.getAddress();
             Log.d(TAG, "Membuka koneksi Bluetooth ke printer: " + targetName + " (" + targetDevice.getAddress() + ")");
 
-            // Hentikan proses scanning discovery hanya jika sedang aktif agar koneksi instan tanpa jeda
-            try {
-                if (bluetoothAdapter.isDiscovering()) {
-                    bluetoothAdapter.cancelDiscovery();
-                    try { Thread.sleep(30); } catch (InterruptedException ignored) {}
-                }
-            } catch (SecurityException ignored) {}
-
-            BluetoothSocket socket = null;
-            IOException lastEx = null;
-
-            // Tier 1: Refleksi RFCOMM Port 1 direct (Paling cepat & kompatibel untuk 98% printer POS thermal di Indonesia seperti VSC, RPP02, Panda, ZJ-58)
-            if (!printCancelRequested) {
-                BluetoothSocket s1 = null;
-                try {
-                    Method m = targetDevice.getClass().getMethod("createRfcommSocket", new Class[]{int.class});
-                    s1 = (BluetoothSocket) m.invoke(targetDevice, 1);
-                    connectSocketWithTimeout(s1, BT_CONNECT_TIMEOUT_MS, false);
-                    socket = s1;
-                    Log.d(TAG, "Koneksi Tier 1 (Reflection Port 1) BERHASIL ke: " + targetName);
-                } catch (Exception e1) {
-                    try { if (s1 != null) s1.close(); } catch (Exception ignored) {}
-                    Log.w(TAG, "Tier 1 Reflection Port 1 gagal: " + e1.getMessage() + ". Menyiapkan Tier 2 (Standard SPP)...");
-                    lastEx = (e1 instanceof IOException) ? (IOException) e1 : new IOException(e1.getMessage());
-                    if (!printCancelRequested) {
-                        try { Thread.sleep(150); } catch (InterruptedException ignored) {}
-                    }
-                }
-            }
-
-            // Tier 2: Standar SPP UUID (Untuk printer kasir standar/branded seperti Epson & Star Micronics)
-            if (socket == null && !printCancelRequested) {
-                BluetoothSocket s2 = null;
-                try {
-                    s2 = targetDevice.createRfcommSocketToServiceRecord(SPP_UUID);
-                    connectSocketWithTimeout(s2, BT_CONNECT_TIMEOUT_MS, false);
-                    socket = s2;
-                    Log.d(TAG, "Koneksi Tier 2 (Standard SPP UUID) BERHASIL ke: " + targetName);
-                } catch (Exception e2) {
-                    try { if (s2 != null) s2.close(); } catch (Exception ignored) {}
-                    Log.e(TAG, "Tier 2 Standard SPP UUID gagal: " + e2.getMessage());
-                    lastEx = (e2 instanceof IOException) ? (IOException) e2 : new IOException(e2.getMessage());
-                }
-            }
-
-            if (printCancelRequested) {
-                if (socket != null) { try { socket.close(); } catch (Exception ignored) {} }
-                throw new IOException("Pencetakan dibatalkan oleh pengguna.");
-            }
-
-            if (socket == null) {
-                String reason = (lastEx != null && lastEx.getMessage() != null && !lastEx.getMessage().isEmpty())
-                    ? lastEx.getMessage()
-                    : "Printer tidak merespons";
-                throw new IOException("Gagal menghubungkan ke " + targetName + " (" + reason + "). Pastikan printer menyala & dekat HP.");
-            }
+            BluetoothSocket socket = connectBluetoothDeviceTiers(targetDevice, BT_CONNECT_TIMEOUT_MS, false);
 
             synchronized (socketLock) {
                 closeActiveSocket();
@@ -1442,6 +1424,85 @@ public class MainActivity extends AppCompatActivity {
                 return activeOutputStream;
             }
         }
+    }
+
+    private BluetoothSocket connectBluetoothDeviceTiers(BluetoothDevice targetDevice, int timeoutMs, boolean isProbe) throws IOException {
+        String targetName = targetDevice.getName() != null ? targetDevice.getName() : targetDevice.getAddress();
+        try {
+            if (bluetoothAdapter != null && bluetoothAdapter.isDiscovering()) {
+                bluetoothAdapter.cancelDiscovery();
+                try { Thread.sleep(30); } catch (InterruptedException ignored) {}
+            }
+        } catch (SecurityException ignored) {}
+
+        BluetoothSocket socket = null;
+        IOException lastEx = null;
+
+        // Tier 1: Insecure RFCOMM SPP (paling stabil di Android 14/15 HyperOS + RPP02N/VSC/POS-58)
+        if (isProbe || !printCancelRequested) {
+            BluetoothSocket s1 = null;
+            try {
+                s1 = targetDevice.createInsecureRfcommSocketToServiceRecord(SPP_UUID);
+                connectSocketWithTimeout(s1, timeoutMs, isProbe);
+                socket = s1;
+                Log.d(TAG, "Koneksi Tier 1 (Insecure SPP) BERHASIL ke: " + targetName);
+            } catch (Exception e1) {
+                try { if (s1 != null) s1.close(); } catch (Exception ignored) {}
+                Log.w(TAG, "Tier 1 Insecure SPP gagal: " + e1.getMessage());
+                lastEx = (e1 instanceof IOException) ? (IOException) e1 : new IOException(e1.getMessage());
+                if (isProbe || !printCancelRequested) {
+                    try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+                }
+            }
+        }
+
+        // Tier 2: Standard Secure SPP UUID (printer branded seperti Epson & Star Micronics)
+        if (socket == null && (isProbe || !printCancelRequested)) {
+            BluetoothSocket s2 = null;
+            try {
+                s2 = targetDevice.createRfcommSocketToServiceRecord(SPP_UUID);
+                connectSocketWithTimeout(s2, timeoutMs, isProbe);
+                socket = s2;
+                Log.d(TAG, "Koneksi Tier 2 (Standard SPP UUID) BERHASIL ke: " + targetName);
+            } catch (Exception e2) {
+                try { if (s2 != null) s2.close(); } catch (Exception ignored) {}
+                Log.w(TAG, "Tier 2 Standard SPP gagal: " + e2.getMessage());
+                lastEx = (e2 instanceof IOException) ? (IOException) e2 : new IOException(e2.getMessage());
+                if (isProbe || !printCancelRequested) {
+                    try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+                }
+            }
+        }
+
+        // Tier 3: Refleksi RFCOMM Port 1 fallback (printer lawas)
+        if (socket == null && (isProbe || !printCancelRequested)) {
+            BluetoothSocket s3 = null;
+            try {
+                Method m = targetDevice.getClass().getMethod("createRfcommSocket", new Class[]{int.class});
+                s3 = (BluetoothSocket) m.invoke(targetDevice, 1);
+                connectSocketWithTimeout(s3, Math.min(timeoutMs, 4500), isProbe);
+                socket = s3;
+                Log.d(TAG, "Koneksi Tier 3 (Reflection Port 1) BERHASIL ke: " + targetName);
+            } catch (Exception e3) {
+                try { if (s3 != null) s3.close(); } catch (Exception ignored) {}
+                Log.e(TAG, "Tier 3 Reflection Port 1 gagal: " + e3.getMessage());
+                lastEx = (e3 instanceof IOException) ? (IOException) e3 : new IOException(e3.getMessage());
+            }
+        }
+
+        if (!isProbe && printCancelRequested) {
+            if (socket != null) { try { socket.close(); } catch (Exception ignored) {} }
+            throw new IOException("Pencetakan dibatalkan oleh pengguna.");
+        }
+
+        if (socket == null) {
+            String reason = (lastEx != null && lastEx.getMessage() != null && !lastEx.getMessage().isEmpty())
+                ? lastEx.getMessage()
+                : "Printer tidak merespons";
+            throw new IOException("Gagal menghubungkan ke " + targetName + " (" + reason + "). Pastikan printer menyala & dekat HP.");
+        }
+
+        return socket;
     }
 
     private void closeActiveSocket() {
@@ -2052,59 +2113,88 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    // Buka-tutup socket RFCOMM singkat ke perangkat bonded. true = nyala & terjangkau.
-    // Tidak pernah memegang socketLock saat connect() agar UI/WebView tidak pernah freeze.
+    // Uji sambungan Bluetooth terserialisasi pada btConnectLock (bebas bentrok warmup).
+    // Jika berhasil, promosikan socket ke activeSocket agar cetak berikutnya instan (Zero Delay).
     private boolean probeBluetoothAddress(String address) {
-        if (address == null || address.trim().isEmpty()) return false;
-        if (bluetoothAdapter == null) return false;
-        try {
-            if (!bluetoothAdapter.isEnabled()) return false;
-        } catch (SecurityException se) {
+        lastProbeErrorMessage = "";
+        if (address == null || address.trim().isEmpty()) {
+            lastProbeErrorMessage = "Alamat Bluetooth printer kosong.";
             return false;
         }
+        if (bluetoothAdapter == null) {
+            lastProbeErrorMessage = "HP tidak memiliki adapter Bluetooth.";
+            return false;
+        }
+        try {
+            if (!bluetoothAdapter.isEnabled()) {
+                lastProbeErrorMessage = "Bluetooth HP sedang mati. Nyalakan Bluetooth di HP.";
+                return false;
+            }
+        } catch (SecurityException se) {
+            lastProbeErrorMessage = "Izin Bluetooth (Perangkat di Sekitar) belum diaktifkan di Pengaturan HP.";
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            lastProbeErrorMessage = "Izin Bluetooth (Perangkat di Sekitar) belum diaktifkan di Pengaturan HP.";
+            return false;
+        }
+
         String cleanAddr = address.trim();
         if (hasLiveBluetoothSocket() && cleanAddr.equalsIgnoreCase(connectedDeviceAddress)) {
             return true;
         }
-        if (isConnectingOrPrinting.get()) {
-            return false;
-        }
-        BluetoothDevice target = null;
-        try {
-            Set<BluetoothDevice> paired = bluetoothAdapter.getBondedDevices();
-            if (paired != null) {
-                for (BluetoothDevice d : paired) {
-                    if (d != null && cleanAddr.equalsIgnoreCase(d.getAddress())) {
-                        target = d;
-                        break;
+
+        synchronized (btConnectLock) {
+            if (hasLiveBluetoothSocket() && cleanAddr.equalsIgnoreCase(connectedDeviceAddress)) {
+                return true;
+            }
+            BluetoothDevice target = null;
+            try {
+                Set<BluetoothDevice> paired = bluetoothAdapter.getBondedDevices();
+                if (paired != null) {
+                    for (BluetoothDevice d : paired) {
+                        if (d != null && cleanAddr.equalsIgnoreCase(d.getAddress())) {
+                            target = d;
+                            break;
+                        }
                     }
                 }
+            } catch (SecurityException se) {
+                lastProbeErrorMessage = "Izin Bluetooth (Perangkat di Sekitar) belum diaktifkan di Pengaturan HP.";
+                return false;
             }
-        } catch (SecurityException se) {
-            return false;
-        }
-        if (target == null) return false;
-        try {
-            if (bluetoothAdapter.isDiscovering()) bluetoothAdapter.cancelDiscovery();
-        } catch (Exception ignored) {}
-        BluetoothSocket s = null;
-        try {
+            if (target == null) {
+                lastProbeErrorMessage = "Printer belum di-pair di Pengaturan Bluetooth HP.";
+                return false;
+            }
+
+            if (activeSocket != null) {
+                closeActiveSocket();
+            }
+
             try {
-                Method m = target.getClass().getMethod("createRfcommSocket", new Class[]{int.class});
-                s = (BluetoothSocket) m.invoke(target, 1);
-                connectSocketWithTimeout(s, BT_PROBE_TIMEOUT_MS, true);
-            } catch (Exception e1) {
-                try { if (s != null) s.close(); } catch (Exception ignored) {}
-                s = null;
-                if (isConnectingOrPrinting.get()) return false;
-                s = target.createRfcommSocketToServiceRecord(SPP_UUID);
-                connectSocketWithTimeout(s, BT_PROBE_TIMEOUT_MS, true);
+                BluetoothSocket sock = connectBluetoothDeviceTiers(target, BT_PROBE_TIMEOUT_MS, true);
+                synchronized (socketLock) {
+                    closeActiveSocket();
+                    activeSocket = sock;
+                    activeOutputStream = sock.getOutputStream();
+                    connectedDeviceAddress = target.getAddress();
+                    preferredPrinterAddress = target.getAddress();
+                    try {
+                        getSharedPreferences(PRINTER_PREFS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putString(KEY_PREF_PRINTER_MAC, preferredPrinterAddress)
+                            .apply();
+                    } catch (Exception ignored) {}
+                }
+                notifyWebViewPrinterStatusChanged();
+                return true;
+            } catch (Exception e) {
+                lastProbeErrorMessage = "Printer Bluetooth tidak merespons (pastikan menyala, dekat HP, dan tidak sedang tersambung ke HP/tablet lain).";
+                Log.w(TAG, "probeBluetoothAddress gagal ke " + cleanAddr + ": " + e.getMessage());
+                return false;
             }
-            return true;
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (s != null) { try { s.close(); } catch (Exception ignored) {} }
         }
     }
 
@@ -2701,6 +2791,10 @@ public class MainActivity extends AppCompatActivity {
         if (bluetoothStateReceiver != null) {
             try { unregisterReceiver(bluetoothStateReceiver); } catch (Exception ignored) {}
             bluetoothStateReceiver = null;
+        }
+        if (idleDisconnectFuture != null) {
+            idleDisconnectFuture.cancel(false);
+            idleDisconnectFuture = null;
         }
         closePendingConnectSocket();
         closePendingProbeSocket();
