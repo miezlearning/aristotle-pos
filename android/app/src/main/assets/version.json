@@ -1,18 +1,17 @@
 {
-  "versionCode": 173,
-  "versionName": "1.2.124",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 174,
+  "versionName": "1.2.125",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Tambahkan kalibrasi jam server Firestore & antrean print_jobs terbaru-duluan agar cetak lintas perangkat HP dan Desktop tidak pernah tersumbat atau kedaluwarsa palsu",
-    "Perbaiki koneksi Bluetooth Android (Xiaomi HyperOS + RPP02N) dengan 3-tier Insecure SPP, serialisasi Cek tanpa bentrok, promosi socket langsung siap cetak, dan lepas otomatis saat idle",
-    "Bersihkan otomatis daftar printer asing sisa sinkronisasi lama antar Windows dan Android serta samakan status & urutan Semua Printer Toko di HP dan Desktop",
-    "Rapikan izin AndroidManifest (hapus izin galeri tidak perlu & batasi izin lokasi ke Android 11 ke bawah)"
+    "Bersihkan layar kasir utama dari strip status printer/sekunder agar fokus penuh ke transaksi & antrian",
+    "Tambahkan tombol Pindah Kasir Utama yang jelas dari kedua perangkat (Pindah ke Perangkat / Pindahkan ke Sini) dengan dialog konfirmasi aman",
+    "Rapikan kartu Semua Printer Toko menjadi 2 baris lega yang responsif di HP & Desktop serta tenangkan indikator header tanpa kedip dekoratif"
   ],
   "releaseDate": "2026-12-20"
 }

@@ -3989,37 +3989,44 @@ export async function setDevicePrinterMode(mode, options = {}) {
         } catch (_) {}
 
         const otherOnline = freshHost && freshHost.deviceId && freshHost.deviceId !== myId && isRecordFreshOnline(freshHost);
+        let manualTakeoverConfirmed = false;
         if (otherOnline) {
           const who = freshHost.deviceName || freshHost.appShortLabel || 'Perangkat lain';
-          persistDeviceRoleLocal('pelayan');
-          setStoredHostClaimedAt(0);
-          markDeviceRoleConfirmed(state.storeId);
-          invalidateLocalHardwareCache();
-          startHostHeartbeatLoop();
-          setupRemotePrintHostListener();
-          setupHostPresenceListener();
-          pulseDevicePresence(true);
-          updatePrinterUIStatus(true);
-          if (!silent) {
-            showToast(
-              `Kasir Utama sedang aktif di ${who}. Pengalihan Kasir Utama hanya bisa dilakukan dari perangkat Kasir Utama tersebut.`,
-              'warning',
-              4500
-            );
+          // Saat login/boot otomatis (fromSetup atau silent), tetap mengalah otomatis sebagai Kasir Sekunder.
+          if (fromSetup || silent) {
+            persistDeviceRoleLocal('pelayan');
+            setStoredHostClaimedAt(0);
+            markDeviceRoleConfirmed(state.storeId);
+            invalidateLocalHardwareCache();
+            startHostHeartbeatLoop();
+            setupRemotePrintHostListener();
+            setupHostPresenceListener();
+            pulseDevicePresence(true);
+            updatePrinterUIStatus(true);
+            return false;
           }
-          return false;
+          // Saat user secara sadar menekan Kasir Utama di Pengaturan Printer, tampilkan konfirmasi pindah yang jelas.
+          const confirmed = await showConfirmDialog({
+            title: 'Pindahkan Kasir Utama ke Perangkat Ini?',
+            message: `Kasir Utama saat ini aktif di "${who}". Jika dipindahkan, perangkat ini menjadi Kasir Utama dan "${who}" otomatis beralih ke Kasir Sekunder (printer lokalnya tetap terhubung).`,
+            confirmText: 'Ya, Pindahkan ke Sini',
+            confirmType: 'warning',
+            icon: 'swap_horiz'
+          });
+          if (!confirmed) return false;
+          manualTakeoverConfirmed = true;
         }
       }
 
       persistDeviceRoleLocal('host');
       if (fromSetup || state.storeId) markDeviceRoleConfirmed(state.storeId);
-      setStoredHostClaimedAt(Date.now());
+      setStoredHostClaimedAt(getSyncedNowMs());
       invalidateLocalHardwareCache();
 
       // Klaim secara atomik di cloud (host_authority)
       const identity = getCurrentDeviceIdentitySnapshot();
       try {
-        const res = await claimMainCashierHost({ ...identity, claimedAt: localHostClaimedAt }, Boolean(force || authorizedTransfer));
+        const res = await claimMainCashierHost({ ...identity, claimedAt: localHostClaimedAt }, Boolean(force || authorizedTransfer || manualTakeoverConfirmed));
         if (res && res.conflict && !force && !authorizedTransfer) {
           if (res.currentHost) lastKnownHostAuthority = res.currentHost;
           const who = res.currentHost?.deviceName || res.currentHost?.appShortLabel || 'Perangkat lain';
@@ -6165,30 +6172,31 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     localHint.textContent = 'Printer lokal perangkat ini (HP Bluetooth / Desktop USB) otomatis tampil di Semua Printer Toko di atas agar bisa dicetak dari semua perangkat.';
   }
 
-  // Update styling tombol toggle peran (kunci tombol Kasir Utama bila perangkat lain sedang aktif)
+  // Update styling tombol toggle peran (keduanya selalu terbaca & bisa ditekan; pindah manual minta konfirmasi)
   const btnHost = document.getElementById('btnRoleHost');
   const btnHostIcon = document.getElementById('btnRoleHostIcon');
   const btnPelayan = document.getElementById('btnRolePelayan');
   const otherHost = getActiveOtherHostRecord();
   if (btnHost && btnPelayan) {
-    const base = 'h-9 px-2 rounded-lg text-xs flex items-center justify-center gap-1 transition ';
+    const base = 'min-h-[44px] px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ';
     if (currentRole === 'host') {
-      btnHost.className = base + 'font-black bg-emerald-700 text-white cursor-pointer';
+      btnHost.className = base + 'font-black bg-emerald-700 text-white';
       btnHost.removeAttribute('data-tooltip');
       if (btnHostIcon) btnHostIcon.textContent = 'print';
-      btnPelayan.className = base + 'font-bold text-stone-600 hover:bg-stone-100 cursor-pointer';
+      btnPelayan.className = base + 'font-bold text-stone-700 hover:bg-stone-100';
     } else if (otherHost) {
-      btnHost.className = base + 'font-bold text-stone-400 bg-stone-50 opacity-60 cursor-pointer';
-      btnHost.setAttribute('data-tooltip', `Kasir Utama aktif di ${otherHost.deviceName || 'perangkat lain'}. Alihkan dari perangkat tersebut.`);
-      if (btnHostIcon) btnHostIcon.textContent = 'lock';
-      btnPelayan.className = base + 'font-black bg-emerald-700 text-white cursor-pointer';
+      btnHost.className = base + 'font-bold text-stone-700 hover:bg-emerald-50 hover:text-emerald-900';
+      btnHost.setAttribute('data-tooltip', `Pindahkan Kasir Utama ke perangkat ini`);
+      if (btnHostIcon) btnHostIcon.textContent = 'swap_horiz';
+      btnPelayan.className = base + 'font-black bg-emerald-700 text-white';
     } else {
-      btnHost.className = base + 'font-bold text-stone-600 hover:bg-stone-100 cursor-pointer';
-      btnHost.removeAttribute('data-tooltip');
+      btnHost.className = base + 'font-bold text-stone-700 hover:bg-emerald-50 hover:text-emerald-900';
+      btnHost.setAttribute('data-tooltip', 'Jadikan perangkat ini Kasir Utama');
       if (btnHostIcon) btnHostIcon.textContent = 'print';
-      btnPelayan.className = base + 'font-black bg-emerald-700 text-white cursor-pointer';
+      btnPelayan.className = base + 'font-black bg-emerald-700 text-white';
     }
   }
+  renderHostTransferActionBar(topo);
   syncLivePrinterStatusUI();
   renderActiveHostIdentityUI(getEffectiveHostRecord());
   renderMainPosPrinterStatusStrip();
@@ -7477,7 +7485,7 @@ export function syncLivePrinterStatusUI() {
   const anyPaused = Boolean((primary && primary.printerPaused) || (topo.secondaries || []).some(s => s.printerPaused));
 
   if (deskBtn && deskDot && deskIcon && deskText) {
-    const clsBase = 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[240px] lg:max-w-[330px] ';
+    const clsBase = 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[200px] lg:max-w-[240px] ';
     deskBtn.className = anyReady
       ? clsBase + 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200/90 text-emerald-950'
       : (anyPaused
@@ -7491,13 +7499,17 @@ export function syncLivePrinterStatusUI() {
       ? 'material-symbols-rounded text-sm text-emerald-700 shrink-0'
       : (anyPaused ? 'material-symbols-rounded text-sm text-amber-700 shrink-0' : 'material-symbols-rounded text-sm text-stone-500 shrink-0');
 
-    const pShort = primary
-      ? (primaryReady ? `Utama: ${primary.shortName}` : (primary.printerPaused ? 'Utama: Jeda' : 'Utama: Standby'))
-      : 'Utama: -';
-    const sShort = secCount > 0
-      ? ` • Sekunder: ${secCount === 1 ? activeSec[0].shortName : `${secCount} aktif`}`
-      : ((topo.secondaries || []).some(s => s.printerPaused) ? ' • Sekunder: Jeda' : '');
-    deskText.textContent = `${pShort}${sShort}`;
+    let shortPill = 'Printer Standby';
+    if (primaryReady && secCount > 0) {
+      shortPill = `${primary.shortName} (+${secCount})`;
+    } else if (primaryReady) {
+      shortPill = primary.shortName;
+    } else if (secCount > 0) {
+      shortPill = `${activeSec[0].shortName}${secCount > 1 ? ` (+${secCount - 1})` : ''}`;
+    } else if (anyPaused) {
+      shortPill = 'Printer Dijeda';
+    }
+    deskText.textContent = shortPill;
     const tipLines = [
       `Peran perangkat ini: ${topo.myRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'}`,
       primary ? `Printer Utama: ${primary.printerName || primary.deviceName} (${primary.statusLabel})` : 'Printer Utama: Belum aktif',
@@ -7542,7 +7554,7 @@ export function syncLivePrinterStatusUI() {
         : 'bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs'));
   if (dot) {
     dot.className = isOk
-      ? 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0'
+      ? 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0'
       : (isWarn ? 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0' : (isErr ? 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0' : 'w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0'));
   }
   if (badge) {
@@ -8442,6 +8454,59 @@ let lastNetworkSelectSig = '';
 let lastNetworkListHtml = '';
 let lastReceiptTargetSig = '';
 
+let lastHostTransferBarSig = '';
+
+function renderHostTransferActionBar(topo = null) {
+  const bar = document.getElementById('hostTransferActionBar');
+  const textEl = document.getElementById('hostTransferActionText');
+  const btnsEl = document.getElementById('hostTransferActionButtons');
+  if (!bar || !textEl || !btnsEl) return;
+
+  const t = topo || getStorePrinterTopology();
+  if (t.myRole === 'host') {
+    const onlinePeers = (t.allNodes || []).filter(n => !n.isSelf && !n.isPrimary && n.online && !n.isLegacyHost);
+    if (onlinePeers.length === 0) {
+      bar.classList.add('hidden');
+      lastHostTransferBarSig = 'hidden';
+      return;
+    }
+    const nextText = 'Ingin memindahkan Kasir Utama ke perangkat lain?';
+    const nextBtns = onlinePeers.map(n => {
+      const jsId = String(n.deviceId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return `<button type="button" onclick="KasirApp.transferMainCashierRole('${jsId}')"
+        class="min-h-[38px] px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-black flex items-center gap-1 transition active:scale-95 cursor-pointer">
+        <span class="material-symbols-rounded text-sm">swap_horiz</span>
+        <span>Pindah ke ${escapeHtml(n.deviceName || 'Perangkat')}</span>
+      </button>`;
+    }).join('');
+    const sig = `host|${nextText}|${onlinePeers.map(n => `${n.deviceId}:${n.deviceName}`).join(',')}`;
+    bar.classList.remove('hidden');
+    if (sig !== lastHostTransferBarSig) {
+      lastHostTransferBarSig = sig;
+      textEl.textContent = nextText;
+      btnsEl.innerHTML = nextBtns;
+    }
+    return;
+  }
+
+  const otherHost = getActiveOtherHostRecord();
+  const nextText = otherHost
+    ? `Kasir Utama aktif di ${otherHost.deviceName || 'perangkat lain'}.`
+    : 'Belum ada Kasir Utama aktif di toko ini.';
+  const btnLabel = otherHost ? 'Pindahkan ke Sini' : 'Jadikan Perangkat Ini Utama';
+  const sig = `pelayan|${nextText}|${btnLabel}`;
+  bar.classList.remove('hidden');
+  if (sig !== lastHostTransferBarSig) {
+    lastHostTransferBarSig = sig;
+    textEl.textContent = nextText;
+    btnsEl.innerHTML = `<button type="button" onclick="KasirApp.setDevicePrinterRole('host')"
+      class="min-h-[38px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black flex items-center gap-1 transition active:scale-95 cursor-pointer">
+      <span class="material-symbols-rounded text-sm">${otherHost ? 'swap_horiz' : 'print'}</span>
+      <span>${escapeHtml(btnLabel)}</span>
+    </button>`;
+  }
+}
+
 /**
  * Daftar Jaringan Printer Toko di dalam #printerConfigModal.
  * Menggunakan diff cache agar tidak pernah me-rewrite DOM / menutup dropdown yang sedang dibuka.
@@ -8518,50 +8583,63 @@ export function renderStorePrinterNetworkList(force = false) {
       const targetValue = n.isPrimary ? 'primary' : `device:${n.deviceId}`;
       const canPick = n.isPrimary || n.hasLocalPrinter || n.printerPaused;
       const canTransfer = topo.myRole === 'host' && !n.isPrimary && !n.isSelf && n.online && !n.isLegacyHost;
+      const canSelfClaim = !n.isPrimary && n.isSelf && topo.myRole === 'pelayan';
       const jsId = String(n.deviceId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
       return `
-      <div class="p-2.5 rounded-xl bg-white border ${isSelected ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-stone-200/90'} flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-          <div class="w-8 h-8 rounded-lg ${n.statusKey === 'ready' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-stone-100 text-stone-600 border border-stone-200'} flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-base">${iconName}</span>
-          </div>
-          <div class="min-w-0 flex-1">
-            <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
-              <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
-              <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(n.printerName || n.deviceName)}</p>
-              ${tierBadge}
-              ${legacyBadge}
-              ${n.isSelf ? '<span class="text-[9.5px] font-bold text-stone-500">(Ini)</span>' : ''}
+      <div class="p-3 rounded-xl bg-white border ${isSelected ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-stone-200/90'} flex flex-col gap-2 min-w-0">
+        <div class="flex items-center justify-between gap-2 min-w-0">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div class="w-9 h-9 rounded-lg ${n.statusKey === 'ready' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-stone-100 text-stone-600 border border-stone-200'} flex items-center justify-center shrink-0">
+              <span class="material-symbols-rounded text-lg">${iconName}</span>
             </div>
-            <p class="text-[10.5px] text-stone-500 truncate mt-0.5">${escapeHtml([n.deviceName, n.printerTransport || n.appShortLabel].filter(Boolean).join(' • '))}</p>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+                <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
+                <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(n.printerName || n.deviceName)}</p>
+                ${tierBadge}
+                ${legacyBadge}
+                ${n.isSelf ? '<span class="text-[9.5px] font-bold text-stone-500">(Ini)</span>' : ''}
+              </div>
+              <p class="text-[10.5px] text-stone-500 truncate mt-0.5">${escapeHtml([n.deviceName, n.printerTransport || n.appShortLabel].filter(Boolean).join(' • '))}</p>
+            </div>
           </div>
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-black max-w-[110px] truncate shrink-0 ${stateBadgeCls}">${escapeHtml(n.statusLabel)}</span>
         </div>
-        <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-black max-w-[90px] truncate ${stateBadgeCls}">${escapeHtml(n.statusLabel)}</span>
-          ${canTransfer ? `
-            <button type="button" onclick="KasirApp.transferMainCashierRole('${jsId}')"
-              class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition cursor-pointer">
-              Jadikan Utama
-            </button>
-          ` : ''}
+        ${(canPick || canTransfer || canSelfClaim) ? `
+        <div class="pt-2 border-t border-stone-100 flex items-center gap-1.5 flex-wrap">
           ${canPick ? `
-            <button type="button" onclick="KasirApp.probeNetworkPrinter('${jsId}')"
-              ${probingNetworkDeviceId === n.deviceId ? 'disabled' : ''}
-              class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition cursor-pointer flex items-center gap-0.5 ${probingNetworkDeviceId === n.deviceId ? 'opacity-70' : ''}">
-              <span class="material-symbols-rounded text-[13px] ${probingNetworkDeviceId === n.deviceId ? 'animate-spin' : ''}">sync</span>
-              <span>Cek</span>
-            </button>
             <button type="button" onclick="KasirApp.setSelectedPrintTarget('${escapeHtml(targetValue)}')"
-              class="px-2 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'}">
+              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold border transition active:scale-95 cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-stone-200'}">
               ${isSelected ? 'Dipilih' : 'Pilih'}
             </button>
+            <button type="button" onclick="KasirApp.probeNetworkPrinter('${jsId}')"
+              ${probingNetworkDeviceId === n.deviceId ? 'disabled' : ''}
+              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 transition active:scale-95 cursor-pointer flex items-center gap-1 ${probingNetworkDeviceId === n.deviceId ? 'opacity-70' : ''}">
+              <span class="material-symbols-rounded text-sm ${probingNetworkDeviceId === n.deviceId ? 'animate-spin' : ''}">sync</span>
+              <span>Cek</span>
+            </button>
             <button type="button" onclick="KasirApp.testSpecificNetworkPrinter('${jsId}')"
-              class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-800 border border-stone-200 transition cursor-pointer">
+              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-emerald-50 text-stone-800 hover:text-emerald-900 border border-stone-200 transition active:scale-95 cursor-pointer">
               Tes
             </button>
           ` : ''}
+          ${canTransfer ? `
+            <button type="button" onclick="KasirApp.transferMainCashierRole('${jsId}')"
+              class="ml-auto min-h-[38px] px-3 rounded-lg text-[11px] font-black bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 transition active:scale-95 cursor-pointer flex items-center gap-1">
+              <span class="material-symbols-rounded text-sm">swap_horiz</span>
+              <span>Jadikan Utama</span>
+            </button>
+          ` : ''}
+          ${canSelfClaim ? `
+            <button type="button" onclick="KasirApp.setDevicePrinterRole('host')"
+              class="ml-auto min-h-[38px] px-3 rounded-lg text-[11px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition active:scale-95 cursor-pointer flex items-center gap-1">
+              <span class="material-symbols-rounded text-sm">swap_horiz</span>
+              <span>Jadikan Utama</span>
+            </button>
+          ` : ''}
         </div>
+        ` : ''}
       </div>`;
     }).join('');
   }
@@ -8569,6 +8647,7 @@ export function renderStorePrinterNetworkList(force = false) {
     lastNetworkListHtml = nextHtml;
     container.innerHTML = nextHtml;
   }
+  renderHostTransferActionBar(topo);
 }
 
 export async function probeNetworkPrinter(deviceId) {
