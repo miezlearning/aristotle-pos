@@ -3293,548 +3293,382 @@ Kopi susu 7k"
   <div id="printerConfigModal"
     class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
     <div
-      class="bg-white w-full sm:max-w-2xl md:max-w-4xl lg:max-w-5xl xl:max-w-5xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[95vh] animate-in zoom-in-95">
+      class="bg-white w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[95vh] animate-in zoom-in-95">
       
-      <!-- Header -->
-      <div class="px-4 py-3 flex items-center justify-between border-b border-stone-100 shrink-0">
-        <div class="flex items-center gap-3 min-w-0">
-          <div class="w-10 h-10 rounded-2xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-center shrink-0">
+      <!-- Header Ringkas + Chip Identitas Login/Perangkat di dekat tombol X -->
+      <div class="px-4 py-3 flex items-center justify-between gap-2 border-b border-stone-200 shrink-0 bg-white">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
             <span class="material-symbols-rounded text-2xl">print</span>
           </div>
           <div class="min-w-0">
-            <h3 class="text-base font-black text-stone-900 leading-tight">Pengaturan Printer & Struk</h3>
-            <p class="text-xs text-stone-500 mt-0.5">Atur koneksi printer kasir dan format struk belanja</p>
+            <h3 class="text-sm sm:text-base font-black text-stone-900 leading-tight truncate">Printer & Struk</h3>
+            <p class="text-[11px] text-stone-500 font-medium truncate mt-0.5">Koneksi printer & format struk</p>
           </div>
         </div>
-        <button type="button" onclick="window.KasirApp.closePrinterConfigModal()" class="w-9 h-9 flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-xl transition shrink-0">
-          <span class="material-symbols-rounded text-xl">close</span>
-        </button>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" id="printerHeaderIdentityChip" onclick="KasirApp.refreshActiveHostIdentity(false)"
+            data-tooltip="Status perangkat & login saat ini"
+            class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200/80 border border-stone-200/90 text-[10.5px] font-bold text-stone-700 max-w-[165px] sm:max-w-[260px] transition cursor-pointer shrink-0">
+            <span id="printerHeaderIdentityDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+            <span id="printerHeaderIdentityIcon" class="material-symbols-rounded text-sm text-emerald-700 shrink-0">devices</span>
+            <span id="printerHeaderIdentityText" class="truncate">Memeriksa...</span>
+          </button>
+          <button type="button" onclick="window.KasirApp.closePrinterConfigModal()"
+            class="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-700 flex items-center justify-center transition shrink-0 cursor-pointer"
+            aria-label="Tutup">
+            <span class="material-symbols-rounded text-lg">close</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Segmented 2-Tab Switcher -->
+      <div class="px-4 py-2 bg-stone-50 border-b border-stone-200/80 shrink-0">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-200/60 border border-stone-200">
+          <button type="button" id="printerTabBtnConnection" onclick="KasirApp.switchPrinterConfigTab('connection')"
+            class="min-h-[38px] px-3 rounded-lg text-xs font-black bg-white text-emerald-900 shadow-2xs transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span class="material-symbols-rounded text-base">hub</span>
+            <span>Printer & Jaringan</span>
+          </button>
+          <button type="button" id="printerTabBtnReceipt" onclick="KasirApp.switchPrinterConfigTab('receipt')"
+            class="min-h-[38px] px-3 rounded-lg text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer flex items-center justify-center gap-1.5">
+            <span class="material-symbols-rounded text-base">receipt_long</span>
+            <span>Desain Struk</span>
+          </button>
+        </div>
       </div>
 
       <!-- Form Body -->
-      <form onsubmit="KasirApp.savePrinterSettings(event)" class="p-3 sm:p-5 overflow-y-auto custom-scroll flex-1">
-        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          
-          <!-- Left Column: Settings Form -->
-          <div id="printerConfigLeftCol" class="md:col-span-7 flex flex-col gap-3.5">
-            
-            <!-- Status Perangkat (Kasir Utama vs HP Pelayan) -->
-            <div id="multiDeviceRoleCard" class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
-                  <span id="multiDeviceRoleDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
-                  <h4 id="multiDeviceRoleTitle" class="text-xs font-black text-emerald-950 uppercase tracking-wider">
-                    Kasir Utama
-                  </h4>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <a href="#printerPreviewSection"
-                    class="md:hidden inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-200/60 hover:bg-emerald-200 px-2 py-0.5 rounded-full transition">
-                    <span>Lihat Struk</span>
-                    <span class="material-symbols-rounded text-xs">arrow_downward</span>
-                  </a>
-                  <span id="multiDeviceRoleBadge" class="px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900 font-extrabold text-[10px]">
-                    Host Wi-Fi
-                  </span>
-                </div>
-              </div>
+      <form onsubmit="KasirApp.savePrinterSettings(event)" class="p-3 sm:p-4 overflow-y-auto custom-scroll flex-1">
 
-              <!-- Pilihan Mode Perangkat -->
-              <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/90 border border-stone-200/80">
-                <button type="button" id="btnRoleHost" onclick="KasirApp.setDevicePrinterRole('host')"
-                  class="h-10 px-2 rounded-lg font-black text-xs flex items-center justify-center gap-1 bg-emerald-700 text-white transition cursor-pointer">
-                  <span id="btnRoleHostIcon" class="material-symbols-rounded text-base">print</span>
-                  <span>Kasir Utama</span>
+        <!-- TAB 1: PRINTER & JARINGAN -->
+        <div id="printerTabConnection" class="flex flex-col gap-3.5">
+
+          <!-- Kartu 1: Peran & Jaringan Printer Toko -->
+          <div id="multiDeviceRoleCard" class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2 min-w-0">
+                <span id="multiDeviceRoleDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+                <h4 id="multiDeviceRoleTitle" class="text-xs font-black text-emerald-950 uppercase tracking-wider truncate">Kasir Utama</h4>
+                <span id="multiDeviceRoleBadge" class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950 font-black text-[10px] shrink-0">Utama</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" id="btnHeaderQrPairing" onclick="KasirApp.openHostQrPairingModal()"
+                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0">
+                  <span class="material-symbols-rounded text-sm text-emerald-700">qr_code_2</span>
+                  <span id="btnHeaderQrPairingText">QR</span>
                 </button>
-                <button type="button" id="btnRolePelayan" onclick="KasirApp.setDevicePrinterRole('pelayan')"
-                  class="h-10 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1 text-stone-600 transition cursor-pointer">
-                  <span class="material-symbols-rounded text-base">smartphone</span>
-                  <span>Kasir Sekunder</span>
+                <button type="button" onclick="KasirApp.refreshActiveHostIdentity(false)"
+                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0">
+                  <span class="material-symbols-rounded text-sm text-emerald-700">refresh</span>
+                  <span>Segarkan</span>
                 </button>
               </div>
+            </div>
 
-              <p id="multiDeviceRoleDesc" class="text-xs text-emerald-900 leading-relaxed">
-                Menjadi pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.
-              </p>
+            <!-- Pilihan Mode Perangkat -->
+            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-stone-200/90">
+              <button type="button" id="btnRoleHost" onclick="KasirApp.setDevicePrinterRole('host')"
+                class="h-10 px-2 rounded-lg font-black text-xs flex items-center justify-center gap-1 bg-emerald-700 text-white transition cursor-pointer">
+                <span id="btnRoleHostIcon" class="material-symbols-rounded text-base">print</span>
+                <span>Kasir Utama</span>
+              </button>
+              <button type="button" id="btnRolePelayan" onclick="KasirApp.setDevicePrinterRole('pelayan')"
+                class="h-10 px-2 rounded-lg font-bold text-xs flex items-center justify-center gap-1 text-stone-600 transition cursor-pointer">
+                <span class="material-symbols-rounded text-base">smartphone</span>
+                <span>Kasir Sekunder</span>
+              </button>
+            </div>
 
-              <!-- Jaringan Printer Toko Live (Utama & Sekunder) -->
-              <div id="storePrinterNetworkCard" class="bg-white/95 border border-stone-200/90 rounded-xl p-2.5 flex flex-col gap-2 shadow-2xs">
-                <div class="flex items-center justify-between gap-2 min-w-0">
-                  <span class="text-[11px] font-black text-stone-900 flex items-center gap-1.5 min-w-0">
-                    <span class="material-symbols-rounded text-sm text-emerald-700 shrink-0">hub</span>
-                    <span class="truncate">Jaringan Printer Toko (Utama & Sekunder)</span>
-                  </span>
-                  <button type="button" onclick="KasirApp.refreshActiveHostIdentity(false)" title="Perbarui daftar printer toko"
-                    class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[10px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0">
-                    <span class="material-symbols-rounded text-xs">refresh</span>
-                    <span>Segarkan</span>
-                  </button>
-                </div>
-                <div>
-                  <label for="defaultPrintTargetSelect" class="block text-[10.5px] font-bold text-stone-600 mb-1">Tujuan Cetak Default Perangkat Ini:</label>
-                  <select id="defaultPrintTargetSelect" onchange="KasirApp.setSelectedPrintTarget(this.value)"
-                    class="w-full px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="auto">Otomatis (Utama, cadangan Sekunder)</option>
-                    <option value="primary">Selalu Printer Utama</option>
-                  </select>
-                </div>
-                <div id="storePrinterNetworkList" class="flex flex-col gap-1.5"></div>
-                <p class="text-[10px] text-stone-500 leading-snug">Printer Utama (misal USB Desktop) dan Printer Sekunder (misal Bluetooth HP) saling terhubung. Menjeda printer lokal tidak memutus perangkat dari toko.</p>
+            <p id="multiDeviceRoleDesc" class="text-[11px] text-emerald-900 leading-snug">
+              Pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.
+            </p>
+
+            <!-- Jaringan Printer Toko Live -->
+            <div id="storePrinterNetworkCard" class="bg-white border border-stone-200/90 rounded-xl p-2.5 flex flex-col gap-2 shadow-2xs">
+              <div>
+                <label for="defaultPrintTargetSelect" class="block text-[10.5px] font-bold text-stone-600 mb-1">Tujuan Cetak Default Perangkat Ini:</label>
+                <select id="defaultPrintTargetSelect" onchange="KasirApp.setSelectedPrintTarget(this.value)"
+                  class="w-full px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                  <option value="auto">Otomatis (Utama, cadangan Sekunder)</option>
+                  <option value="primary">Selalu Printer Utama</option>
+                </select>
               </div>
+              <div id="storePrinterNetworkList" class="flex flex-col gap-1.5"></div>
+            </div>
+          </div>
 
-              <!-- Ringkasan Identitas & Aplikasi Kasir Utama -->
-              <div id="hostIdentitySummaryCard" class="bg-white/95 border border-stone-200/90 rounded-xl p-2.5 flex flex-col gap-1.5 shadow-2xs">
-                <div class="flex items-center justify-between gap-2 min-w-0">
-                  <span class="text-[11px] font-black text-stone-900 flex items-center gap-1.5 min-w-0">
-                    <span id="hostIdentityPlatformIcon" class="material-symbols-rounded text-sm text-emerald-700 shrink-0">person_pin</span>
-                    <span id="hostIdentityCardHeading" class="truncate">Kasir Utama Saat Ini</span>
-                  </span>
-                  <div class="flex items-center gap-1 shrink-0">
-                    <span id="hostIdentityPlatformBadge" class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-black max-w-[140px] truncate">Memeriksa</span>
-                    <button type="button" onclick="KasirApp.refreshActiveHostIdentity(false)" title="Perbarui info Kasir Utama"
-                      class="w-6 h-6 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition cursor-pointer shrink-0">
-                      <span class="material-symbols-rounded text-xs">refresh</span>
-                    </button>
-                  </div>
-                </div>
-                <div class="grid grid-cols-1 gap-1 text-[11px] text-stone-600">
-                  <p class="flex items-start gap-1.5 min-w-0">
-                    <span class="font-bold text-stone-500 shrink-0 w-16">Login:</span>
-                    <span id="hostIdentityUserText" class="font-bold text-stone-900 break-words min-w-0 flex-1">-</span>
-                  </p>
-                  <p class="flex items-start gap-1.5 min-w-0">
-                    <span class="font-bold text-stone-500 shrink-0 w-16">Aplikasi:</span>
-                    <span id="hostIdentityAppText" class="font-semibold text-stone-800 break-words min-w-0 flex-1">-</span>
-                  </p>
-                  <p class="flex items-start gap-1.5 min-w-0">
-                    <span class="font-bold text-stone-500 shrink-0 w-16">Perangkat:</span>
-                    <span id="hostIdentityDeviceText" class="text-stone-600 break-words min-w-0 flex-1">-</span>
-                  </p>
-                </div>
-                <div id="hostIdentityConflictNote" class="hidden mt-0.5 px-2 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[10.5px] font-bold text-amber-900 leading-snug"></div>
-              </div>
+          <!-- Kartu 2: Printer Lokal Perangkat Ini -->
+          <div class="bg-white border border-stone-200/90 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-stone-900 flex items-center gap-1.5 min-w-0">
+                <span class="material-symbols-rounded text-base text-emerald-700 shrink-0">print</span>
+                <span id="localPrinterSectionTitle" class="truncate">Printer Lokal Perangkat Ini</span>
+                <span id="printerListCount" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 shrink-0">Belum ada</span>
+              </span>
+              <button type="button" onclick="KasirApp.openAddPrinterPicker()"
+                data-tooltip="Tambah printer (USB / Bluetooth)"
+                class="px-3 py-2 min-h-[38px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center gap-1 shadow-2xs active:scale-95 transition shrink-0 cursor-pointer">
+                <span class="material-symbols-rounded text-base">add</span>
+                <span>Tambah</span>
+              </button>
+            </div>
+            <div id="printerListContainer" class="flex flex-col gap-2"></div>
+            <p id="localPrinterSectionHint" class="text-[10.5px] text-stone-500 leading-snug">Gunakan tombol Dipakai/Jeda kapan saja. Saat dijeda, perangkat tetap terhubung ke jaringan printer toko.</p>
+          </div>
 
-              <!-- Server Cetak Lokal Info (Host Kasir Utama di APK Android) -->
-              <div id="localOfflineHostInfo" class="hidden p-2.5 rounded-xl bg-emerald-100/70 border border-emerald-300 flex flex-col gap-1.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-bold text-emerald-950">Server Lokal</span>
-                  <span id="localHostIpBadge" class="px-2 py-0.5 rounded bg-emerald-800 text-white font-mono text-[10px]">Aktif</span>
-                </div>
-                <p class="text-[11px] text-emerald-800">HP staf di jaringan yang sama dapat mencetak langsung.</p>
-                <button type="button" onclick="KasirApp.openHostQrPairingModal()"
-                  class="h-10 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                  <span class="material-symbols-rounded text-base">qr_code_2</span>
-                  <span>Sambungkan HP Staf</span>
-                </button>
-              </div>
+          <!-- Kartu 3: Uji Cepat (SATU set saja) & Pengaturan Lanjutan -->
+          <div class="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex flex-col gap-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                <span class="material-symbols-rounded text-base text-emerald-700">science</span>
+                <span>Uji Cepat</span>
+              </span>
+              <span id="printerConnectionBadge" class="text-[10px] font-bold text-emerald-700">Standby</span>
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button type="button" onclick="KasirApp.testPrintReceipt()"
+                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-stone-100 text-stone-900 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
+                <span class="material-symbols-rounded text-base text-emerald-700">receipt</span>
+                <span>Tes Struk</span>
+              </button>
+              <button type="button" onclick="KasirApp.testPrintKitchenTicket()"
+                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
+                <span class="material-symbols-rounded text-base text-amber-700">restaurant</span>
+                <span>Tes Dapur</span>
+              </button>
+              <button type="button" onclick="KasirApp.kickCashDrawer(false)"
+                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-stone-100 text-stone-900 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
+                <span class="material-symbols-rounded text-base text-amber-700">payments</span>
+                <span>Buka Laci</span>
+              </button>
+            </div>
 
-              <!-- Info jika Kasir Utama dibuka di Web Browser -->
-              <div id="webBrowserHostInfo" class="hidden p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col gap-1.5">
-                <div class="flex items-center gap-1.5 text-xs font-bold text-amber-900">
-                  <span class="material-symbols-rounded text-base text-amber-700">cloud</span>
-                  <span>Mode Cloud Aktif</span>
-                </div>
-                <p class="text-[11px] text-amber-800">
-                  Pesanan dari staf dicetak melalui cloud.
-                </p>
-                <button type="button" onclick="KasirApp.openHostQrPairingModal()"
-                  class="h-10 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                  <span class="material-symbols-rounded text-base">qr_code_2</span>
-                  <span>Sambungkan HP Staf</span>
-                </button>
-              </div>
-
-              <!-- Status HP Staf & Sambungan Kasir Utama -->
-              <div id="localHostIpInputContainer" class="hidden mt-1 p-3.5 bg-white/95 rounded-2xl border border-sky-200 flex flex-col gap-3 shadow-sm">
-                <!-- Status Header -->
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-bold text-sky-950 flex items-center gap-1.5">
-                    <span id="pelayanLiveHostDot" class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
-                    <span id="pelayanLiveHostTitle">Menunggu Kasir Utama...</span>
-                  </span>
-                  <span id="pelayanLiveHostBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                    Standby
-                  </span>
-                </div>
-
-                <p id="pelayanLiveHostDesc" class="text-xs text-stone-600 leading-relaxed">
-                  Pesanan dan cetak struk otomatis terkirim ke kasir utama.
-                </p>
-
-                <!-- Kartu Aksi Sambungan Otomatis & Hubungkan Kembali -->
-                <div class="bg-sky-50/80 border border-sky-200 rounded-xl p-3 flex flex-col gap-2.5">
-                  <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-1.5">
-                      <span class="material-symbols-rounded text-base text-sky-700">hub</span>
-                      <span class="text-xs font-bold text-sky-950">Jalur Koneksi:</span>
-                    </div>
-                    <span id="localLanStatusBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                      Otomatis (Hotspot & Cloud)
-                    </span>
-                  </div>
-
-                  <!-- Tombol Aksi Sambungan -->
-                  <div class="grid grid-cols-2 gap-2">
-                    <button type="button" id="btnReconnectHost" onclick="window.KasirApp.reconnectPrinterHost()"
-                      class="py-2.5 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition touch-target-large">
-                      <span class="material-symbols-rounded text-base">sync</span>
-                      <span id="btnReconnectHostText">Hubungkan Kembali</span>
-                    </button>
-                    <button type="button" onclick="window.KasirApp.openQrPairingScannerModal()"
-                      class="py-2.5 px-3 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 transition touch-target-large">
-                      <span class="material-symbols-rounded text-base text-indigo-600">qr_code_scanner</span>
-                      <span>Scan QR Kasir</span>
-                    </button>
-                  </div>
-
-                  <!-- Accordion Opsional Pengaturan IP Manual (Hanya jika dibutuhkan teknisi) -->
-                  <details class="text-[11px] text-stone-500 mt-0.5">
-                    <summary class="cursor-pointer hover:text-stone-700 font-medium select-none">Pengaturan Lanjutan (IP Manual)</summary>
-                    <div class="mt-2 pt-2 border-t border-sky-200/60 flex items-center gap-1.5">
-                      <input id="printerLocalHostIp" type="text" oninput="window.KasirApp.handleLocalHostIpInput(this.value)"
-                        placeholder="IP Kasir (Opsional): 192.168.43.1"
-                        class="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-stone-300 font-mono font-bold text-xs text-stone-800 outline-none focus:border-sky-600">
-                      <button type="button" onclick="window.KasirApp.reconnectPrinterHost()"
-                        class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition">
-                        Tes IP
+            <!-- Accordion: Pengaturan Lanjutan & Laci Kasir -->
+            <details id="printerAdvancedDetails" class="bg-white border border-stone-200/90 rounded-xl overflow-hidden">
+              <summary class="px-3 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer select-none flex items-center justify-between gap-2">
+                <span class="flex items-center gap-1.5">
+                  <span class="material-symbols-rounded text-base text-stone-500">tune</span>
+                  <span>Pengaturan Lanjutan & Laci Kasir</span>
+                </span>
+                <span class="material-symbols-rounded text-base text-stone-400">expand_more</span>
+              </summary>
+              <div class="p-3 border-t border-stone-100 flex flex-col gap-3">
+                <!-- Laci Kasir -->
+                <div class="flex flex-col gap-1.5">
+                  <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400">Laci Kasir</span>
+                  <div class="bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-2 flex flex-col gap-1 text-[11px] font-bold text-stone-700">
+                    <div class="flex items-center justify-between gap-2">
+                      <span>Printer: <span id="drawerPrinterState">-</span></span>
+                      <button type="button" onclick="KasirApp.checkDrawerLinkStatus()"
+                        class="px-2.5 py-1 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-[10.5px] font-bold transition shrink-0 cursor-pointer">
+                        Periksa Ulang
                       </button>
                     </div>
-                  </details>
-                </div>
-
-                <!-- Tombol Uji Coba Cepat Pelayan -->
-                <div>
-                  <label class="block text-[11px] font-bold text-stone-700 mb-1.5">
-                    Tes Cetak Kasir:
-                  </label>
-                  <div class="grid grid-cols-3 gap-2">
-                    <button type="button" id="btnPelayanTestReceipt" onclick="window.KasirApp.testPrintReceipt()"
-                      class="py-2.5 px-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition">
-                      <span class="material-symbols-rounded text-sm">receipt</span>
-                      <span>Tes Struk</span>
-                    </button>
-                    <button type="button" id="btnPelayanTestKitchen" onclick="window.KasirApp.testPrintKitchenTicket()"
-                      class="py-2.5 px-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition">
-                      <span class="material-symbols-rounded text-sm">restaurant</span>
-                      <span>Tes Dapur</span>
-                    </button>
-                    <button type="button" onclick="window.KasirApp.kickCashDrawer(false)"
-                      class="py-2.5 px-2 rounded-xl bg-stone-800 hover:bg-stone-900 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-sm active:scale-95 transition">
-                      <span class="material-symbols-rounded text-sm">payments</span>
-                      <span>Buka Laci</span>
+                    <div>Laci: <span id="drawerLastTestState">Belum pernah dites</span></div>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
+                    <div>
+                      <label for="printerDrawerPulseSelect" class="block text-[10.5px] font-bold text-stone-600 mb-1">Sinyal pembuka laci:</label>
+                      <select id="printerDrawerPulseSelect"
+                        class="w-full px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                        <option value="auto">Otomatis</option>
+                        <option value="pin2">Pin 2</option>
+                        <option value="pin5">Pin 5</option>
+                        <option value="panjang">Sinyal kuat (laci berat)</option>
+                      </select>
+                    </div>
+                    <button type="button" onclick="KasirApp.testDrawerPulseSequence()"
+                      class="min-h-[38px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer">
+                      <span class="material-symbols-rounded text-base">lock_open</span>
+                      <span>Tes Buka Laci</span>
                     </button>
                   </div>
                 </div>
 
-              </div>
-            </div>
-
-            <!-- Bagian Khusus Kasir Utama (Hardware & Desain Struk) - Sembunyikan untuk Pelayan -->
-            <div id="hostHardwareConfigSection" class="flex flex-col gap-4">
-            <!-- Live Status Koneksi Printer Aktif -->
-            <div id="livePrinterStatusCard" class="bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
-              <div class="flex items-center justify-between gap-2 min-w-0">
-                <span class="text-xs font-black text-stone-900 flex items-center gap-1.5 min-w-0">
-                  <span id="livePrinterStatusDot" class="w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0"></span>
-                  <span class="truncate">Status Printer Live</span>
-                </span>
-                <span id="livePrinterStateBadge" class="px-2 py-0.5 rounded-full bg-stone-200 text-stone-700 text-[10px] font-black shrink-0">Belum Terhubung</span>
-              </div>
-              <div class="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 bg-white rounded-xl p-2.5 border border-stone-200/80 min-w-0">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                  <div id="livePrinterIconBox" class="w-9 h-9 rounded-xl bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
-                    <span id="livePrinterIcon" class="material-symbols-rounded text-lg">print</span>
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <p id="livePrinterActiveName" class="text-xs font-black text-stone-900 truncate">Belum ada printer tersambung</p>
-                    <p id="livePrinterActiveMeta" class="text-[10.5px] text-stone-500 leading-snug break-words mt-0.5">Tambahkan printer USB atau Bluetooth di bawah</p>
-                  </div>
-                </div>
-                <div class="flex items-center gap-1.5 shrink-0">
-                  <button type="button" id="livePrinterRenameBtn" onclick="KasirApp.openRenameActivePrinterModal()"
-                    class="hidden px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[11px] font-bold items-center gap-1 transition active:scale-95 cursor-pointer">
-                    <span class="material-symbols-rounded text-xs">edit</span>
-                    <span>Ubah Nama</span>
-                  </button>
-                  <button type="button" id="livePrinterQuickActionBtn" onclick="KasirApp.openAddPrinterPicker()"
-                    class="px-2.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-bold flex items-center gap-1 transition active:scale-95 cursor-pointer">
-                    <span id="livePrinterQuickActionIcon" class="material-symbols-rounded text-xs">print</span>
-                    <span id="livePrinterQuickActionText">Sambung</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Info Mode Perangkat & Batasan Otomatis -->
-            <div id="runtimeEnvCard" class="bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-black text-stone-900 flex items-center gap-1.5">
-                  <span id="runtimeEnvIcon" class="material-symbols-rounded text-base text-emerald-700 shrink-0">devices</span>
-                  <span id="runtimeEnvTitle">Aplikasi Kasir</span>
-                </span>
-                <button type="button" id="runtimeEnvActionBtn"
-                  class="hidden px-2.5 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10.5px] font-black transition cursor-pointer shrink-0">
-                  Unduh Aplikasi
-                </button>
-              </div>
-              <p id="runtimeEnvSummary" class="text-[11px] text-stone-600 leading-relaxed">
-                Menyesuaikan fitur cetak dengan perangkat yang sedang digunakan.
-              </p>
-            </div>
-            <!-- Daftar Printer Modular (N printer + peran Kasir/Dapur/Laci) -->
-            <div class="bg-white border border-stone-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-stone-900 flex items-center gap-1.5 min-w-0">
-                  <span class="material-symbols-rounded text-base text-emerald-700 shrink-0">print</span>
-                  <span id="localPrinterSectionTitle" class="truncate">Printer Lokal Perangkat Ini</span>
-                  <span id="printerListCount" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 shrink-0">Belum ada</span>
-                </span>
-                <button type="button" onclick="KasirApp.openAddPrinterPicker()"
-                  data-tooltip="Tambah printer (USB / Bluetooth)"
-                  class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center gap-1 shadow-sm active:scale-95 transition shrink-0 cursor-pointer">
-                  <span class="material-symbols-rounded text-base">add</span>
-                  <span>Tambah</span>
-                </button>
-              </div>
-              <div id="printerListContainer" class="flex flex-col gap-2"></div>
-              <p id="localPrinterSectionHint" class="text-[10.5px] text-stone-500 leading-relaxed">Pilih Dipakai atau Jeda kapan saja. Saat dijeda, perangkat ini tetap terhubung ke jaringan printer toko dan bisa mencetak ke printer lain.</p>
-            </div>
-            <!-- Hardware Connection & Quick Test Card -->
-            <div class="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-amber-950 flex items-center gap-1.5">
-                  <span class="material-symbols-rounded text-base text-amber-700">hardware</span>
-                  Tes Printer
-                </span>
-                <span id="printerConnectionBadge" class="text-[10px] font-bold text-emerald-700">
-                  Terhubung (Kasir Host)
-                </span>
-              </div>
-
-              <div class="grid grid-cols-3 gap-1.5">
-                <button type="button" onclick="KasirApp.testPrintReceipt()"
-                  class="h-10 px-2 rounded-xl bg-white hover:bg-amber-100 text-stone-900 border border-amber-300 font-bold text-xs flex items-center justify-center gap-1 transition">
-                  <span class="material-symbols-rounded text-base">receipt</span>
-                  <span>Tes Struk</span>
-                </button>
-                <button type="button" onclick="KasirApp.testPrintKitchenTicket()"
-                  class="h-10 px-2 rounded-xl bg-white hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-xs flex items-center justify-center gap-1 transition">
-                  <span class="material-symbols-rounded text-base text-amber-700">restaurant</span>
-                  <span>Tes Dapur</span>
-                </button>
-                <button type="button" onclick="KasirApp.kickCashDrawer(false)"
-                  class="h-10 px-2 rounded-xl bg-white hover:bg-amber-100 text-stone-900 border border-amber-300 font-bold text-xs flex items-center justify-center gap-1 transition">
-                  <span class="material-symbols-rounded text-base text-amber-700">payments</span>
-                  <span>Buka Laci</span>
-                </button>
-              </div>
-
-              <div id="quickPrinterConnectGrid" class="grid grid-cols-2 gap-1.5 pt-2 border-t border-amber-200/60">
-                <button type="button" id="quickBtnBluetooth" onclick="KasirApp.connectBluetoothPrinter()"
-                  data-tooltip="Sambungkan printer Bluetooth"
-                  class="h-10 px-2.5 sm:px-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 border border-blue-200 font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                  <span class="material-symbols-rounded text-base text-blue-700">bluetooth</span>
-                  <span id="quickBtnBluetoothLabel">Sambung Bluetooth</span>
-                </button>
-                <button type="button" id="quickBtnUsb" onclick="KasirApp.connectWebUsbPrinter(true, true)"
-                  data-tooltip="Sambungkan printer USB"
-                  class="h-10 px-2.5 sm:px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-bold text-xs flex items-center justify-center gap-1.5 transition">
-                  <span class="material-symbols-rounded text-base">usb</span>
-                  <span id="quickBtnUsbLabel">Sambung USB</span>
-                </button>
-              </div>
-
-              <div class="pt-2 border-t border-amber-200/60 flex flex-col gap-1.5">
-                <span class="block text-stone-800 font-black text-xs">Status Laci:</span>
-                <div class="bg-white border border-amber-300 rounded-xl px-2.5 py-2 flex flex-col gap-1 text-[11px] font-bold text-stone-700">
-                  <div class="flex items-center justify-between gap-2">
-                    <span>Printer: <span id="drawerPrinterState">-</span></span>
-                    <button type="button" onclick="KasirApp.checkDrawerLinkStatus()"
-                      class="px-2.5 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[11px] transition shrink-0">
-                      Periksa Ulang
-                    </button>
-                  </div>
-                  <div>Laci: <span id="drawerLastTestState">Belum pernah dites</span></div>
-                </div>
-                <label for="printerDrawerPulseSelect" class="block text-stone-800 font-black text-xs">Sinyal pembuka laci:</label>
-                <select id="printerDrawerPulseSelect"
-                  class="w-full px-2.5 py-2.5 rounded-xl bg-white border border-amber-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                  <option value="auto">Otomatis</option>
-                  <option value="pin2">Pin 2</option>
-                  <option value="pin5">Pin 5</option>
-                  <option value="panjang">Sinyal kuat (untuk laci berat)</option>
-                </select>
-                <button type="button" onclick="KasirApp.testDrawerPulseSequence()"
-                  data-tooltip="Tes buka laci"
-                  class="w-full h-11 px-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95">
-                  <span class="material-symbols-rounded text-base">lock_open</span>
-                  <span>Tes Buka Laci</span>
-                </button>
-                <p class="text-[10.5px] text-amber-900/80 leading-relaxed">Pastikan kabel laci terpasang ke port printer dan printer menyala, lalu ketuk Tes Buka Laci dan jawab sesuai kondisi laci.</p>
-              </div>
-            </div>
-
-            <!-- Mitigasi Antrean Cetak HP -->
-            <div id="androidSpoolerHelpCard" class="bg-sky-50/80 border border-sky-200 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                  <span class="material-symbols-rounded text-base text-sky-700">info</span>
-                  Antrean Cetak HP Tersangkut?
-                </span>
-              </div>
-              <p class="text-[11px] text-sky-800 leading-relaxed">
-                Jika muncul pesan gagal cetak di bilah atas HP, buka antrean cetak sistem untuk menghapusnya.
-              </p>
-              <div>
-                <button type="button" onclick="window.KasirApp.openAndroidPrintSettings()"
-                  class="h-9 px-3 rounded-xl bg-sky-700 hover:bg-sky-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95">
-                  <span class="material-symbols-rounded text-base">settings</span>
-                  <span>Buka Antrean Cetak</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Mode Cetak & Ukuran Kertas -->
-            <div class="bg-stone-50 p-4 rounded-2xl border border-stone-200 flex flex-col gap-3">
-              <div>
-                <label class="block text-stone-800 font-black mb-1.5 text-xs">Metode Cetak:</label>
-                <select id="printerMethodSelect" onchange="KasirApp.handlePrinterMethodSelectChange()"
-                  class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="winspool">Aplikasi Windows (USB Langsung)</option>
-                  <option value="browser">Driver Windows / Dialog Cetak Browser</option>
-                  <option value="webusb">Kabel USB Langsung (WebUSB)</option>
-                  <option value="rawbt">Printer HP (Bluetooth, USB OTG, atau RawBT)</option>
-                  <option value="serial">Kabel USB Port COM (Serial)</option>
-                  <option value="bluetooth">Bluetooth Browser (Langsung Cetak)</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-stone-800 font-black mb-1.5 text-xs">Ukuran Kertas:</label>
-                <select id="printerPaperWidth" onchange="KasirApp.updateLiveReceiptPreview()"
-                  class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="58mm">58mm (Standar)</option>
-                  <option value="80mm">80mm (Lebar)</option>
-                </select>
-              </div>
-
-              <div>
-                <label class="block text-stone-800 font-black mb-1.5 text-xs">Jarak Sobek Bawah:</label>
-                <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                  class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none transition shadow-sm">
-                  <option value="1">Pas pisau sobek (4 baris)</option>
-                  <option value="2">Lebih lega (5 baris)</option>
-                  <option value="3">Ekstra panjang (6 baris)</option>
-                </select>
-              </div>
-
-              <!-- Pengaturan Jarak Spasi & Desain Struk -->
-              <div class="bg-stone-50/90 p-3.5 rounded-2xl border border-stone-200 flex flex-col gap-3">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-black text-stone-900 flex items-center gap-1.5">
-                    <span class="material-symbols-rounded text-base text-emerald-700">format_line_spacing</span>
-                    Tata Letak Struk
-                  </span>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Jarak antar bagian:</label>
-                    <select id="printerSectionSpacingSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                      class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                      <option value="0">Rapat (0 baris)</option>
-                      <option value="1" selected>Normal (1 baris)</option>
-                      <option value="2">Longgar (2 baris)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label class="block text-[11px] font-bold text-stone-700 mb-1">Garis pembatas:</label>
-                    <select id="printerDividerStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                      class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                      <option value="dashed">Garis putus (----)</option>
-                      <option value="dotted">Garis titik (....)</option>
-                      <option value="double">Garis ganda (====)</option>
-                      <option value="star">Garis bintang (****)</option>
-                      <option value="solid">Garis lurus (____)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Tampilan daftar menu:</label>
-                  <select id="printerItemPriceStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition shadow-2xs">
-                    <option value="compact">Ringkas 1 baris (2x Kopi Susu 30.000)</option>
-                    <option value="detailed">Tampilkan harga satuan (2x Kopi / @ 15.000)</option>
+                <!-- Metode Cetak -->
+                <div class="pt-2 border-t border-stone-100">
+                  <label for="printerMethodSelect" class="block text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400 mb-1">Metode Cetak Lokal</label>
+                  <select id="printerMethodSelect" onchange="KasirApp.handlePrinterMethodSelectChange()"
+                    class="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                    <option value="winspool">Aplikasi Windows (USB Langsung)</option>
+                    <option value="browser">Driver Windows / Dialog Cetak Browser</option>
+                    <option value="webusb">Kabel USB Langsung (WebUSB)</option>
+                    <option value="rawbt">Printer HP (Bluetooth, USB OTG, atau RawBT)</option>
+                    <option value="serial">Kabel USB Port COM (Serial)</option>
+                    <option value="bluetooth">Bluetooth Browser (Langsung Cetak)</option>
                   </select>
                 </div>
+
+                <!-- Sambungan LAN / Hotspot Manual -->
+                <div class="pt-2 border-t border-stone-100 flex flex-col gap-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400">Koneksi LAN / Hotspot</span>
+                    <span id="localLanStatusBadge" class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold">Otomatis</span>
+                  </div>
+                  <div id="localOfflineHostInfo" class="hidden flex items-center justify-between gap-2 text-[11px] bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-2">
+                    <span class="font-bold text-emerald-950">Server Lokal APK</span>
+                    <span id="localHostIpBadge" class="px-2 py-0.5 rounded-full bg-emerald-700 text-white font-mono text-[10px]">Aktif</span>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <input id="printerLocalHostIp" type="text" oninput="window.KasirApp.handleLocalHostIpInput(this.value)"
+                      placeholder="IP Kasir (Opsional): 192.168.43.1"
+                      class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 font-mono font-bold text-xs text-stone-800 outline-none focus:border-emerald-600">
+                    <button type="button" id="btnReconnectHost" onclick="window.KasirApp.reconnectPrinterHost()"
+                      class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer shrink-0">
+                      <span class="material-symbols-rounded text-sm">sync</span>
+                      <span id="btnReconnectHostText">Cek IP</span>
+                    </button>
+                  </div>
+                  <button type="button" onclick="window.KasirApp.openQrPairingScannerModal()"
+                    class="w-full min-h-[38px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <span class="material-symbols-rounded text-base text-emerald-700">qr_code_scanner</span>
+                    <span>Scan QR Kasir</span>
+                  </button>
+                </div>
+
+                <!-- Antrean Cetak HP (Hanya tampil di Android) -->
+                <div id="androidSpoolerHelpCard" class="hidden pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <p class="text-xs font-bold text-stone-800">Antrean Cetak HP</p>
+                    <p class="text-[10.5px] text-stone-500 truncate">Hapus notifikasi gagal cetak sistem Android</p>
+                  </div>
+                  <button type="button" onclick="window.KasirApp.openAndroidPrintSettings()"
+                    class="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 font-bold text-[11px] shrink-0 transition cursor-pointer">
+                    Buka
+                  </button>
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <!-- Hidden legacy hooks for JS safety -->
+          <div id="webBrowserHostInfo" class="hidden"></div>
+          <div id="localHostIpInputContainer" class="hidden">
+            <span id="pelayanLiveHostDot"></span>
+            <span id="pelayanLiveHostTitle"></span>
+            <span id="pelayanLiveHostBadge"></span>
+            <span id="pelayanLiveHostDesc"></span>
+          </div>
+          <div id="quickPrinterConnectGrid" class="hidden">
+            <button type="button" id="quickBtnBluetooth"><span id="quickBtnBluetoothLabel"></span></button>
+            <button type="button" id="quickBtnUsb"><span id="quickBtnUsbLabel"></span></button>
+          </div>
+        </div>
+        <!-- End TAB 1 -->
+
+        <!-- TAB 2: DESAIN STRUK -->
+        <div id="printerTabReceipt" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+          <div id="printerConfigLeftCol" class="md:col-span-7 flex flex-col gap-3.5">
+
+            <!-- Mode Kertas & Tata Letak Struk -->
+            <div class="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/90 flex flex-col gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-stone-800 font-bold mb-1 text-xs">Ukuran Kertas:</label>
+                  <select id="printerPaperWidth" onchange="KasirApp.updateLiveReceiptPreview()"
+                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                    <option value="58mm">58mm (Standar)</option>
+                    <option value="80mm">80mm (Lebar)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-stone-800 font-bold mb-1 text-xs">Jarak Sobek Bawah:</label>
+                  <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                    <option value="1">Pas pisau sobek (4 baris)</option>
+                    <option value="2">Lebih lega (5 baris)</option>
+                    <option value="3">Ekstra panjang (6 baris)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Jarak antar bagian:</label>
+                  <select id="printerSectionSpacingSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                    <option value="0">Rapat (0 baris)</option>
+                    <option value="1" selected>Normal (1 baris)</option>
+                    <option value="2">Longgar (2 baris)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Garis pembatas:</label>
+                  <select id="printerDividerStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                    <option value="dashed">Garis putus (----)</option>
+                    <option value="dotted">Garis titik (....)</option>
+                    <option value="double">Garis ganda (====)</option>
+                    <option value="star">Garis bintang (****)</option>
+                    <option value="solid">Garis lurus (____)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-bold text-stone-700 mb-1">Tampilan daftar menu:</label>
+                <select id="printerItemPriceStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                  class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
+                  <option value="compact">Ringkas 1 baris (2x Kopi Susu 30.000)</option>
+                  <option value="detailed">Tampilkan harga satuan (2x Kopi / @ 15.000)</option>
+                </select>
               </div>
 
               <!-- Toggles Otomatisasi -->
-              <div class="pt-2 border-t border-stone-200 flex flex-col gap-2.5">
-                <label class="flex items-center justify-between cursor-pointer">
-                  <div>
-                    <span class="text-xs font-black text-stone-800">Cetak Struk Otomatis</span>
-                    <p class="text-[11px] text-stone-500">Langsung cetak struk pelanggan begitu pembayaran selesai</p>
-                  </div>
-                  <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-600 cursor-pointer">
+              <div class="pt-2 border-t border-stone-200 flex flex-col gap-2">
+                <label class="flex items-center justify-between cursor-pointer min-h-[40px]">
+                  <span class="min-w-0 pr-2">
+                    <span class="block text-xs font-bold text-stone-800">Cetak Struk Otomatis</span>
+                    <span class="block text-[10.5px] text-stone-500">Cetak otomatis saat pembayaran selesai</span>
+                  </span>
+                  <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
                 </label>
-
-                <div class="border-t border-stone-200/80 pt-2">
-                  <label class="flex items-center justify-between cursor-pointer">
-                    <div>
-                      <span class="text-xs font-black text-stone-800">Cetak Tiket Dapur Otomatis</span>
-                      <p class="text-[11px] text-stone-500">Langsung cetak daftar pesanan untuk bagian dapur</p>
-                    </div>
-                    <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-600 cursor-pointer">
-                  </label>
-                </div>
-
-                <div class="border-t border-stone-200/80 pt-2">
-                  <label class="flex items-center justify-between cursor-pointer">
-                    <div>
-                      <span class="text-xs font-black text-stone-800">Buka Laci Otomatis</span>
-                      <p class="text-[11px] text-stone-500">Buka laci kasir otomatis pada transaksi tunai</p>
-                    </div>
-                    <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-600 cursor-pointer">
-                  </label>
-                </div>
-
-                <div class="border-t border-stone-200/80 pt-2">
-                  <label class="flex items-center justify-between cursor-pointer">
-                    <div>
-                      <span class="text-xs font-black text-stone-800">Cetak Nomor Antrian Besar</span>
-                      <p class="text-[11px] text-stone-500">Tampilkan nomor antrian berukuran besar di bagian bawah struk</p>
-                    </div>
-                    <input type="checkbox" id="printerShowQueueBottom" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-5 h-5 accent-emerald-600 cursor-pointer">
-                  </label>
-                </div>
+                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
+                  <span class="min-w-0 pr-2">
+                    <span class="block text-xs font-bold text-stone-800">Cetak Tiket Dapur Otomatis</span>
+                    <span class="block text-[10.5px] text-stone-500">Kirim daftar pesanan ke bagian dapur</span>
+                  </span>
+                  <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
+                  <span class="min-w-0 pr-2">
+                    <span class="block text-xs font-bold text-stone-800">Buka Laci Otomatis</span>
+                    <span class="block text-[10.5px] text-stone-500">Buka laci kasir pada transaksi tunai</span>
+                  </span>
+                  <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                </label>
+                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
+                  <span class="min-w-0 pr-2">
+                    <span class="block text-xs font-bold text-stone-800">Nomor Antrian Besar</span>
+                    <span class="block text-[10.5px] text-stone-500">Tampilkan di bagian bawah struk</span>
+                  </span>
+                  <input type="checkbox" id="printerShowQueueBottom" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                </label>
               </div>
             </div>
 
             <!-- Upload Logo Gambar Toko -->
-            <div class="bg-amber-50/60 p-4 rounded-2xl border border-amber-200 flex flex-col sm:flex-row items-center gap-3.5">
-              <div id="printerLogoPreviewContainer" class="w-14 h-14 rounded-xl bg-white border-2 border-dashed border-amber-300 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+            <div class="bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200 flex flex-col sm:flex-row items-center gap-3">
+              <div id="printerLogoPreviewContainer" class="w-14 h-14 rounded-xl bg-white border-2 border-dashed border-amber-300 flex items-center justify-center overflow-hidden shrink-0">
                 <img id="printerLogoPreviewImg" src="" alt="Logo" class="w-full h-full object-contain filter grayscale hidden">
                 <span id="printerLogoPlaceholder" class="material-symbols-rounded text-amber-400 text-2xl">add_photo_alternate</span>
               </div>
-              <div class="flex-1 text-center sm:text-left">
-                <div class="flex items-center justify-between">
+              <div class="flex-1 text-center sm:text-left min-w-0 w-full">
+                <div class="flex items-center justify-between gap-2">
                   <span class="text-xs font-black text-stone-900">Logo Struk</span>
                   <label class="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-stone-700">
                     <input type="checkbox" id="printerShowLogo" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-4 h-4 accent-amber-600">
-                    <span>Tampilkan Logo</span>
+                    <span>Tampilkan</span>
                   </label>
                 </div>
-                <p class="text-[11px] text-stone-500 mt-0.5">Tampilkan logo toko pada bagian atas struk</p>
                 <div class="flex items-center gap-2 mt-2 justify-center sm:justify-start">
-                  <label class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-xl cursor-pointer shadow-sm active:scale-95 transition inline-flex items-center gap-1.5">
+                  <label class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-xl cursor-pointer active:scale-95 transition inline-flex items-center gap-1.5">
                     <span class="material-symbols-rounded text-sm">upload</span>
                     <span>Pilih Foto</span>
                     <input type="file" id="printerLogoInput" accept="image/*" class="hidden" onchange="KasirApp.handleLogoUpload(event)">
                   </label>
-                  <button type="button" onclick="KasirApp.removeLogoImage()" id="printerRemoveLogoBtn" class="px-2.5 py-1.5 bg-stone-200 hover:bg-red-100 hover:text-red-700 text-stone-600 font-bold text-xs rounded-xl hidden transition">
+                  <button type="button" onclick="KasirApp.removeLogoImage()" id="printerRemoveLogoBtn" class="px-2.5 py-1.5 bg-stone-200 hover:bg-rose-100 hover:text-rose-700 text-stone-600 font-bold text-xs rounded-xl hidden transition cursor-pointer">
                     Hapus
                   </button>
                 </div>
@@ -3842,159 +3676,132 @@ Kopi susu 7k"
             </div>
 
             <!-- Form Identitas & Teks Struk -->
-            <div class="flex flex-col gap-3">
-              <h4 class="text-xs font-black text-stone-800 uppercase tracking-wider">Informasi Struk</h4>
-              
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="flex flex-col gap-2.5">
+              <h4 class="text-[10px] font-extrabold text-stone-400 uppercase tracking-wider px-1">Informasi Struk</h4>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">Nama Toko:</label>
                   <input type="text" id="printerStoreNameInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Contoh: Toko Kopi Senja"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">Cabang / Tagline:</label>
                   <input type="text" id="printerTaglineInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Cabang Utama"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
               </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">Alamat Toko:</label>
                   <input type="text" id="printerAddressInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Jl. Pahlawan No. 12"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">No. WhatsApp / Telepon:</label>
                   <input type="text" id="printerPhoneInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="081234567890"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
               </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">Nama Kasir:</label>
                   <input type="text" id="printerCashierInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Kasir"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
                 <div>
                   <label class="block text-stone-700 font-bold mb-1 text-xs">Instagram / Media Sosial:</label>
                   <input type="text" id="printerSocialInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="@toko_anda"
-                    class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
                 </div>
               </div>
-
               <div>
                 <label class="block text-stone-700 font-bold mb-1 text-xs">Catatan Kaki (Footer):</label>
                 <input type="text" id="printerFooterNoteInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Terimakasih telah berkunjung."
-                  class="w-full px-3.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs sm:text-sm outline-none">
+                  class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
               </div>
             </div>
-            <!-- End Informasi Struk -->
-
           </div>
-          <!-- End hostHardwareConfigSection -->
 
-        </div>
-        <!-- End Left Column (printerConfigLeftCol) -->
-
-        <!-- Right Column: Realistic Paper Thermal Receipt Preview (100% Mirroring Print Area) -->
-        <div id="printerPreviewSection" class="md:col-span-5 flex flex-col gap-3 md:sticky md:top-0">
-          <div class="bg-stone-100/90 p-3.5 sm:p-4 rounded-2xl border border-stone-200/90 flex flex-col items-center shadow-xs">
-            <div class="flex items-center justify-between w-full mb-2.5 pb-2 border-b border-stone-200">
-              <span class="text-[11px] font-black uppercase text-stone-700 tracking-wider flex items-center gap-1.5">
-                <span class="material-symbols-rounded text-base text-emerald-700">receipt_long</span>
-                Pratinjau Struk (Live)
-              </span>
-              <span id="previewPaperBadge" class="px-2 py-0.5 rounded-md bg-white border border-stone-200 text-stone-800 font-black text-[10px] shadow-2xs">
-                58mm (Standar)
-              </span>
-            </div>
-
-            <!-- Realistic Paper Receipt Card Matching #printArea with Scroll Area -->
-            <div class="w-full max-h-[calc(88vh-140px)] overflow-y-auto custom-scroll flex justify-center py-1">
-              <div id="liveReceiptPaper"
-                class="w-full max-w-[280px] bg-white p-3.5 shadow-md rounded-xl border border-dashed border-stone-300 text-stone-900 font-sans text-xs leading-normal flex flex-col gap-1.5 transition-all">
-                
-                <!-- Receipt Header -->
-                <div class="text-center pb-1 flex flex-col items-center">
-                  <img id="prevReceiptLogoImg" src="" alt="Logo" class="max-h-12 max-w-[130px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
-                  <h4 id="prevReceiptStoreName" class="font-black text-sm uppercase tracking-wide leading-tight text-stone-900">TOKO SAYA</h4>
-                  <p class="text-[10px] text-stone-600 font-bold mt-0.5" id="prevReceiptTagline">-- STRUK PEMBELIAN --</p>
-                  <p class="text-[9.5px] text-stone-500" id="prevReceiptAddress">Kota Anda</p>
-                  <p class="text-[9.5px] text-stone-500" id="prevReceiptPhone">Telp/WA: -</p>
-                  <div class="w-full flex items-center justify-between text-[9px] text-stone-500 mt-1.5 pt-1 border-t border-dotted border-stone-300">
-                    <span id="prevReceiptTxId">No. Kwitansi: #001</span>
-                    <span id="prevReceiptDate">03/09/2026 20:30</span>
+          <!-- Right Column: Pratinjau Struk Live -->
+          <div id="printerPreviewSection" class="md:col-span-5 flex flex-col gap-3 md:sticky md:top-0">
+            <div class="bg-stone-100/90 p-3.5 rounded-2xl border border-stone-200/90 flex flex-col items-center shadow-2xs">
+              <div class="flex items-center justify-between w-full mb-2.5 pb-2 border-b border-stone-200">
+                <span class="text-[11px] font-black uppercase text-stone-700 tracking-wider flex items-center gap-1.5">
+                  <span class="material-symbols-rounded text-base text-emerald-700">receipt_long</span>
+                  <span>Pratinjau Struk</span>
+                </span>
+                <span id="previewPaperBadge" class="px-2 py-0.5 rounded-full bg-white border border-stone-200 text-stone-800 font-black text-[10px]">
+                  58mm (Standar)
+                </span>
+              </div>
+              <div class="w-full max-h-[calc(88vh-180px)] overflow-y-auto custom-scroll flex justify-center py-1">
+                <div id="liveReceiptPaper"
+                  class="w-full max-w-[280px] bg-white p-3.5 shadow-md rounded-xl border border-dashed border-stone-300 text-stone-900 font-sans text-xs leading-normal flex flex-col gap-1.5 transition-all">
+                  <div class="text-center pb-1 flex flex-col items-center">
+                    <img id="prevReceiptLogoImg" src="" alt="Logo" class="max-h-12 max-w-[130px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
+                    <h4 id="prevReceiptStoreName" class="font-black text-sm uppercase tracking-wide leading-tight text-stone-900">TOKO SAYA</h4>
+                    <p class="text-[10px] text-stone-600 font-bold mt-0.5" id="prevReceiptTagline">-- STRUK PEMBELIAN --</p>
+                    <p class="text-[9.5px] text-stone-500" id="prevReceiptAddress">Kota Anda</p>
+                    <p class="text-[9.5px] text-stone-500" id="prevReceiptPhone">Telp/WA: -</p>
+                    <div class="w-full flex items-center justify-between text-[9px] text-stone-500 mt-1.5 pt-1 border-t border-dotted border-stone-300">
+                      <span id="prevReceiptTxId">No. Kwitansi: #001</span>
+                      <span id="prevReceiptDate">03/09/2026 20:30</span>
+                    </div>
+                    <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
+                      <span>Waktu Pesan:</span>
+                      <span id="prevReceiptOrderTime">03/09/2026 20:30</span>
+                    </div>
+                    <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
+                      <span>Kasir:</span>
+                      <span id="prevReceiptCashier" class="font-bold text-stone-800">Kasir</span>
+                    </div>
                   </div>
-                  <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
-                    <span>Waktu Pesan:</span>
-                    <span id="prevReceiptOrderTime">03/09/2026 20:30</span>
-                  </div>
-                  <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
-                    <span>Kasir:</span>
-                    <span id="prevReceiptCashier" class="font-bold text-stone-800">Kasir</span>
-                  </div>
-                </div>
-
-                <div class="receipt-divider" aria-hidden="true"></div>
-
-                <!-- Receipt Item List -->
-                <div id="prevReceiptItemList" class="divide-y divide-stone-200 py-1"></div>
-
-                <div class="receipt-divider" aria-hidden="true"></div>
-
-                <!-- Receipt Totals -->
-                <div class="pt-0.5 flex flex-col gap-1 text-xs">
-                  <div class="flex justify-between text-stone-600 text-xs">
-                    <span>Subtotal</span>
-                    <span id="prevReceiptSubtotal">Rp 29.000</span>
-                  </div>
-                  <div class="flex justify-between font-black text-sm text-stone-900">
-                    <span>TOTAL:</span>
-                    <span id="prevReceiptTotal">Rp 29.000</span>
-                  </div>
-                  <div class="flex justify-between text-stone-600 text-xs" id="prevReceiptCashRow">
-                    <span>Cash:</span>
-                    <span id="prevReceiptCash">Rp 50.000</span>
-                  </div>
-                  <div class="flex justify-between text-emerald-700 font-black text-xs" id="prevReceiptChangeRow">
-                    <span>Kembalian:</span>
-                    <span id="prevReceiptChange">Rp 21.000</span>
-                  </div>
-                </div>
-
-                <div class="receipt-divider" aria-hidden="true"></div>
-
-                <!-- Receipt Footer -->
-                <div class="text-center pt-0.5 flex flex-col gap-0.5">
-                  <p class="text-[9.5px] text-stone-600 font-bold" id="prevReceiptSocial">Semoga Sehat & Sukses Selalu</p>
-                  <p class="text-[10px] text-stone-700 font-bold" id="prevReceiptFooterNote">Terimakasih telah berkunjung.</p>
-                  <p class="text-[8.5px] text-stone-400 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-600">Aristotle POS</strong></p>
-                </div>
-
-                <!-- Big Bottom Queue Banner (Ala Gacoan / Selalu Teh) -->
-                <div id="prevReceiptQueueBottomBox" class="flex flex-col gap-1 text-center">
                   <div class="receipt-divider" aria-hidden="true"></div>
-                  <span class="text-xs font-black tracking-widest text-stone-900 uppercase">NO ANTRIAN 01</span>
+                  <div id="prevReceiptItemList" class="divide-y divide-stone-200 py-1"></div>
+                  <div class="receipt-divider" aria-hidden="true"></div>
+                  <div class="pt-0.5 flex flex-col gap-1 text-xs">
+                    <div class="flex justify-between text-stone-600 text-xs">
+                      <span>Subtotal</span>
+                      <span id="prevReceiptSubtotal">Rp 29.000</span>
+                    </div>
+                    <div class="flex justify-between font-black text-sm text-stone-900">
+                      <span>TOTAL:</span>
+                      <span id="prevReceiptTotal">Rp 29.000</span>
+                    </div>
+                    <div class="flex justify-between text-stone-600 text-xs" id="prevReceiptCashRow">
+                      <span>Cash:</span>
+                      <span id="prevReceiptCash">Rp 50.000</span>
+                    </div>
+                    <div class="flex justify-between text-emerald-700 font-black text-xs" id="prevReceiptChangeRow">
+                      <span>Kembalian:</span>
+                      <span id="prevReceiptChange">Rp 21.000</span>
+                    </div>
+                  </div>
+                  <div class="receipt-divider" aria-hidden="true"></div>
+                  <div class="text-center pt-0.5 flex flex-col gap-0.5">
+                    <p class="text-[9.5px] text-stone-600 font-bold" id="prevReceiptSocial">Semoga Sehat & Sukses Selalu</p>
+                    <p class="text-[10px] text-stone-700 font-bold" id="prevReceiptFooterNote">Terimakasih telah berkunjung.</p>
+                    <p class="text-[8.5px] text-stone-400 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-600">Aristotle POS</strong></p>
+                  </div>
+                  <div id="prevReceiptQueueBottomBox" class="flex flex-col gap-1 text-center">
+                    <div class="receipt-divider" aria-hidden="true"></div>
+                    <span class="text-xs font-black tracking-widest text-stone-900 uppercase">NO ANTRIAN 01</span>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
-        <!-- End Right Column -->
-
-      </div>
-      <!-- End Grid -->
+        <!-- End TAB 2 -->
 
         <!-- Submit & Close Bar -->
-        <div class="flex items-center justify-end gap-3 pt-4 mt-5 border-t border-stone-200">
+        <div class="flex items-center justify-end gap-2.5 pt-3 mt-4 border-t border-stone-200">
           <button type="button" onclick="window.KasirApp.closePrinterConfigModal()"
-            class="px-5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 text-xs touch-target-large transition">
+            class="px-5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 text-xs min-h-[44px] transition cursor-pointer">
             Tutup
           </button>
           <button type="submit" id="printerModalSubmitBtn"
-            class="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm shadow-md touch-target-large transition active:scale-95 flex items-center gap-1.5">
+            class="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm shadow-sm min-h-[44px] transition active:scale-95 flex items-center gap-1.5 cursor-pointer">
             <span class="material-symbols-rounded text-base">save</span>
             <span>Simpan</span>
           </button>
