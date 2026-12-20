@@ -1,18 +1,18 @@
 {
-  "versionCode": 172,
-  "versionName": "1.2.123",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.123/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 173,
+  "versionName": "1.2.124",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.124/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Sederhanakan Pengaturan Printer & Struk menjadi 2 tab rapi (Printer & Jaringan, Desain Struk) dengan chip identitas login/perangkat ringkas di samping tombol tutup",
-    "Deteksi otomatis printer Bluetooth paired di Android (seperti RPP02N) saat pertama masuk agar langsung tampil di daftar lokal & jaringan toko",
-    "Tambahkan tombol Cek jarak jauh dua arah (Desktop USB dan HP Bluetooth) tanpa buang kertas, serta perbaiki status Bluetooth akurat setelah dicek",
-    "Perbaiki Tes Struk/Dapur di Desktop agar mengikuti target printer terpilih (termasuk Bluetooth Sekunder) dan lewati LAN HTTP yang terblokir HTTPS"
+    "Tambahkan kalibrasi jam server Firestore & antrean print_jobs terbaru-duluan agar cetak lintas perangkat HP dan Desktop tidak pernah tersumbat atau kedaluwarsa palsu",
+    "Perbaiki koneksi Bluetooth Android (Xiaomi HyperOS + RPP02N) dengan 3-tier Insecure SPP, serialisasi Cek tanpa bentrok, promosi socket langsung siap cetak, dan lepas otomatis saat idle",
+    "Bersihkan otomatis daftar printer asing sisa sinkronisasi lama antar Windows dan Android serta samakan status & urutan Semua Printer Toko di HP dan Desktop",
+    "Rapikan izin AndroidManifest (hapus izin galeri tidak perlu & batasi izin lokasi ke Android 11 ke bawah)"
   ],
   "releaseDate": "2026-12-20"
 }
