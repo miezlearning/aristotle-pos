@@ -3,7 +3,7 @@ import { formatRp, formatDateShort, escapeHtml, showToast, showConfirmDialog, pl
 import { renderOrderQueueTabs, renderCart, renderProducts, toggleMobileCartDrawer } from './pos.js';
 import { syncAddTransaction, syncSaveQueues, syncSaveProduct, syncSaveTaxConfig } from '../firebase.js';
 import { generateDynamicQRIS, renderQRToContainer, parseQRISMetadata } from '../qris.js';
-import { printReceipt, printKitchenTicket, kickCashDrawer, renderPrintableReceiptArea, isLocalPrinterReady, isMobileBrowser, triggerBrowserPrint, scheduleAutoPrintTask } from './printer.js';
+import { printReceipt, printKitchenTicket, kickCashDrawer, renderPrintableReceiptArea, renderReceiptPrintTargetBar, hasAnyPrintableTarget, isLocalPrinterReady, isMobileBrowser, triggerBrowserPrint, scheduleAutoPrintTask } from './printer.js';
 import { notifyPaymentSuccess, notifyLowStock } from './notification.js';
 import { renderFinancialReport } from './report.js';
 import { checkDemoTransactionLimit } from './license.js';
@@ -817,11 +817,11 @@ export async function completeTransaction() {
       console.warn('Notification trigger note:', e);
     }
 
-    // 1. Auto-Print Struk Kasir / Tiket Dapur & Buka Laci Kasir (Smart Guard Anti-Spooler)
+    // 1. Auto-Print Struk Kasir / Tiket Dapur & Buka Laci Kasir (Smart Guard: dukung lokal & relay Utama/Sekunder)
     const printerCfg = state.printerConfig || {};
     const isCash = !isQris;
     const shouldKick = Boolean(printerCfg.autoKickDrawer !== false && isCash);
-    const hasPrinterReady = isLocalPrinterReady() || !isMobileBrowser();
+    const hasPrinterReady = hasAnyPrintableTarget();
 
     if (hasPrinterReady) {
       if (printerCfg.autoPrintKitchen && printerCfg.autoPrint) {
@@ -901,15 +901,24 @@ export function showReceipt(tx) {
 
   // Render receipt items & details formatted for 58mm thermal
   renderPrintableReceiptArea(tx, state.printerConfig);
+  const targetSel = document.getElementById('receiptPrintTargetSelect');
+  if (targetSel) delete targetSel.dataset.override;
+  try { renderReceiptPrintTargetBar(true); } catch (_) {}
 
   if (modal) modal.classList.remove('hidden');
+}
+
+function getReceiptModalTargetOverride() {
+  const sel = document.getElementById('receiptPrintTargetSelect');
+  if (!sel || !sel.value || sel.value === 'auto') return null;
+  return sel.value;
 }
 
 export function printCurrentReceipt() {
   if (currentReceiptTx) {
     const isCash = currentReceiptTx.method === 'TUNAI' || (!currentReceiptTx.isQris && currentReceiptTx.method !== 'QRIS');
     const shouldKick = Boolean(state.printerConfig?.autoKickDrawer !== false && isCash);
-    printReceipt(currentReceiptTx, shouldKick);
+    printReceipt(currentReceiptTx, shouldKick, null, getReceiptModalTargetOverride());
   } else {
     if (!isMobileBrowser()) {
       triggerBrowserPrint('receipt', state.printerConfig?.paperWidth || '58mm');
@@ -924,7 +933,7 @@ export async function printCurrentKitchenTicket() {
     try {
       const isCash = currentReceiptTx.method === 'TUNAI' || (!currentReceiptTx.isQris && currentReceiptTx.method !== 'QRIS');
       const shouldKick = Boolean(state.printerConfig?.autoKickDrawer !== false && isCash);
-      await printKitchenTicket(currentReceiptTx, shouldKick);
+      await printKitchenTicket(currentReceiptTx, shouldKick, getReceiptModalTargetOverride());
     } catch (err) {
       console.error('Print kitchen ticket error:', err);
       showToast('Gagal cetak tiket dapur: ' + (err.message || 'Kesalahan sistem'), 'error');

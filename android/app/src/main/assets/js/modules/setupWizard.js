@@ -76,7 +76,7 @@ export function getSetupChecklistItems() {
       id: 'device_role',
       title: 'Peran Perangkat & Aplikasi',
       done: Boolean(mode && env.platform),
-      statusText: `${identity.roleMode === 'host' ? 'Kasir Utama' : 'HP Staf'} • ${env.appFullLabel || env.label}`,
+      statusText: `${identity.roleMode === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'} • ${env.appFullLabel || env.label}`,
       actionLabel: 'Cek Peran',
       actionType: 'open_printer_role'
     },

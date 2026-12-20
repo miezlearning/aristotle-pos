@@ -20,7 +20,8 @@ import {
   query,
   where,
   limit,
-  orderBy
+  orderBy,
+  runTransaction
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { 
   getAuth, 
@@ -393,7 +394,8 @@ export function setupRealtimeListeners() {
         localStorage.setItem(currentStorageKeys.AUTH, JSON.stringify(state.auth));
       }
       if (data && data.printerConfig) {
-        state.printerConfig = { ...state.printerConfig, ...data.printerConfig };
+        const sharedRemote = stripLocalOnlyPrinterKeys(data.printerConfig);
+        state.printerConfig = { ...state.printerConfig, ...sharedRemote };
         localStorage.setItem(currentStorageKeys.PRINTER, JSON.stringify(state.printerConfig));
         if (onRemoteUpdateCallback) onRemoteUpdateCallback('printerConfig');
       }
@@ -419,16 +421,38 @@ export function setupRealtimeListeners() {
   }
 }
 
+export const LOCAL_ONLY_PRINTER_KEYS = [
+  'printers',
+  'printMethod',
+  'bluetoothAddress',
+  'bluetoothName',
+  'localHostIp',
+  'printStats',
+  'drawerLastTest',
+  'preferredPrintTarget'
+];
+
+export function stripLocalOnlyPrinterKeys(cfg) {
+  if (!cfg || typeof cfg !== 'object') return {};
+  const copy = { ...cfg };
+  for (const key of LOCAL_ONLY_PRINTER_KEYS) {
+    delete copy[key];
+  }
+  return copy;
+}
+
 export async function syncSavePrinterConfig(printerConfig) {
   if (!db) return;
   try {
     const currentStoreId = getStoreId();
+    if (!currentStoreId) return;
+    const sharedConfig = stripLocalOnlyPrinterKeys(printerConfig);
     const docRef = doc(db, 'stores', currentStoreId, 'data', 'config');
     await setDoc(docRef, {
-      printerConfig,
+      printerConfig: sharedConfig,
       updatedAt: new Date().toISOString()
     }, { merge: true });
-    console.log('Printer configuration synced to cloud successfully!');
+    console.log('Shared printer receipt config synced to cloud successfully!');
   } catch (e) {
     console.error('Failed to sync printer config to cloud:', e);
   }
@@ -540,11 +564,17 @@ export async function dispatchRemotePrintJob(jobData) {
   const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
   const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
 
+  const nowMs = Date.now();
   const payload = {
     id: jobId,
     ...jobData,
+    targetDeviceId: jobData?.targetDeviceId || '',
+    targetLabel: jobData?.targetLabel || '',
+    targetTier: jobData?.targetTier || (jobData?.targetDeviceId ? 'device' : 'primary'),
+    ttlMs: Number(jobData?.ttlMs) || 90000,
     status: 'pending',
-    createdAt: new Date().toISOString(),
+    createdAtMs: nowMs,
+    createdAt: new Date(nowMs).toISOString(),
     createdBy: getDeviceId(),
     createdByName: getDeviceName()
   };
@@ -554,7 +584,83 @@ export async function dispatchRemotePrintJob(jobData) {
 }
 
 /**
- * Pasang listener tugas cetak untuk host yang terhubung ke printer fisik
+ * Klaim tugas cetak secara atomik (mencegah cetak ganda saat banyak perangkat aktif).
+ */
+export async function claimRemotePrintJob(jobId) {
+  if (!db || !jobId) return { claimed: false, reason: 'no_db' };
+  const currentStoreId = getStoreId();
+  if (!currentStoreId) return { claimed: false, reason: 'no_store' };
+
+  const myId = getDeviceId();
+  const myName = getDeviceName();
+  const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(docRef);
+      if (!snap.exists()) return { claimed: false, reason: 'missing' };
+      const data = snap.data() || {};
+      if (data.status !== 'pending') {
+        return { claimed: false, reason: 'already_' + (data.status || 'taken'), claimedBy: data.claimedBy };
+      }
+      if (data.targetDeviceId && data.targetDeviceId !== myId) {
+        return { claimed: false, reason: 'wrong_target' };
+      }
+      const createdMs = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
+      const ttlMs = Number(data.ttlMs || 90000);
+      if (createdMs && (Date.now() - createdMs > ttlMs)) {
+        tx.set(docRef, {
+          status: 'cancelled',
+          error: 'Tugas cetak kedaluwarsa.',
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        return { claimed: false, reason: 'expired' };
+      }
+      tx.set(docRef, {
+        status: 'processing',
+        claimedBy: myId,
+        claimedByName: myName,
+        claimedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      return { claimed: true, job: data };
+    });
+  } catch (err) {
+    console.warn('claimRemotePrintJob error:', err);
+    return { claimed: false, reason: 'tx_error', error: err?.message || '' };
+  }
+}
+
+/**
+ * Batalkan tugas cetak bila masih pending agar host yang baru bangun tidak mencetak struk lama.
+ */
+export async function cancelRemotePrintJob(jobId, reason = 'Dibatalkan pengirim.') {
+  if (!db || !jobId) return false;
+  const currentStoreId = getStoreId();
+  if (!currentStoreId) return false;
+
+  const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(docRef);
+      if (!snap.exists()) return false;
+      const data = snap.data() || {};
+      if (data.status !== 'pending') return false;
+      tx.set(docRef, {
+        status: 'cancelled',
+        error: reason,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      return true;
+    });
+  } catch (err) {
+    console.warn('cancelRemotePrintJob error:', err);
+    return false;
+  }
+}
+
+/**
+ * Pasang listener tugas cetak untuk perangkat yang memiliki printer fisik aktif (Utama maupun Sekunder)
  */
 export function listenToRemotePrintJobs(onJobReceived) {
   if (!db) return () => {};
@@ -562,7 +668,7 @@ export function listenToRemotePrintJobs(onJobReceived) {
   if (!currentStoreId) return () => {};
 
   const jobsCol = collection(db, 'stores', currentStoreId, 'print_jobs');
-  const q = query(jobsCol, where('status', '==', 'pending'), limit(8));
+  const q = query(jobsCol, where('status', '==', 'pending'), limit(20));
 
   const unsubscribe = onSnapshot(q, (snapshot) => {
     snapshot.docChanges().forEach((change) => {
@@ -608,9 +714,9 @@ export async function updateRemotePrintJobStatus(jobId, status, extra = {}) {
 }
 
 /**
- * Menunggu konfirmasi bahwa tugas cetak telah diselesaikan oleh printer host
+ * Menunggu konfirmasi bahwa tugas cetak telah diselesaikan oleh printer tujuan
  */
-export function waitForRemotePrintJob(jobId, timeoutMs = 12000) {
+export function waitForRemotePrintJob(jobId, timeoutMs = 15000, onProgress = null) {
   return new Promise((resolve, reject) => {
     if (!db) return reject(new Error('Koneksi Cloud Firebase belum terhubung.'));
     const currentStoreId = getStoreId();
@@ -618,35 +724,53 @@ export function waitForRemotePrintJob(jobId, timeoutMs = 12000) {
 
     const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
     let timer = null;
+    let settled = false;
+    let claimedNotified = false;
+
+    const finish = (fn, arg) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      try { unsub(); } catch (_) {}
+      fn(arg);
+    };
+
+    const armTimeout = (ms) => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        cancelRemotePrintJob(jobId, 'Waktu tunggu pengirim habis.').catch(() => {});
+        finish(reject, new Error('Waktu tunggu habis. Pastikan perangkat printer tujuan aktif dan terhubung ke internet.'));
+      }, ms);
+    };
 
     const unsub = onSnapshot(docRef, (snap) => {
       if (snap.exists()) {
         const data = snap.data();
-        if (data.status === 'completed') {
-          clearTimeout(timer);
-          unsub();
-          resolve(data);
+        if (data.status === 'processing' && !claimedNotified) {
+          claimedNotified = true;
+          if (typeof onProgress === 'function') {
+            try { onProgress(data); } catch (_) {}
+          }
+          // Beri waktu tambahan setelah job benar-benar diklaim (misal BT cold handshake)
+          armTimeout(Math.max(timeoutMs, 18000));
+        } else if (data.status === 'completed') {
+          finish(resolve, data);
         } else if (data.status === 'failed') {
-          clearTimeout(timer);
-          unsub();
-          reject(new Error(data.error || 'Gagal dicetak di printer kasir utama.'));
+          finish(reject, new Error(data.error || 'Gagal dicetak di printer tujuan.'));
+        } else if (data.status === 'cancelled') {
+          finish(reject, new Error(data.error || 'Tugas cetak dibatalkan.'));
         }
       }
     }, (err) => {
-      clearTimeout(timer);
-      unsub();
-      reject(err);
+      finish(reject, err);
     });
 
-    timer = setTimeout(() => {
-      unsub();
-      reject(new Error('Waktu tunggu habis. Pastikan perangkat kasir utama (Device 1) yang terhubung ke printer dalam kondisi aktif dan terhubung ke internet.'));
-    }, timeoutMs);
+    armTimeout(timeoutMs);
   });
 }
 
 /**
- * Bersihkan tugas cetak yang sudah selesai atau usang (> 15 menit)
+ * Bersihkan tugas cetak yang sudah selesai, gagal/batal (> 5 menit), atau usang (> 15 menit)
  */
 async function cleanupOldPrintJobs(storeId) {
   if (!db || !storeId) return;
@@ -659,8 +783,13 @@ async function cleanupOldPrintJobs(storeId) {
 
     snap.forEach((d) => {
       const data = d.data();
-      const created = data.createdAt ? new Date(data.createdAt).getTime() : 0;
-      if (data.status === 'completed' || (now - created > 15 * 60 * 1000)) {
+      const created = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
+      const age = now - created;
+      if (
+        data.status === 'completed' ||
+        ((data.status === 'failed' || data.status === 'cancelled') && age > 5 * 60 * 1000) ||
+        age > 15 * 60 * 1000
+      ) {
         batch.delete(d.ref);
         count++;
       }
@@ -1827,15 +1956,16 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
   if (!storeId) return;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+    const now = Date.now();
     const payload = {
       ip: hostIp || '',
       port: 8088,
       model: hostModel || 'Kasir Utama',
-      printerName: hostModel || 'Printer Bluetooth Standby',
+      printerName: hostModel || 'Printer Standby',
       isReady: Boolean(isReady),
       deviceId: (hostMeta && hostMeta.deviceId) || getDeviceId(),
       deviceName: (hostMeta && hostMeta.deviceName) || getDeviceName(),
-      updatedAt: Date.now()
+      updatedAt: now
     };
     if (hostMeta && typeof hostMeta === 'object') {
       if (hostMeta.operatorRole !== undefined) payload.operatorRole = hostMeta.operatorRole || '';
@@ -1847,12 +1977,164 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
       if (hostMeta.appShortLabel !== undefined) payload.appShortLabel = hostMeta.appShortLabel || '';
       if (hostMeta.appVersion !== undefined) payload.appVersion = hostMeta.appVersion || '';
       if (hostMeta.osBrowser !== undefined) payload.osBrowser = hostMeta.osBrowser || '';
+      if (hostMeta.claimedAt !== undefined) payload.claimedAt = Number(hostMeta.claimedAt) || now;
+      if (hostMeta.printerTransport !== undefined) payload.printerTransport = hostMeta.printerTransport || '';
+      if (hostMeta.printerPaused !== undefined) payload.printerPaused = Boolean(hostMeta.printerPaused);
+      if (hostMeta.hasLocalPrinter !== undefined) payload.hasLocalPrinter = Boolean(hostMeta.hasLocalPrinter);
     }
     await setDoc(docRef, payload, { merge: true });
     console.log('Host presence synced to cloud:', hostIp, hostModel, isReady, payload.appPlatform);
   } catch (e) {
     console.warn('Publish host presence note:', e.message);
   }
+}
+
+/**
+ * Klaim peran Kasir Utama secara atomik via transaksi Firestore (mencegah bentrok multi-device).
+ */
+export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
+  const now = Date.now();
+  const payload = {
+    ip: hostMeta?.ip || '',
+    port: 8088,
+    model: hostMeta?.printerName || 'Kasir Utama',
+    printerName: hostMeta?.printerName || 'Printer Standby',
+    printerTransport: hostMeta?.printerTransport || '',
+    printerPaused: Boolean(hostMeta?.printerPaused),
+    hasLocalPrinter: Boolean(hostMeta?.hasLocalPrinter),
+    isReady: Boolean(hostMeta?.isReady),
+    deviceId: hostMeta?.deviceId || getDeviceId(),
+    deviceName: hostMeta?.deviceName || getDeviceName(),
+    operatorRole: hostMeta?.operatorRole || '',
+    operatorName: hostMeta?.operatorName || '',
+    shiftCashier: hostMeta?.shiftCashier || '',
+    googleEmail: hostMeta?.googleEmail || '',
+    appPlatform: hostMeta?.appPlatform || '',
+    appLabel: hostMeta?.appLabel || '',
+    appShortLabel: hostMeta?.appShortLabel || '',
+    appVersion: hostMeta?.appVersion || '',
+    osBrowser: hostMeta?.osBrowser || '',
+    claimedAt: now,
+    updatedAt: now,
+    releasedAt: 0
+  };
+  if (!db) return { ok: true, offline: true, host: payload };
+  const storeId = getStoreId();
+  if (!storeId) return { ok: true, offline: true, host: payload };
+
+  const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(docRef);
+      if (snap.exists() && !forceTakeover) {
+        const existing = snap.data() || {};
+        const otherDevice = existing.deviceId && existing.deviceId !== payload.deviceId;
+        const fresh = existing.updatedAt && (now - Number(existing.updatedAt) < 90000) && !existing.releasedAt;
+        if (otherDevice && fresh) {
+          return { ok: false, conflict: true, currentHost: existing };
+        }
+      }
+      tx.set(docRef, payload, { merge: false });
+      return { ok: true, host: payload };
+    });
+  } catch (err) {
+    console.warn('claimMainCashierHost note:', err?.message || err);
+    return { ok: true, offline: true, host: payload };
+  }
+}
+
+/**
+ * Lepas status Kasir Utama saat perangkat secara sukarela beralih ke Kasir Sekunder.
+ */
+export async function releaseMainCashierHost(deviceId = null) {
+  if (!db) return false;
+  const storeId = getStoreId();
+  if (!storeId) return false;
+  const targetId = deviceId || getDeviceId();
+  const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(docRef);
+      if (!snap.exists()) return false;
+      const existing = snap.data() || {};
+      if (existing.deviceId && existing.deviceId !== targetId) return false;
+      tx.set(docRef, {
+        isReady: false,
+        releasedAt: Date.now(),
+        updatedAt: Date.now()
+      }, { merge: true });
+      return true;
+    });
+  } catch (err) {
+    console.warn('releaseMainCashierHost note:', err?.message || err);
+    return false;
+  }
+}
+
+/**
+ * Publikasikan status perangkat (Utama maupun Sekunder) ke registri kehadiran toko.
+ */
+export async function syncPublishDevicePresence(deviceSnapshot) {
+  if (!db) return;
+  const storeId = getStoreId();
+  if (!storeId || !deviceSnapshot?.deviceId) return;
+  try {
+    const docRef = doc(db, 'stores', storeId, 'config', 'devices_presence');
+    const entry = {
+      ...deviceSnapshot,
+      updatedAt: Date.now()
+    };
+    await setDoc(docRef, {
+      devices: {
+        [entry.deviceId]: entry
+      },
+      updatedAt: Date.now()
+    }, { merge: true });
+  } catch (e) {
+    console.warn('Publish device presence note:', e?.message || e);
+  }
+}
+
+/**
+ * Dengarkan seluruh perangkat aktif (Utama & Sekunder) di toko ini secara realtime.
+ */
+export function listenToDevicesPresence(callback) {
+  if (!db) return null;
+  const storeId = getStoreId();
+  if (!storeId) return null;
+  try {
+    const docRef = doc(db, 'stores', storeId, 'config', 'devices_presence');
+    return onSnapshot(docRef, (snap) => {
+      if (typeof callback === 'function') {
+        const data = snap.exists() ? snap.data() : null;
+        callback((data && data.devices && typeof data.devices === 'object') ? data.devices : {});
+      }
+    }, (err) => {
+      console.warn('Listen devices presence error:', err?.message || err);
+    });
+  } catch (_) {
+    return null;
+  }
+}
+
+/**
+ * Ambil registri perangkat toko secara langsung (one-shot).
+ */
+export async function fetchDevicesPresenceDirect(storeIdOverride = null) {
+  if (!db) return {};
+  const storeId = storeIdOverride || getStoreId();
+  if (!storeId) return {};
+  try {
+    const docRef = doc(db, 'stores', storeId, 'config', 'devices_presence');
+    const snap = await getDoc(docRef);
+    if (snap && snap.exists()) {
+      const data = snap.data();
+      return (data && data.devices && typeof data.devices === 'object') ? data.devices : {};
+    }
+  } catch (e) {
+    console.warn('Fetch devices presence direct note:', e?.message || e);
+  }
+  return {};
 }
 
 /**
@@ -1879,9 +2161,9 @@ export function listenToHostPresence(callback) {
 /**
  * Ambil status keberadaan Host Kasir secara langsung (one-shot direct fetch)
  */
-export async function fetchHostPresenceDirect() {
+export async function fetchHostPresenceDirect(storeIdOverride = null) {
   if (!db) return null;
-  const storeId = getStoreId();
+  const storeId = storeIdOverride || getStoreId();
   if (!storeId) return null;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');

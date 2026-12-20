@@ -68,7 +68,8 @@ import {
   fetchStoresByOwner,
   linkStoreToOwner,
   verifyAndClaimLicense,
-  restoreStoreLicenseFromCloud
+  restoreStoreLicenseFromCloud,
+  fetchHostPresenceDirect
 } from './firebase.js';
 import { 
   getStoreLicenseStatus, 
@@ -425,16 +426,14 @@ export function openUniversalLoginModal(defaultTab = 'login') {
   if (!modal) return;
 
   const closeBtn = document.getElementById('closeUniversalLoginBtn');
-  if (closeBtn) {
-    if (!state.storeId) {
-      closeBtn.classList.add('hidden');
-    } else {
-      closeBtn.classList.remove('hidden');
-    }
-  }
-
+  if (closeBtn) closeBtn.classList.toggle('hidden', !state.storeId);
   switchAuthTab(defaultTab);
   renderSavedStoresList();
+  selectLoginDeviceRole(selectedLoginDeviceRole || 'host');
+  const loginStoreVal = document.getElementById('loginStoreIdInput')?.value || '';
+  if (loginStoreVal.trim()) {
+    checkLoginStoreHostStatus(loginStoreVal);
+  }
   modal.classList.remove('hidden');
 }
 
@@ -582,9 +581,52 @@ export function quickDemoStore() {
   // Toko demo = data lokal palsu: peran owner eksplisit agar semua
   // fitur bisa dicoba (default peran perangkat adalah kasir terkunci).
   setUserRole('owner', null);
+  printer.markDeviceRoleConfirmed(demoId);
+  printer.setDevicePrinterMode('host', { force: true, silent: true, fromSetup: true });
   applyRoleUIPermissions();
-  quickSelectStore(demoId);
+  quickSelectStore(demoId, { silent: true });
   showToast('Masuk ke Toko Demo. Silakan coba semua fitur kasir!', 'success', 3500);
+}
+
+let selectedLoginDeviceRole = 'host';
+let loginHostLookupTimer = null;
+
+export function selectLoginDeviceRole(mode = 'host') {
+  selectedLoginDeviceRole = mode === 'pelayan' ? 'pelayan' : 'host';
+  const btnHost = document.getElementById('loginRoleBtnHost');
+  const btnSec = document.getElementById('loginRoleBtnSecondary');
+  const activeCls = 'p-2.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]';
+  const idleCls = 'p-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]';
+  if (btnHost) btnHost.className = selectedLoginDeviceRole === 'host' ? activeCls : idleCls;
+  if (btnSec) btnSec.className = selectedLoginDeviceRole === 'pelayan' ? activeCls : idleCls;
+}
+
+export function checkLoginStoreHostStatus(rawStoreId = '') {
+  if (loginHostLookupTimer) clearTimeout(loginHostLookupTimer);
+  const cleanId = String(rawStoreId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
+  const hintEl = document.getElementById('loginStoreHostHint');
+  if (!cleanId) {
+    if (hintEl) hintEl.classList.add('hidden');
+    return;
+  }
+  loginHostLookupTimer = setTimeout(async () => {
+    if (!navigator.onLine) return;
+    try {
+      const host = await fetchHostPresenceDirect(cleanId);
+      const isOnline = Boolean(host && host.updatedAt && (Date.now() - Number(host.updatedAt) < 90000) && !host.releasedAt);
+      if (hintEl) {
+        if (isOnline) {
+          hintEl.textContent = `Kasir Utama aktif: ${host.deviceName || 'Perangkat lain'} (${host.printerName || 'Printer Standby'}). Disarankan pilih Perangkat Tambahan.`;
+          hintEl.className = 'text-[10.5px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 leading-snug';
+          selectLoginDeviceRole('pelayan');
+        } else {
+          hintEl.textContent = 'Belum ada Kasir Utama aktif. Pilih Kasir Utama jika perangkat ini terhubung ke printer utama.';
+          hintEl.className = 'text-[10.5px] font-semibold text-stone-600 bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-1.5 leading-snug';
+          selectLoginDeviceRole('host');
+        }
+      }
+    } catch (_) {}
+  }, 300);
 }
 
 export function selectStoreForLogin(storeId, storeName) {
@@ -594,6 +636,7 @@ export function selectStoreForLogin(storeId, storeName) {
   if (storeInput) {
     storeInput.value = storeId;
   }
+  checkLoginStoreHostStatus(storeId);
   if (pinInput) {
     pinInput.value = '';
     pinInput.focus();
@@ -601,7 +644,7 @@ export function selectStoreForLogin(storeId, storeName) {
   showToast(`Ketik PIN / sandi toko [${storeName || storeId}] lalu klik Buka Kasir`, 'info', 3000);
 }
 
-export function quickSelectStore(storeId) {
+export function quickSelectStore(storeId, options = {}) {
   if (!storeId) return;
   const cleanId = storeId.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_');
   if (!cleanId) return;
@@ -620,6 +663,7 @@ export function quickSelectStore(storeId) {
 
   initState();
   setupRealtimeListeners();
+  try { printer.startDevicePresenceLifecycle(); } catch (_) {}
   pos.syncCategoryPillsUI();
   pos.renderOrderQueueTabs();
   pos.renderCart();
@@ -629,7 +673,9 @@ export function quickSelectStore(storeId) {
   updatePinButtonUI();
   applyRoleUIPermissions();
   closeUniversalLoginModal();
-  showToast(`Kasir [${state.storeProfile?.name || cleanId}] siap melayani`, 'success');
+  if (!options?.silent) {
+    showToast(`Kasir [${state.storeProfile?.name || cleanId}] siap melayani`, 'success');
+  }
   // Pulihkan entitlement lisensi dari cloud di latar (non-blokir; offline = percaya cache).
   syncLicenseAfterSession(cleanId);
 }
@@ -731,10 +777,12 @@ export async function handleStoreLoginSubmit(e) {
     // PIN toko terverifikasi = bukti kepemilikan → peran owner eksplisit
     // (default peran perangkat adalah kasir terkunci).
     setUserRole('owner', null);
+    printer.markDeviceRoleConfirmed(cleanId);
     applyRoleUIPermissions();
-    quickSelectStore(cleanId);
+    quickSelectStore(cleanId, { silent: true });
+    await printer.setDevicePrinterMode(selectedLoginDeviceRole || 'host', { force: false, silent: true, fromSetup: true });
     if (pinInput) pinInput.value = '';
-    showToast(`Login Berhasil! Kasir [${authResult.storeName}] siap melayani.`, 'success');
+    showToast(`Login Berhasil! ${authResult.storeName} (${selectedLoginDeviceRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'}).`, 'success');
   } catch (err) {
     console.error('Login error:', err);
     showToast('Terjadi kesalahan saat memverifikasi: ' + err.message, 'error');
@@ -913,10 +961,12 @@ export async function handleStoreRegisterSubmit(e) {
     }
   } catch (err) {}
 
-  // Pembuat toko = owner. Tetapkan eksplisit (default peran = kasir).
+  // Pembuat toko = owner & Kasir Utama pertama. Tetapkan eksplisit.
   setUserRole('owner', null);
+  printer.markDeviceRoleConfirmed(cleanId);
   applyRoleUIPermissions();
   quickSelectStore(cleanId);
+  printer.setDevicePrinterMode('host', { force: true, silent: true, fromSetup: true });
   syncSaveStoreProfile(newProfile);
   syncSaveStoreAuth(newAuth);
   syncStoreToRegistry({ 
@@ -2494,9 +2544,9 @@ export async function init() {
       }
     } catch (_) {}
 
-    // 5. Setup Remote Print Host Listener (Device 1 otomatis mengeksekusi print dari Device 2)
+    // 5. Setup Multi-Device Presence & Remote Print Worker Listener (Utama & Sekunder)
     try {
-      printer.setupRemotePrintHostListener();
+      printer.startDevicePresenceLifecycle();
       printer.updatePrinterUIStatus();
     } catch (e) {
       console.warn('Remote print listener init note:', e);
@@ -2640,6 +2690,13 @@ export async function init() {
     setTimeout(() => {
       showToast(`Kasir [${state.storeProfile?.name || 'Toko'}] siap melayani`, 'success', 2500);
     }, 700);
+    // Jika perangkat ini belum pernah memilih peran Kasir Utama vs Kasir Sekunder untuk toko ini,
+    // tanyakan sejak awal agar 2-3 perangkat tidak sama-sama mengaku Kasir Utama.
+    if (!printer.hasConfirmedDeviceRole(state.storeId)) {
+      setTimeout(() => {
+        try { printer.openDeviceRolePickerModal({ required: false }); } catch (_) {}
+      }, 900);
+    }
   }
 
   // Cek Pembaruan Aplikasi Otomatis di Latar Belakang (2.5 detik setelah aplikasi terbuka)
@@ -2898,6 +2955,7 @@ const MODAL_CLOSE_DISPATCHER = {
   'm3CalOverlay': () => report.closeM3Cal(),
   'insightModal': () => report.closeInsightModal(),
   'printerConfigModal': () => printer.closePrinterConfigModal(),
+  'deviceRolePickerModal': () => printer.closeDeviceRolePickerModal(),
   'renamePrinterModal': () => printer.closeRenamePrinterModal(),
   'setupWizardModal': () => setupWizard.closeSetupWizardModal(),
   'bluetoothTroubleshootModal': () => printer.closeBluetoothTroubleshootModal(),
@@ -3274,6 +3332,19 @@ const KasirApp = {
   setupRemotePrintHostListener: printer.setupRemotePrintHostListener,
   setDevicePrinterRole: printer.setDevicePrinterMode,
   getDevicePrinterMode: printer.getDevicePrinterMode,
+  openDeviceRolePickerModal: printer.openDeviceRolePickerModal,
+  closeDeviceRolePickerModal: printer.closeDeviceRolePickerModal,
+  confirmInitialDeviceRole: printer.confirmInitialDeviceRole,
+  selectLoginDeviceRole,
+  checkLoginStoreHostStatus,
+  setSelectedPrintTarget: printer.setSelectedPrintTarget,
+  getSelectedPrintTarget: printer.getSelectedPrintTarget,
+  getStorePrinterTopology: printer.getStorePrinterTopology,
+  testSpecificNetworkPrinter: printer.testSpecificNetworkPrinter,
+  renderMainPosPrinterStatusStrip: printer.renderMainPosPrinterStatusStrip,
+  renderStorePrinterNetworkList: printer.renderStorePrinterNetworkList,
+  renderReceiptPrintTargetBar: printer.renderReceiptPrintTargetBar,
+  hasAnyPrintableTarget: printer.hasAnyPrintableTarget,
   openHostQrPairingModal: printer.openHostQrPairingModal,
   closeHostQrPairingModal: printer.closeHostQrPairingModal,
   openQrPairingScannerModal: printer.openQrPairingScannerModal,

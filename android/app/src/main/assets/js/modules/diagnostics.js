@@ -6,7 +6,7 @@
 
 import { state, currentStorageKeys } from '../state.js';
 import { showToast, playClick } from '../utils.js';
-import { isLocalPrinterReady, getDevicePrinterMode } from './printer.js';
+import { isLocalPrinterReady, getDevicePrinterMode, getStorePrinterTopology } from './printer.js';
 import { getRecentErrors, resolveTelemetryProxyUrl } from './telemetry.js';
 
 function bytesToMB(b) {
@@ -67,7 +67,14 @@ function printerSummary() {
     const lastTxt = (last && last.at)
       ? (last.opened ? 'tes: terbuka' : 'tes: tidak terbuka')
       : 'belum dites';
-    return `${ready ? 'Terhubung' : 'Tidak terhubung'} • ${mode} • ${method} • laci ${lastTxt}`;
+    let netTxt = '';
+    try {
+      const topo = getStorePrinterTopology();
+      const pTxt = topo.primary ? `Utama:${topo.primary.statusLabel}` : 'Utama:-';
+      const sTxt = `Sekunder:${(topo.activeSecondaries || []).length}/${(topo.secondaries || []).length}`;
+      netTxt = ` • ${pTxt} • ${sTxt}`;
+    } catch (_) {}
+    return `${ready ? 'Lokal siap' : 'Lokal tidak siap'} • ${mode === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'} • ${method} • laci ${lastTxt}${netTxt}`;
   } catch (_) {
     return 'Tidak diketahui';
   }
