@@ -910,7 +910,7 @@ export function showReceipt(tx) {
 
 function getReceiptModalTargetOverride() {
   const sel = document.getElementById('receiptPrintTargetSelect');
-  if (!sel || !sel.value || sel.value === 'auto') return null;
+  if (!sel || !sel.value) return null;
   return sel.value;
 }
 
