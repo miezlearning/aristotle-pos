@@ -21,7 +21,8 @@ import {
   where,
   limit,
   orderBy,
-  runTransaction
+  runTransaction,
+  serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { 
   getAuth, 
@@ -520,6 +521,78 @@ export async function syncSaveStoreAuth(authData) {
 
 // ================= MULTI-DEVICE CLOUD PRINT & DRAWER RELAY =================
 
+// Kalibrasi offset jam server Firestore agar sinkronisasi lintas PC/HP kebal terhadap selisih jam lokal.
+let serverClockOffsetMs = 0;
+let hasCalibratedServerClock = false;
+let lastCleanupJobsAt = 0;
+
+export function extractTimestampMs(ts, fallbackMs = 0) {
+  if (typeof ts === 'number' && Number.isFinite(ts) && ts > 0) return ts;
+  if (ts && typeof ts === 'object') {
+    if (typeof ts.toMillis === 'function') {
+      try {
+        const ms = ts.toMillis();
+        if (typeof ms === 'number' && Number.isFinite(ms) && ms > 0) return ms;
+      } catch (_) {}
+    }
+    if (typeof ts.seconds === 'number' && Number.isFinite(ts.seconds)) {
+      const nanos = typeof ts.nanoseconds === 'number' ? ts.nanoseconds : 0;
+      const ms = (ts.seconds * 1000) + Math.floor(nanos / 1e6);
+      if (ms > 0) return ms;
+    }
+  }
+  const fb = Number(fallbackMs || 0);
+  return (Number.isFinite(fb) && fb > 0) ? fb : 0;
+}
+
+export function getSyncedNowMs() {
+  return Date.now() + serverClockOffsetMs;
+}
+
+export function isServerClockCalibrated() {
+  return hasCalibratedServerClock;
+}
+
+function maybeCalibrateServerClock(serverTs, clientWrittenAtMs) {
+  const serverMs = extractTimestampMs(serverTs, 0);
+  const writtenMs = Number(clientWrittenAtMs || 0);
+  if (serverMs <= 0 || writtenMs <= 0) return;
+  if (Math.abs(Date.now() - writtenMs) >= 15000) return;
+  const prevOffset = serverClockOffsetMs;
+  const wasCalibrated = hasCalibratedServerClock;
+  serverClockOffsetMs = serverMs - writtenMs;
+  hasCalibratedServerClock = true;
+  if (!wasCalibrated || Math.abs(serverClockOffsetMs - prevOffset) > 5000) {
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('aristotle-clock-calibrated', { detail: { offsetMs: serverClockOffsetMs } }));
+      }
+    } catch (_) {}
+  }
+}
+
+function stripUndefinedDeep(value) {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== 'object') return value;
+  if (value instanceof Date) return value;
+  if (Array.isArray(value)) {
+    return value.map(item => {
+      const cleaned = stripUndefinedDeep(item);
+      return cleaned === undefined ? null : cleaned;
+    });
+  }
+  const isPlain = Object.prototype.toString.call(value) === '[object Object]' && value.constructor === Object;
+  if (!isPlain) return value;
+  const out = {};
+  for (const key of Object.keys(value)) {
+    const v = value[key];
+    if (v === undefined) continue;
+    const cleaned = stripUndefinedDeep(v);
+    if (cleaned !== undefined) out[key] = cleaned;
+  }
+  return out;
+}
+
 /**
  * Mendapatkan ID unik perangkat kasir (persistent di localStorage)
  */
@@ -561,11 +634,13 @@ export async function dispatchRemotePrintJob(jobData) {
   const currentStoreId = getStoreId();
   if (!currentStoreId) throw new Error('Belum masuk toko.');
 
-  const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+  const syncedNow = getSyncedNowMs();
+  const revTs = String(Math.max(0, 9999999999999 - syncedNow)).padStart(13, '0');
+  const jobId = `job_0_${revTs}_${Math.random().toString(36).substring(2, 7)}`;
   const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
 
-  const { useLegacyPending, ...cleanJob } = jobData || {};
-  const nowMs = Date.now();
+  const { useLegacyPending, ...rawCleanJob } = jobData || {};
+  const cleanJob = stripUndefinedDeep(rawCleanJob) || {};
   const payload = {
     id: jobId,
     ...cleanJob,
@@ -574,8 +649,9 @@ export async function dispatchRemotePrintJob(jobData) {
     targetTier: cleanJob.targetTier || (cleanJob.targetDeviceId ? 'device' : 'primary'),
     ttlMs: Number(cleanJob.ttlMs) || 90000,
     status: useLegacyPending ? 'pending' : 'queued',
-    createdAtMs: nowMs,
-    createdAt: new Date(nowMs).toISOString(),
+    createdAtMs: syncedNow,
+    createdAt: new Date(syncedNow).toISOString(),
+    serverCreatedAt: serverTimestamp(),
     createdBy: getDeviceId(),
     createdByName: getDeviceName()
   };
@@ -607,13 +683,19 @@ export async function claimRemotePrintJob(jobId) {
       if (data.targetDeviceId && data.targetDeviceId !== myId) {
         return { claimed: false, reason: 'wrong_target' };
       }
-      const createdMs = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
+      const serverCreatedMs = extractTimestampMs(data.serverCreatedAt, 0);
+      const fallbackCreatedMs = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
       const ttlMs = Number(data.ttlMs || 90000);
-      if (createdMs && (Date.now() - createdMs > ttlMs)) {
+      const isExpired = (
+        (serverCreatedMs > 0 && hasCalibratedServerClock && (getSyncedNowMs() - serverCreatedMs > ttlMs))
+        || (!serverCreatedMs && fallbackCreatedMs > 0 && (Date.now() - fallbackCreatedMs > ttlMs) && Math.abs(Date.now() - fallbackCreatedMs) < 12 * 3600 * 1000)
+      );
+      if (isExpired) {
         tx.set(docRef, {
           status: 'cancelled',
           error: 'Tugas cetak kedaluwarsa.',
-          updatedAt: new Date().toISOString()
+          updatedAt: new Date(getSyncedNowMs()).toISOString(),
+          serverUpdatedAt: serverTimestamp()
         }, { merge: true });
         return { claimed: false, reason: 'expired' };
       }
@@ -621,8 +703,9 @@ export async function claimRemotePrintJob(jobId) {
         status: 'processing',
         claimedBy: myId,
         claimedByName: myName,
-        claimedAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        claimedAt: new Date(getSyncedNowMs()).toISOString(),
+        updatedAt: new Date(getSyncedNowMs()).toISOString(),
+        serverUpdatedAt: serverTimestamp()
       }, { merge: true });
       return { claimed: true, job: data };
     });
@@ -669,17 +752,25 @@ export function listenToRemotePrintJobs(onJobReceived) {
   if (!currentStoreId) return () => {};
 
   const jobsCol = collection(db, 'stores', currentStoreId, 'print_jobs');
-  const q = query(jobsCol, where('status', 'in', ['queued', 'pending']), limit(20));
+  const q = query(jobsCol, where('status', 'in', ['queued', 'pending']), limit(50));
 
+  if (Date.now() - lastCleanupJobsAt > 120000) {
+    lastCleanupJobsAt = Date.now();
+    cleanupOldPrintJobs(currentStoreId).catch(() => {});
+  }
+
+  let initialSnapshotDone = false;
   const unsubscribe = onSnapshot(q, (snapshot) => {
+    const isInitial = !initialSnapshotDone;
     snapshot.docChanges().forEach((change) => {
       if (change.type === 'added' || change.type === 'modified') {
         const job = change.doc.data();
         if (job && (job.status === 'queued' || job.status === 'pending')) {
-          onJobReceived(job);
+          onJobReceived(job, { isInitialSnapshot: isInitial });
         }
       }
     });
+    initialSnapshotDone = true;
   }, (err) => {
     console.warn('listenToRemotePrintJobs error:', err);
   });
@@ -778,18 +869,27 @@ async function cleanupOldPrintJobs(storeId) {
   try {
     const jobsCol = collection(db, 'stores', storeId, 'print_jobs');
     const snap = await getDocs(jobsCol);
-    const now = Date.now();
+    const syncedNow = getSyncedNowMs();
     const batch = writeBatch(db);
     let count = 0;
 
     snap.forEach((d) => {
-      const data = d.data();
-      const created = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
-      const age = now - created;
+      if (count >= 400) return;
+      const data = d.data() || {};
+      const fallbackMs = Number(data.createdAtMs || (data.createdAt ? new Date(data.createdAt).getTime() : 0));
+      const created = extractTimestampMs(data.serverCreatedAt, fallbackMs);
+      const age = created > 0 ? (syncedNow - created) : 0;
+      const ttlMs = Number(data.ttlMs || 90000);
+      const isLegacyId = typeof d.id === 'string' && d.id.startsWith('job_17');
+      const isExpiredOpen = (data.status === 'queued' || data.status === 'pending') && (
+        (hasCalibratedServerClock && created > 0 && age > Math.max(ttlMs * 2, 10 * 60 * 1000))
+        || (isLegacyId && created > 0 && age > 10 * 60 * 1000)
+      );
       if (
-        data.status === 'completed' ||
-        ((data.status === 'failed' || data.status === 'cancelled') && age > 5 * 60 * 1000) ||
-        age > 15 * 60 * 1000
+        data.status === 'completed'
+        || ((data.status === 'failed' || data.status === 'cancelled') && age > 5 * 60 * 1000)
+        || isExpiredOpen
+        || (created > 0 && age > 15 * 60 * 1000 && (!isLegacyId || hasCalibratedServerClock))
       ) {
         batch.delete(d.ref);
         count++;
@@ -1957,7 +2057,8 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
   if (!storeId) return;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
-    const now = Date.now();
+    const now = getSyncedNowMs();
+    const clientWrittenAt = Date.now();
     const payload = {
       ip: hostIp || '',
       port: 8088,
@@ -1966,7 +2067,9 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
       isReady: Boolean(isReady),
       deviceId: (hostMeta && hostMeta.deviceId) || getDeviceId(),
       deviceName: (hostMeta && hostMeta.deviceName) || getDeviceName(),
-      updatedAt: now
+      updatedAt: now,
+      clientWrittenAt,
+      serverUpdatedAt: serverTimestamp()
     };
     if (hostMeta && typeof hostMeta === 'object') {
       if (hostMeta.operatorRole !== undefined) payload.operatorRole = hostMeta.operatorRole || '';
@@ -1982,6 +2085,8 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
       if (hostMeta.printerTransport !== undefined) payload.printerTransport = hostMeta.printerTransport || '';
       if (hostMeta.printerPaused !== undefined) payload.printerPaused = Boolean(hostMeta.printerPaused);
       if (hostMeta.hasLocalPrinter !== undefined) payload.hasLocalPrinter = Boolean(hostMeta.hasLocalPrinter);
+      if (hostMeta.localPrinterStatus !== undefined) payload.localPrinterStatus = hostMeta.localPrinterStatus || '';
+      if (hostMeta.localPrinterDetail !== undefined) payload.localPrinterDetail = hostMeta.localPrinterDetail || '';
     }
     await setDoc(docRef, payload, { merge: true });
     console.log('Host presence synced to cloud:', hostIp, hostModel, isReady, payload.appPlatform);
@@ -1990,13 +2095,14 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
   }
 }
 
-function isHostRecordOnline(rec, now = Date.now()) {
+function isHostRecordOnline(rec, now = getSyncedNowMs()) {
+  const recMs = extractTimestampMs(rec?.serverUpdatedAt, rec?.updatedAt);
   return Boolean(
     rec
     && rec.deviceId
     && !rec.releasedAt
-    && rec.updatedAt
-    && (now - Number(rec.updatedAt) < 90000)
+    && recMs
+    && (now - recMs < 90000)
   );
 }
 
@@ -2005,7 +2111,8 @@ function isHostRecordOnline(rec, now = Date.now()) {
  * (kebal dari heartbeat perangkat versi lama yang masih menulis `host_presence`).
  */
 export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
-  const now = Date.now();
+  const now = getSyncedNowMs();
+  const clientWrittenAt = Date.now();
   const payload = {
     ip: hostMeta?.ip || '',
     port: 8088,
@@ -2014,6 +2121,8 @@ export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
     printerTransport: hostMeta?.printerTransport || '',
     printerPaused: Boolean(hostMeta?.printerPaused),
     hasLocalPrinter: Boolean(hostMeta?.hasLocalPrinter),
+    localPrinterStatus: hostMeta?.localPrinterStatus || '',
+    localPrinterDetail: hostMeta?.localPrinterDetail || '',
     isReady: Boolean(hostMeta?.isReady),
     deviceId: hostMeta?.deviceId || getDeviceId(),
     deviceName: hostMeta?.deviceName || getDeviceName(),
@@ -2028,6 +2137,8 @@ export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
     osBrowser: hostMeta?.osBrowser || '',
     claimedAt: now,
     updatedAt: now,
+    clientWrittenAt,
+    serverUpdatedAt: serverTimestamp(),
     releasedAt: 0,
     transferredFromDeviceId: '',
     transferredFromDeviceName: '',
@@ -2068,7 +2179,8 @@ export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
  * (atau sudah kosong/offline > 90 detik). Jika sudah diambil alih perangkat lain, kembalikan `ownedByOther`.
  */
 export async function syncHeartbeatHostAuthority(hostMeta) {
-  const now = Date.now();
+  const now = getSyncedNowMs();
+  const clientWrittenAt = Date.now();
   const myId = hostMeta?.deviceId || getDeviceId();
   if (!db) return { ok: true, offline: true, host: hostMeta };
   const storeId = getStoreId();
@@ -2097,6 +2209,8 @@ export async function syncHeartbeatHostAuthority(hostMeta) {
         printerTransport: hostMeta?.printerTransport || '',
         printerPaused: Boolean(hostMeta?.printerPaused),
         hasLocalPrinter: Boolean(hostMeta?.hasLocalPrinter),
+        localPrinterStatus: hostMeta?.localPrinterStatus || '',
+        localPrinterDetail: hostMeta?.localPrinterDetail || '',
         isReady: Boolean(hostMeta?.isReady),
         deviceId: myId,
         deviceName: hostMeta?.deviceName || getDeviceName(),
@@ -2111,6 +2225,8 @@ export async function syncHeartbeatHostAuthority(hostMeta) {
         osBrowser: hostMeta?.osBrowser || '',
         claimedAt: preservedClaimedAt,
         updatedAt: now,
+        clientWrittenAt,
+        serverUpdatedAt: serverTimestamp(),
         releasedAt: 0
       };
       tx.set(authRef, payload, { merge: true });
@@ -2135,7 +2251,8 @@ export async function transferMainCashierHost(fromDeviceId, targetHostMeta) {
   if (!storeId || !fromDeviceId || !targetHostMeta?.deviceId) {
     return { ok: false, reason: 'invalid_args' };
   }
-  const now = Date.now();
+  const now = getSyncedNowMs();
+  const clientWrittenAt = Date.now();
   const authRef = doc(db, 'stores', storeId, 'config', 'host_authority');
   const legacyRef = doc(db, 'stores', storeId, 'config', 'host_presence');
   try {
@@ -2155,6 +2272,8 @@ export async function transferMainCashierHost(fromDeviceId, targetHostMeta) {
         printerTransport: targetHostMeta.printerTransport || '',
         printerPaused: Boolean(targetHostMeta.printerPaused),
         hasLocalPrinter: Boolean(targetHostMeta.hasLocalPrinter),
+        localPrinterStatus: targetHostMeta.localPrinterStatus || '',
+        localPrinterDetail: targetHostMeta.localPrinterDetail || '',
         isReady: Boolean(targetHostMeta.localPrinterReady ?? targetHostMeta.isReady ?? targetHostMeta.ready),
         deviceId: targetHostMeta.deviceId,
         deviceName: targetHostMeta.deviceName || 'Perangkat POS',
@@ -2169,6 +2288,8 @@ export async function transferMainCashierHost(fromDeviceId, targetHostMeta) {
         osBrowser: targetHostMeta.osBrowser || '',
         claimedAt: now,
         updatedAt: now,
+        clientWrittenAt,
+        serverUpdatedAt: serverTimestamp(),
         releasedAt: 0,
         transferredFromDeviceId: fromDeviceId,
         transferredFromDeviceName: getDeviceName(),
@@ -2204,11 +2325,12 @@ export async function releaseMainCashierHost(deviceId = null) {
       if (!snap.exists()) return false;
       const existing = snap.data() || {};
       if (existing.deviceId && existing.deviceId !== targetId) return false;
-      const now = Date.now();
+      const now = getSyncedNowMs();
       tx.set(authRef, {
         isReady: false,
         releasedAt: now,
-        updatedAt: now
+        updatedAt: now,
+        serverUpdatedAt: serverTimestamp()
       }, { merge: true });
       return true;
     });
@@ -2218,11 +2340,12 @@ export async function releaseMainCashierHost(deviceId = null) {
       if (!snap.exists()) return;
       const existing = snap.data() || {};
       if (existing.deviceId && existing.deviceId !== targetId) return;
-      const now = Date.now();
+      const now = getSyncedNowMs();
       tx.set(legacyRef, {
         isReady: false,
         releasedAt: now,
-        updatedAt: now
+        updatedAt: now,
+        serverUpdatedAt: serverTimestamp()
       }, { merge: true });
     }).catch(() => {});
     return released;
@@ -2241,16 +2364,31 @@ export async function syncPublishDevicePresence(deviceSnapshot) {
   if (!storeId || !deviceSnapshot?.deviceId) return;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'devices_presence');
+    const clientWrittenAt = Date.now();
+    const syncedNow = getSyncedNowMs();
+    const cleaned = stripUndefinedDeep(deviceSnapshot) || {};
     const entry = {
-      ...deviceSnapshot,
-      updatedAt: Date.now()
+      ...cleaned,
+      updatedAt: syncedNow,
+      clientWrittenAt,
+      serverUpdatedAt: serverTimestamp()
     };
     await setDoc(docRef, {
       devices: {
         [entry.deviceId]: entry
       },
-      updatedAt: Date.now()
+      updatedAt: syncedNow,
+      serverUpdatedAt: serverTimestamp()
     }, { merge: true });
+    if (!hasCalibratedServerClock) {
+      try {
+        const snap = await getDoc(docRef);
+        const mine = snap?.data?.()?.devices?.[entry.deviceId];
+        if (mine?.serverUpdatedAt) {
+          maybeCalibrateServerClock(mine.serverUpdatedAt, clientWrittenAt);
+        }
+      } catch (_) {}
+    }
   } catch (e) {
     console.warn('Publish device presence note:', e?.message || e);
   }
@@ -2265,10 +2403,15 @@ export function listenToDevicesPresence(callback) {
   if (!storeId) return null;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'devices_presence');
+    const myId = getDeviceId();
     return onSnapshot(docRef, (snap) => {
       if (typeof callback === 'function') {
         const data = snap.exists() ? snap.data() : null;
-        callback((data && data.devices && typeof data.devices === 'object') ? data.devices : {});
+        const devices = (data && data.devices && typeof data.devices === 'object') ? data.devices : {};
+        if (!snap.metadata?.hasPendingWrites && devices[myId]?.serverUpdatedAt) {
+          maybeCalibrateServerClock(devices[myId].serverUpdatedAt, devices[myId].clientWrittenAt);
+        }
+        callback(devices);
       }
     }, (err) => {
       console.warn('Listen devices presence error:', err?.message || err);
@@ -2290,7 +2433,12 @@ export async function fetchDevicesPresenceDirect(storeIdOverride = null) {
     const snap = await getDoc(docRef);
     if (snap && snap.exists()) {
       const data = snap.data();
-      return (data && data.devices && typeof data.devices === 'object') ? data.devices : {};
+      const devices = (data && data.devices && typeof data.devices === 'object') ? data.devices : {};
+      const mine = devices[getDeviceId()];
+      if (mine?.serverUpdatedAt) {
+        maybeCalibrateServerClock(mine.serverUpdatedAt, mine.clientWrittenAt);
+      }
+      return devices;
     }
   } catch (e) {
     console.warn('Fetch devices presence direct note:', e?.message || e);
@@ -2328,9 +2476,14 @@ export function listenToHostAuthority(callback) {
   if (!storeId) return null;
   try {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+    const myId = getDeviceId();
     return onSnapshot(docRef, (snap) => {
       if (typeof callback === 'function') {
-        callback(snap.exists() ? snap.data() : null);
+        const authData = snap.exists() ? snap.data() : null;
+        if (!snap.metadata?.hasPendingWrites && authData?.deviceId === myId && authData?.serverUpdatedAt) {
+          maybeCalibrateServerClock(authData.serverUpdatedAt, authData.clientWrittenAt);
+        }
+        callback(authData);
       }
     }, (err) => {
       console.warn('Listen host authority error:', err?.message || err);
@@ -2351,7 +2504,11 @@ export async function fetchHostAuthorityDirect(storeIdOverride = null) {
     const docRef = doc(db, 'stores', storeId, 'config', 'host_authority');
     const snap = await getDoc(docRef);
     if (snap && snap.exists()) {
-      return snap.data();
+      const authData = snap.data();
+      if (authData?.deviceId === getDeviceId() && authData?.serverUpdatedAt) {
+        maybeCalibrateServerClock(authData.serverUpdatedAt, authData.clientWrittenAt);
+      }
+      return authData;
     }
   } catch (e) {
     console.warn('Fetch host authority direct note:', e?.message || e);
@@ -2387,7 +2544,7 @@ export async function fetchEffectiveMainHostDirect(storeIdOverride = null) {
     fetchHostAuthorityDirect(storeIdOverride),
     fetchHostPresenceDirect(storeIdOverride)
   ]);
-  const now = Date.now();
+  const now = getSyncedNowMs();
   if (isHostRecordOnline(auth, now)) {
     return { ...auth, source: 'authority' };
   }
