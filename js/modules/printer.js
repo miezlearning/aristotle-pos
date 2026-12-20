@@ -13,6 +13,8 @@ import { getCurrentAppVersion } from './updater.js';
 import { 
   syncSavePrinterConfig,
   dispatchRemotePrintJob,
+  claimRemotePrintJob,
+  cancelRemotePrintJob,
   listenToRemotePrintJobs,
   updateRemotePrintJobStatus,
   waitForRemotePrintJob,
@@ -20,6 +22,11 @@ import {
   getDeviceName,
   registerRemotePrintListener,
   syncPublishHostPresence,
+  claimMainCashierHost,
+  releaseMainCashierHost,
+  syncPublishDevicePresence,
+  listenToDevicesPresence,
+  fetchDevicesPresenceDirect,
   listenToHostPresence,
   fetchHostPresenceDirect
 } from '../firebase.js';
@@ -363,7 +370,9 @@ export function savePrinterList(list) {
     state.printerConfig.bluetoothName = '';
   }
   try { savePrinterConfig(state.printerConfig); } catch (_) {}
-  try { if (typeof syncSavePrinterConfig === 'function') syncSavePrinterConfig(state.printerConfig); } catch (_) {}
+  // Hardware printer list bersifat LOKAL per perangkat (tidak ditimpa ke data/config cloud).
+  // Publikasikan status ketersediaan printer ke registri kehadiran perangkat toko.
+  try { pulseDevicePresence(true); } catch (_) {}
 }
 
 export function getPrintersByRole(role) {
@@ -2038,6 +2047,7 @@ export function togglePrinterRole(id, role) {
   playClick('tap');
   savePrinterList(list);
   syncDesktopMethodFromPrinterList();
+  updatePrinterUIStatus(true);
   renderPrinterList();
 }
 
@@ -2049,7 +2059,15 @@ export function togglePrinterEnabled(id) {
   playClick('tap');
   savePrinterList(list);
   syncDesktopMethodFromPrinterList();
+  updatePrinterUIStatus(true);
   renderPrinterList();
+  showToast(
+    entry.enabled
+      ? `Printer "${entry.name || 'Printer'}" diaktifkan kembali.`
+      : `Printer "${entry.name || 'Printer'}" dijeda. Perangkat tetap terhubung ke jaringan printer toko.`,
+    'info',
+    3500
+  );
 }
 
 export async function deletePrinterEntry(id) {
@@ -2066,6 +2084,7 @@ export async function deletePrinterEntry(id) {
   if (!ok) return;
   savePrinterList(list.filter(p => p.id !== id));
   syncDesktopMethodFromPrinterList();
+  updatePrinterUIStatus(true);
   renderPrinterList();
   showToast('Printer dihapus dari daftar.', 'info');
 }
@@ -3536,9 +3555,68 @@ export function detectHotspotConnection() {
 }
 
 /**
- * Dapatkan peran printer perangkat saat ini ('host' atau 'pelayan')
+ * Status konfirmasi pemilihan peran perangkat per toko (agar perangkat baru tidak otomatis mengaku Kasir Utama).
  */
-export function getDevicePrinterMode() {
+export function hasConfirmedDeviceRole(storeId = null) {
+  const sid = String(storeId || state.storeId || '').trim().toLowerCase();
+  if (!sid) return true;
+  if (sid === 'toko_demo') return true;
+  return localStorage.getItem(`aristotle_device_role_confirmed_${sid}`) === '1';
+}
+
+export function markDeviceRoleConfirmed(storeId = null) {
+  const sid = String(storeId || state.storeId || '').trim().toLowerCase();
+  if (!sid) return;
+  try {
+    localStorage.setItem(`aristotle_device_role_confirmed_${sid}`, '1');
+  } catch (_) {}
+}
+
+/**
+ * Target cetak default per perangkat & toko: 'auto' | 'primary' | 'device:<deviceId>'
+ */
+export function getSelectedPrintTarget(storeId = null) {
+  const sid = String(storeId || state.storeId || 'default').trim().toLowerCase();
+  const saved = localStorage.getItem(`aristotle_print_target_${sid}`) || state.printerConfig?.preferredPrintTarget || 'auto';
+  if (saved === 'primary' || saved === 'auto' || saved.startsWith('device:')) {
+    return saved;
+  }
+  return 'auto';
+}
+
+export function setSelectedPrintTarget(target, silent = false) {
+  const clean = (target === 'primary' || target === 'auto' || String(target || '').startsWith('device:'))
+    ? String(target)
+    : 'auto';
+  const sid = String(state.storeId || 'default').trim().toLowerCase();
+  try {
+    localStorage.setItem(`aristotle_print_target_${sid}`, clean);
+  } catch (_) {}
+  if (!state.printerConfig) state.printerConfig = {};
+  state.printerConfig.preferredPrintTarget = clean;
+  try { savePrinterConfig(state.printerConfig); } catch (_) {}
+
+  renderMainPosPrinterStatusStrip();
+  renderStorePrinterNetworkList();
+  renderReceiptPrintTargetBar();
+
+  if (!silent) {
+    const topo = getStorePrinterTopology();
+    const label = describePrintTarget(clean, topo);
+    showToast(`Tujuan cetak disetel: ${label}`, 'info', 2500);
+  }
+}
+
+/**
+ * Dapatkan peran printer perangkat saat ini ('host' = Kasir Utama, 'pelayan' = Kasir Sekunder)
+ */
+export function getDevicePrinterMode(storeId = null) {
+  const sid = String(storeId || state.storeId || '').trim().toLowerCase();
+  if (sid) {
+    const perStore = localStorage.getItem(`aristotle_printer_mode_${sid}`);
+    if (perStore === 'client' || perStore === 'pelayan') return 'pelayan';
+    if (perStore === 'host') return 'host';
+  }
   const saved = localStorage.getItem('aristotle_printer_mode');
   if (saved === 'client' || saved === 'pelayan') {
     return 'pelayan';
@@ -3550,53 +3628,177 @@ export function getDevicePrinterMode() {
   if (deviceRole === 'client' || deviceRole === 'pelayan') {
     return 'pelayan';
   }
-  // Default perangkat kasir aktif adalah Kasir Utama (host)
+  // Jika sudah ada Kasir Utama lain yang online & perangkat ini belum dikonfirmasi,
+  // anggap sementara Kasir Sekunder agar tidak bentrok sebelum user memilih.
+  if (sid && !hasConfirmedDeviceRole(sid) && lastKnownHostPresence) {
+    const myId = getDeviceId();
+    const otherFresh = lastKnownHostPresence.deviceId
+      && lastKnownHostPresence.deviceId !== myId
+      && !lastKnownHostPresence.releasedAt
+      && lastKnownHostPresence.updatedAt
+      && (Date.now() - Number(lastKnownHostPresence.updatedAt) < 90000);
+    if (otherFresh) return 'pelayan';
+  }
   return 'host';
 }
 
 let isChangingDeviceRole = false;
 let currentRoleEpoch = 0;
+let localHostClaimedAt = 0;
+
+function getHostClaimedStorageKey(storeId = null) {
+  const sid = String(storeId || state.storeId || '').trim().toLowerCase();
+  return sid ? `aristotle_host_claimed_at_${sid}` : 'aristotle_host_claimed_at';
+}
+
+function getStoredHostClaimedAt(storeId = null) {
+  if (localHostClaimedAt > 0) return localHostClaimedAt;
+  try {
+    const val = Number(localStorage.getItem(getHostClaimedStorageKey(storeId)) || 0);
+    if (val > 0) {
+      localHostClaimedAt = val;
+      return val;
+    }
+  } catch (_) {}
+  return 0;
+}
+
+function setStoredHostClaimedAt(ts, storeId = null) {
+  const num = Number(ts) || 0;
+  localHostClaimedAt = num;
+  try {
+    const key = getHostClaimedStorageKey(storeId);
+    if (num > 0) {
+      localStorage.setItem(key, String(num));
+    } else {
+      localStorage.removeItem(key);
+    }
+  } catch (_) {}
+}
+
+function persistDeviceRoleLocal(cleanMode, storeId = null) {
+  const sid = String(storeId || state.storeId || '').trim().toLowerCase();
+  if (sid) {
+    localStorage.setItem(`aristotle_printer_mode_${sid}`, cleanMode);
+  }
+  localStorage.setItem('aristotle_printer_mode', cleanMode);
+  localStorage.setItem('aristotle_device_role', cleanMode);
+}
 
 /**
- * Atur peran printer perangkat ('host' atau 'pelayan')
+ * Atur peran printer perangkat ('host' = Kasir Utama atau 'pelayan' = Kasir Sekunder).
+ * Mencegah bentrok 2 Kasir Utama sekaligus dengan konfirmasi pengambilalihan yang aman.
  */
-export function setDevicePrinterMode(mode) {
-  if (isChangingDeviceRole) return;
+export async function setDevicePrinterMode(mode, options = {}) {
+  const { force = false, silent = false, fromSetup = false } = (options && typeof options === 'object') ? options : {};
+  const cleanMode = (mode === 'client' || mode === 'pelayan') ? 'pelayan' : 'host';
+  if (isChangingDeviceRole && !force) return false;
   isChangingDeviceRole = true;
   const epoch = ++currentRoleEpoch;
 
   try {
-    const cleanMode = (mode === 'client' || mode === 'pelayan') ? 'pelayan' : 'host';
-    localStorage.setItem('aristotle_printer_mode', cleanMode);
-    localStorage.setItem('aristotle_device_role', cleanMode);
+    const prevMode = getDevicePrinterMode();
+    const myId = getDeviceId();
 
-    // 1. UPDATE STATUS UI SECARA INSTAN (0ms Tanpa Blocking)
-    updatePrinterUIStatus(true);
-    showToast(cleanMode === 'host' ? 'Disetel sebagai Kasir Utama (Host Printer)' : 'Disetel sebagai HP Staf (Cloud Relay)', 'info', 2500);
-
-    // 2. Transisi service & listener di background
     if (cleanMode === 'host') {
-      startHostHeartbeatLoop();
-      setupRemotePrintHostListener();
-      setupHostPresenceListener();
-    } else {
-      stopHostHeartbeatLoop();
-      if (remotePrintUnsubscribe) {
-        try { remotePrintUnsubscribe(); } catch (_) {}
-        remotePrintUnsubscribe = null;
+      // Cek bentrok Kasir Utama lain yang sedang aktif (kecuali sudah di-force / offline / QR setup).
+      if (!force && state.storeId && navigator.onLine) {
+        let freshHost = lastKnownHostPresence;
+        try {
+          const direct = await fetchHostPresenceDirect();
+          if (direct) {
+            freshHost = direct;
+            lastKnownHostPresence = direct;
+          }
+        } catch (_) {}
+
+        const conflict = freshHost
+          && freshHost.deviceId
+          && freshHost.deviceId !== myId
+          && !freshHost.releasedAt
+          && freshHost.updatedAt
+          && (Date.now() - Number(freshHost.updatedAt) < 90000);
+
+        if (conflict) {
+          const who = freshHost.deviceName || freshHost.appShortLabel || 'Perangkat lain';
+          const printerTxt = freshHost.printerName ? ` (${freshHost.printerName})` : '';
+          const confirmed = await showConfirmDialog({
+            title: 'Ganti Kasir Utama?',
+            message: `${who}${printerTxt} sedang aktif sebagai Kasir Utama. Pindahkan peran Kasir Utama ke perangkat ini? Perangkat lama akan otomatis menjadi Kasir Sekunder dan printernya tetap terhubung.`,
+            confirmText: 'Ya, Jadikan Utama',
+            confirmType: 'warning',
+            icon: 'swap_horiz'
+          });
+          if (!confirmed) {
+            updatePrinterUIStatus(true);
+            return false;
+          }
+        }
       }
-      setupHostPresenceListener();
-      
-      // Jalankan auto-reconnect di background tanpa memblokir thread UI sama sekali
+
+      persistDeviceRoleLocal('host');
+      if (fromSetup || state.storeId) markDeviceRoleConfirmed(state.storeId);
+      setStoredHostClaimedAt(Date.now());
+
+      // Klaim secara atomik di cloud
+      const identity = getCurrentDeviceIdentitySnapshot();
+      try {
+        const res = await claimMainCashierHost({ ...identity, claimedAt: localHostClaimedAt }, true);
+        if (res && res.host) {
+          lastKnownHostPresence = res.host;
+          setStoredHostClaimedAt(Number(res.host.claimedAt || localHostClaimedAt));
+        }
+      } catch (_) {}
+
+      if (!silent) {
+        showToast('Perangkat ini sekarang Kasir Utama (Printer Utama).', 'success', 2800);
+      }
+    } else {
+      const wasHost = prevMode === 'host';
+      persistDeviceRoleLocal('pelayan');
+      if (fromSetup || state.storeId) markDeviceRoleConfirmed(state.storeId);
+      setStoredHostClaimedAt(0);
+
+      if (wasHost && state.storeId) {
+        releaseMainCashierHost(myId).catch(() => {});
+      }
+      if (!silent) {
+        const localReady = isLocalPrinterReady();
+        showToast(
+          localReady
+            ? 'Perangkat ini sekarang Kasir Sekunder. Printer lokal tetap aktif sebagai Printer Sekunder.'
+            : 'Perangkat ini sekarang Kasir Sekunder (terhubung ke Printer Utama).',
+          'info',
+          3200
+        );
+      }
+    }
+
+    // 1. Update seluruh UI secara instan
+    updatePrinterUIStatus(true);
+
+    // 2. Pastikan lifecycle kehadiran + listener print aktif pada KEDUA peran
+    startHostHeartbeatLoop();
+    setupRemotePrintHostListener();
+    setupHostPresenceListener();
+    pulseDevicePresence(true);
+
+    if (cleanMode === 'pelayan') {
       setTimeout(() => {
         if (currentRoleEpoch === epoch && getDevicePrinterMode() === 'pelayan') {
           reconnectPrinterHost(true, null, epoch);
         }
-      }, 50);
+      }, 60);
     }
+
     renderActiveHostIdentityUI(lastKnownHostPresence);
+    renderMainPosPrinterStatusStrip();
+    renderStorePrinterNetworkList();
+    renderReceiptPrintTargetBar();
+    return true;
   } catch (err) {
     console.warn('Error setting device printer mode:', err);
+    return false;
   } finally {
     setTimeout(() => {
       isChangingDeviceRole = false;
@@ -3805,22 +4007,18 @@ export function openAndroidPrintSettings() {
 }
 
 /**
- * Cek apakah perangkat saat ini terhubung langsung ke printer fisik
+ * Cek apakah ada hardware printer fisik yang tersambung ke perangkat INI (lepas dari peran host/sekunder).
  */
-export function isLocalPrinterReady() {
-  const role = getDevicePrinterMode();
-  if (role === 'pelayan') {
-    return false;
-  }
+export function isHardwarePrinterLive() {
   if (window.AndroidBridge) {
-    if (typeof window.AndroidBridge.isPrinterReady === 'function') {
-      return Boolean(window.AndroidBridge.isPrinterReady());
+    if (typeof window.AndroidBridge.isPrinterReady === 'function' && Boolean(window.AndroidBridge.isPrinterReady())) {
+      return true;
     }
     if (typeof window.AndroidBridge.isUsbPrinterConnected === 'function' && window.AndroidBridge.isUsbPrinterConnected()) {
       return true;
     }
-    if (typeof window.AndroidBridge.isBluetoothPrinterConnected === 'function') {
-      return Boolean(window.AndroidBridge.isBluetoothPrinterConnected());
+    if (typeof window.AndroidBridge.isBluetoothPrinterConnected === 'function' && Boolean(window.AndroidBridge.isBluetoothPrinterConnected())) {
+      return true;
     }
     return false;
   }
@@ -3840,6 +4038,62 @@ export function isLocalPrinterReady() {
   if (isWebBluetoothLive() || isWebUsbLive() || isSerialLive()) {
     return true;
   }
+  return false;
+}
+
+/**
+ * Apakah seluruh printer lokal di perangkat ini sedang dijeda ('Jeda').
+ */
+export function isLocalPrinterPaused() {
+  const list = getPrinterList();
+  if (list.length === 0) return false;
+  return list.every(p => !p || p.enabled === false);
+}
+
+/**
+ * Apakah perangkat ini punya konfigurasi printer lokal (walaupun sedang standby / dijeda).
+ */
+export function hasLocalPrinterConfigured() {
+  const list = getPrinterList();
+  if (list.length > 0) return true;
+  if (isHardwarePrinterLive()) return true;
+  return Boolean(state.printerConfig?.bluetoothAddress);
+}
+
+/**
+ * Cek apakah perangkat saat ini punya printer lokal aktif & siap mencetak langsung.
+ * Berlaku untuk KEDUA peran (Kasir Utama maupun Kasir Sekunder).
+ */
+export function isLocalPrinterReady(roleFilter = null) {
+  const list = getPrinterList();
+  if (list.length > 0 && isLocalPrinterPaused()) {
+    return false;
+  }
+  if (roleFilter && list.length > 0) {
+    const enabledForRole = list.filter(p => p && p.enabled && (!Array.isArray(p.roles) || p.roles.includes(roleFilter)));
+    if (enabledForRole.length === 0) return false;
+  }
+  // Khusus Android APK Bluetooth: perangkat paired dianggap siap dicoba (cold connect) selama tidak dijeda & BT aktif
+  if (window.AndroidBridge) {
+    const btEnabled = typeof window.AndroidBridge.isBluetoothEnabled === 'function' ? window.AndroidBridge.isBluetoothEnabled() : true;
+    if (isHardwarePrinterLive()) return true;
+    if (btEnabled && list.some(p => p && p.enabled && p.transport === 'bluetooth' && p.address)) {
+      return true;
+    }
+    return false;
+  }
+  return isHardwarePrinterLive();
+}
+
+/**
+ * Apakah ada minimal 1 printer siap dipakai di toko ini (lokal ATAU printer utama/sekunder online).
+ */
+export function hasAnyPrintableTarget() {
+  if (isLocalPrinterReady()) return true;
+  const topo = getStorePrinterTopology();
+  if (topo.primary && topo.primary.online && topo.primary.canPrint) return true;
+  if (topo.activeSecondaries && topo.activeSecondaries.length > 0) return true;
+  if (!isMobileBrowser()) return true; // Desktop browser tetap bisa fallback dialog cetak
   return false;
 }
 
@@ -4820,42 +5074,13 @@ export async function kickCashDrawer(directOnly = false) {
   isPrinterActionBusy = true;
 
   try {
-    const role = getDevicePrinterMode();
-
-    // 1. Kasir Utama (Host) atau perangkat yang terhubung langsung ke hardware printer
-    if (directOnly || isLocalPrinterReady() || role === 'host') {
-      return await executeDirectLocalKickDrawer();
+    if (directOnly) {
+      return await enqueueLocalHardwareTask(() => executeDirectLocalKickDrawer());
     }
-
-    // 2. HP Staf: Coba via Wi-Fi Lokal / Hotspot
-    let hostIp = state.printerConfig?.localHostIp || localStorage.getItem('aristotle_local_host_ip');
-    if (!hostIp && detectHotspotConnection()) hostIp = '192.168.43.1';
-    if (hostIp) {
-      try {
-        const localOk = await tryKickDrawerViaLocalLan(hostIp);
-        if (localOk) {
-          showToast('Laci dibuka.', 'success', 2500);
-          return true;
-        }
-      } catch (_) {}
-    }
-
-    // Cek koneksi internet sebelum mencoba Cloud Relay
-    if (!navigator.onLine) {
-      showToast('Gagal: Perangkat kasir utama tidak terdeteksi di jaringan lokal.', 'warning', 3000);
-      return false;
-    }
-
-    // 3. Jalur Cadangan (Fallback): Cloud Drawer Relay
-    showToast('Membuka laci...', 'info', 2000);
-    const jobId = await dispatchRemotePrintJob({ type: 'drawer' });
-    await waitForRemotePrintJob(jobId, 5000);
-    showToast('Laci dibuka.', 'success', 2500);
-    return true;
-  } catch (err) {
-    console.warn('Remote drawer kick note:', err);
-    showToast('Gagal buka laci: ' + (err.message || 'Printer Kasir tidak merespons.'), 'warning', 3500);
-    return false;
+    return await dispatchPrintOperation({
+      type: 'drawer',
+      explicitTarget: null
+    });
   } finally {
     isPrinterActionBusy = false;
   }
@@ -4879,9 +5104,7 @@ export function waitForPrinterIdle(timeoutMs = 3500) {
 
 /**
  * Tes Laci 3 mode berurutan (Pin 2 → Pin 5 → Pulsa Panjang), masing-masing
- * diberi jeda agar pengguna sempat melihat laci fisik. Dipakai dari modal
- * pengaturan: mode yang membuka laci → pilih di dropdown → Simpan.
- * Hanya dari perangkat host / terhubung langsung.
+ * diberi jeda agar pengguna sempat melihat laci fisik.
  */
 export async function testDrawerPulseSequence() {
   playClick('pop');
@@ -4889,9 +5112,8 @@ export async function testDrawerPulseSequence() {
     showToast('Tunggu printer selesai dulu.', 'warning', 2500);
     return false;
   }
-  const role = getDevicePrinterMode();
-  if (!isLocalPrinterReady() && role !== 'host') {
-    showToast('Tes hanya dari HP yang tersambung ke printer.', 'warning', 3000);
+  if (!isLocalPrinterReady()) {
+    showToast('Tes hanya dari perangkat yang tersambung ke printer.', 'warning', 3000);
     return false;
   }
   const sel = document.getElementById('printerDrawerPulseSelect');
@@ -4931,7 +5153,6 @@ export async function testDrawerPulseSequence() {
     }
     try {
       savePrinterConfig({ drawerLastTest: { at: new Date().toISOString(), opened: Boolean(opened) } });
-      syncSavePrinterConfig(state.printerConfig);
     } catch (_) {}
     renderDrawerStatus();
     showToast(
@@ -4946,11 +5167,258 @@ export async function testDrawerPulseSequence() {
 }
 
 /**
- * Cetak Transaksi Utama
- * Jika perangkat terhubung printer -> Cetak langsung.
- * Jika perangkat sekunder (HP Pelayan) -> Coba Wi-Fi Lokal dulu, fallback ke Cloud Relay.
+ * Resolusi daftar target kandidat berdasarkan target terpilih & topologi toko live.
  */
-export async function printReceipt(tx, shouldKickDrawer = null, forceMethod = null) {
+export function resolvePrintTargetCandidates(targetPref = 'auto', topo = null) {
+  const t = topo || getStorePrinterTopology();
+  const pref = targetPref || t.selectedTarget || 'auto';
+
+  if (pref === 'primary') {
+    if (!t.primary) return [];
+    return [t.primary];
+  }
+
+  if (pref && pref.startsWith('device:')) {
+    const wantId = pref.slice(7);
+    const node = t.allNodes.find(n => n.deviceId === wantId);
+    return node ? [node] : [];
+  }
+
+  // 'auto': Printer Utama dulu (jika online & aktif), lalu Printer Sekunder aktif (lokal dulu bila siap)
+  const ordered = [];
+  if (t.primary && t.primary.online && t.primary.canPrint) {
+    ordered.push(t.primary);
+  }
+  const activeSec = (t.activeSecondaries || []).slice().sort((a, b) => {
+    if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+    return (b.updatedAt || 0) - (a.updatedAt || 0);
+  });
+  for (const s of activeSec) {
+    if (!ordered.some(x => x.deviceId === s.deviceId)) {
+      ordered.push(s);
+    }
+  }
+  // Jika belum ada yang aktif tapi perangkat ini sendiri punya hardware lokal siap cetak, tetap coba
+  if (ordered.length === 0) {
+    const selfNode = t.allNodes.find(n => n.isSelf);
+    if (selfNode && !selfNode.printerPaused && (selfNode.hasLocalPrinter || !isMobileBrowser())) {
+      ordered.push(selfNode);
+    }
+  }
+  return ordered;
+}
+
+function shouldAttemptLanForNode(node) {
+  if (!node || !node.ip || node.ip === '127.0.0.1') return false;
+  // Server HTTP lokal port 8088 hanya berjalan di Aplikasi Android (APK).
+  // Windows Desktop & Web Browser langsung memakai Cloud Relay Firestore (tanpa buang 6s timeout LAN).
+  if (node.appPlatform && node.appPlatform !== 'android-app') return false;
+  if (!node.appPlatform && !detectHotspotConnection()) return false;
+  return true;
+}
+
+function getLocalHardwareTransportLabel() {
+  if (window.WindowsBridge) return 'USB Windows';
+  if (window.AndroidBridge) {
+    try {
+      if (typeof window.AndroidBridge.isUsbPrinterConnected === 'function' && window.AndroidBridge.isUsbPrinterConnected()) {
+        return 'USB OTG';
+      }
+    } catch (_) {}
+    return 'Bluetooth';
+  }
+  if (isWebUsbLive()) return 'WebUSB';
+  if (isSerialLive()) return 'USB Serial';
+  if (isWebBluetoothLive()) return 'Bluetooth BLE';
+  const list = getPrinterList();
+  const active = list.find(p => p && p.enabled) || list[0];
+  if (active?.transport === 'winspool') return 'USB Windows';
+  if (active?.transport === 'webusb') return 'WebUSB';
+  if (active?.transport === 'serial') return 'USB Serial';
+  if (active?.transport === 'bluetooth') return 'Bluetooth';
+  if (active?.transport === 'rawbt') return 'RawBT';
+  if (active?.transport === 'browser') return 'Dialog Windows';
+  return isMobileBrowser() ? 'Bluetooth' : 'Browser';
+}
+
+/**
+ * Dispatcher Terpadu Lintas Perangkat (Utama <-> Sekunder, USB <-> Bluetooth, Anti-Jeda & Anti-Duplikat)
+ */
+async function dispatchPrintOperation({ type, tx = null, shiftSummary = null, kickDrawer = false, forceMethod = null, explicitTarget = null }) {
+  const topo = getStorePrinterTopology();
+  const pref = explicitTarget || topo.selectedTarget || 'auto';
+  const candidates = resolvePrintTargetCandidates(pref, topo);
+  const labelMap = {
+    receipt: 'struk',
+    kitchen: 'tiket dapur',
+    drawer: 'perintah laci',
+    shift_z: 'Laporan Z'
+  };
+  const jobLabel = labelMap[type] || 'dokumen';
+
+  // Validasi target eksplisit yang sedang dijeda atau offline
+  if (pref.startsWith('device:') || pref === 'primary') {
+    const targetNode = candidates[0] || null;
+    if (!targetNode) {
+      showToast(
+        pref === 'primary'
+          ? 'Printer Utama belum aktif atau sedang offline. Pilih Printer Sekunder atau mode Otomatis.'
+          : 'Printer tujuan tidak ditemukan atau sedang offline.',
+        'warning',
+        4000
+      );
+      return false;
+    }
+    if (targetNode.printerPaused) {
+      showToast(
+        `Printer "${targetNode.printerName || targetNode.deviceName}" sedang dijeda. Aktifkan kembali (Dipakai) atau pilih printer lain.`,
+        'warning',
+        4000
+      );
+      return false;
+    }
+    if (!targetNode.online && !targetNode.isSelf) {
+      showToast(
+        `Perangkat "${targetNode.deviceName}" sedang offline. Pastikan aplikasi terbuka dan terhubung internet.`,
+        'warning',
+        4000
+      );
+      return false;
+    }
+  }
+
+  if (candidates.length === 0) {
+    // Fallback offline hotspot khusus bila ada IP host tersimpan & tidak online internet
+    let fallbackIp = state.printerConfig?.localHostIp || localStorage.getItem('aristotle_local_host_ip');
+    if (!fallbackIp && detectHotspotConnection()) fallbackIp = '192.168.43.1';
+    if (fallbackIp && !navigator.onLine && (type === 'receipt' || type === 'kitchen' || type === 'drawer')) {
+      try {
+        if (type === 'drawer') {
+          const okLan = await tryKickDrawerViaLocalLan(fallbackIp);
+          if (okLan) {
+            showToast('Laci dibuka via jaringan lokal.', 'success', 2500);
+            return true;
+          }
+        } else {
+          const bytes = type === 'kitchen'
+            ? buildKitchenTicketEscPosBytes(tx, kickDrawer)
+            : await buildEscPosBytes(tx, kickDrawer);
+          const okLan = await tryPrintViaLocalLan(bytes, fallbackIp);
+          if (okLan) {
+            showToast(`${jobLabel} berhasil dicetak via jaringan lokal.`, 'success', 2500);
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+    showToast(`Belum ada printer aktif (Utama maupun Sekunder) untuk mencetak ${jobLabel}.`, 'warning', 4000);
+    return false;
+  }
+
+  const errors = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const node = candidates[i];
+    const hasNext = i < candidates.length - 1;
+
+    // 1. Jika tujuan adalah perangkat INI sendiri -> eksekusi langsung via antrean hardware lokal
+    if (node.isSelf) {
+      if (node.printerPaused) {
+        errors.push(`Printer lokal sedang dijeda`);
+        continue;
+      }
+      const ok = await enqueueLocalHardwareTask(async () => {
+        if (type === 'receipt') return await executeDirectLocalPrintReceipt(tx, kickDrawer, forceMethod);
+        if (type === 'kitchen') return await executeDirectLocalKitchenTicket(tx, kickDrawer);
+        if (type === 'drawer') return await executeDirectLocalKickDrawer();
+        if (type === 'shift_z') return await executeDirectLocalShiftZReport(shiftSummary);
+        return false;
+      });
+      if (ok) return true;
+      errors.push(`${node.printerName || node.deviceName} gagal mencetak`);
+      if (hasNext && pref === 'auto') {
+        showToast(`Printer ${node.isPrimary ? 'Utama' : 'lokal'} gagal, mencoba printer cadangan...`, 'info', 2200);
+      }
+      continue;
+    }
+
+    // 2. Tujuan perangkat LAIN -> coba LAN langsung (khusus APK Android Host), lalu Cloud Relay Firestore
+    if (shouldAttemptLanForNode(node) && (type === 'receipt' || type === 'kitchen' || type === 'drawer')) {
+      try {
+        if (type === 'drawer') {
+          const okLan = await tryKickDrawerViaLocalLan(node.ip);
+          if (okLan) {
+            showToast(`Laci dibuka di ${node.deviceName}.`, 'success', 2500);
+            return true;
+          }
+        } else {
+          const escPosBytes = type === 'kitchen'
+            ? buildKitchenTicketEscPosBytes(tx, kickDrawer)
+            : await buildEscPosBytes(tx, kickDrawer);
+          const localOk = await tryPrintViaLocalLan(escPosBytes, node.ip);
+          if (localOk) {
+            showToast(`Berhasil dicetak di ${node.printerName || node.deviceName}.`, 'success', 2500);
+            return true;
+          }
+        }
+      } catch (err) {
+        console.log('LAN lokal dilewati, beralih ke Cloud Relay:', err);
+      }
+    }
+
+    if (!navigator.onLine) {
+      errors.push(`${node.deviceName} tidak terjangkau offline`);
+      continue;
+    }
+
+    const tierLabel = node.isPrimary ? 'Utama' : 'Sekunder';
+    const targetName = node.printerName || node.deviceName;
+    const remoteSessionId = beginPrintSession(`Mengirim ${jobLabel} ke ${tierLabel}: ${targetName}...`);
+    try {
+      const jobPayload = {
+        type,
+        kickDrawer: Boolean(kickDrawer),
+        forceMethod: forceMethod || null,
+        targetDeviceId: node.deviceId,
+        targetLabel: targetName,
+        targetTier: node.isPrimary ? 'primary' : 'secondary',
+        ttlMs: 90000
+      };
+      if (tx) jobPayload.tx = tx;
+      if (shiftSummary) jobPayload.shiftSummary = shiftSummary;
+
+      const jobId = await dispatchRemotePrintJob(jobPayload);
+      if (isPrintSessionCancelled(remoteSessionId)) {
+        cancelRemotePrintJob(jobId, 'Dibatalkan pengguna.').catch(() => {});
+        return false;
+      }
+
+      await waitForRemotePrintJob(jobId, 15000, (prog) => {
+        showActivePrintBar(`Mencetak di ${prog?.claimedByName || targetName}...`);
+      });
+
+      if (isPrintSessionCancelled(remoteSessionId)) return false;
+      showToast(`Tercetak di ${tierLabel}: ${targetName}`, 'success', 2600);
+      return true;
+    } catch (err) {
+      if (isPrintSessionCancelled(remoteSessionId)) return false;
+      errors.push(`${targetName}: ${err?.message || 'tidak merespons'}`);
+      if (hasNext && pref === 'auto') {
+        showToast(`${tierLabel} (${targetName}) belum merespons, mencoba printer cadangan...`, 'info', 2500);
+      }
+    } finally {
+      endPrintSession(remoteSessionId);
+    }
+  }
+
+  const msg = errors.length > 0 ? errors[errors.length - 1] : 'Tidak ada printer yang merespons.';
+  showToast(`Gagal cetak ${jobLabel}: ${msg}`, 'warning', 4000);
+  return false;
+}
+
+/**
+ * Cetak Transaksi Utama (Otomatis pilih Utama -> cadangan Sekunder, atau target spesifik user)
+ */
+export async function printReceipt(tx, shouldKickDrawer = null, forceMethod = null, explicitTarget = null) {
   playClick('pop');
   if (!tx) return false;
 
@@ -4960,186 +5428,145 @@ export async function printReceipt(tx, shouldKickDrawer = null, forceMethod = nu
     ? Boolean(shouldKickDrawer)
     : Boolean(cfg.autoKickDrawer !== false && isCash);
 
-  const role = getDevicePrinterMode();
-
-  // 1. Kasir Utama yang terhubung ke printer fisik
-  if (isLocalPrinterReady() || role === 'host') {
-    return await executeDirectLocalPrintReceipt(tx, resolvedKick, forceMethod);
-  }
-
-  // 2. HP Pelayan (Secondary Device)
-  // Jalur Utama: Coba Wi-Fi Lokal / Hotspot LAN
-  let hostIp = state.printerConfig?.localHostIp || localStorage.getItem('aristotle_local_host_ip');
-  if (!hostIp && detectHotspotConnection()) {
-    hostIp = '192.168.43.1';
-  }
-
-  if (hostIp) {
-    try {
-      const escPosBytes = await buildEscPosBytes(tx, resolvedKick);
-      const localOk = await tryPrintViaLocalLan(escPosBytes, hostIp);
-      if (localOk) {
-        showToast('Struk berhasil dicetak.', 'success', 2500);
-        return true;
-      }
-    } catch (err) {
-      console.log('LAN lokal dilewati:', err);
-    }
-  }
-
-  // Cek koneksi sebelum fallback cloud
-  if (!navigator.onLine) {
-    showToast('Gagal cetak: Kasir utama tidak terdeteksi di jaringan lokal.', 'warning', 3000);
-    return false;
-  }
-
-  // Jalur Cadangan: Cloud Relay Firebase
-  const remoteSessionId = beginPrintSession('Mengirim struk ke kasir utama...');
-  try {
-    const jobId = await dispatchRemotePrintJob({
-      type: 'receipt',
-      tx: tx,
-      kickDrawer: resolvedKick,
-      forceMethod: forceMethod
-    });
-    if (isPrintSessionCancelled(remoteSessionId)) return false;
-    await waitForRemotePrintJob(jobId, 7000);
-    if (isPrintSessionCancelled(remoteSessionId)) return false;
-    showToast('Struk berhasil dicetak.', 'success', 2500);
-    return true;
-  } catch (err) {
-    if (isPrintSessionCancelled(remoteSessionId)) return false;
-    showToast('Gagal cetak: ' + (err.message || 'Kasir utama belum merespons.'), 'warning', 3500);
-    return false;
-  } finally {
-    endPrintSession(remoteSessionId);
-  }
+  return await dispatchPrintOperation({
+    type: 'receipt',
+    tx,
+    kickDrawer: resolvedKick,
+    forceMethod,
+    explicitTarget
+  });
 }
 
 /**
- * Cetak Tiket Dapur / Kitchen Checkpoint
+ * Cetak Tiket Dapur / Kitchen Checkpoint (Lintas Perangkat Utama <-> Sekunder)
  */
-export async function printKitchenTicket(tx, shouldKickDrawer = false) {
+export async function printKitchenTicket(tx, shouldKickDrawer = false, explicitTarget = null) {
   playClick('pop');
   if (!tx) {
     showToast('Tidak ada data transaksi untuk dicetak.', 'warning');
     return false;
   }
 
-  const role = getDevicePrinterMode();
-
-  // 1. Jika perangkat ini Kasir Utama (Host) atau terhubung ke printer lokal (Device 1)
-  if (isLocalPrinterReady() || role === 'host') {
-    return await executeDirectLocalKitchenTicket(tx, shouldKickDrawer);
-  }
-
-  // 2. Jalur Utama: Coba cetak langsung via Wi-Fi Lokal / Hotspot
-  let hostIp = state.printerConfig?.localHostIp || localStorage.getItem('aristotle_local_host_ip');
-  if (!hostIp && detectHotspotConnection()) {
-    hostIp = '192.168.43.1';
-  }
-
-  if (hostIp) {
-    try {
-      const escPosBytes = buildKitchenTicketEscPosBytes(tx, shouldKickDrawer);
-      const localOk = await tryPrintViaLocalLan(escPosBytes, hostIp);
-      if (localOk) {
-        showToast('Tiket dapur berhasil dicetak.', 'success', 2500);
-        return true;
-      }
-    } catch (err) {
-      console.log('Gagal cetak dapur via LAN lokal, beralih ke Cloud Relay...', err);
-    }
-  }
-
-  // Cek koneksi sebelum fallback cloud
-  if (!navigator.onLine) {
-    showToast('Gagal: Kasir utama tidak terdeteksi di jaringan lokal.', 'warning', 3000);
-    return false;
-  }
-
-  // 3. Jalur Cadangan (Fallback): Cloud Print Relay Firebase
-  const remoteKitchenSessionId = beginPrintSession('Mengirim tiket dapur...');
-  try {
-    const jobId = await dispatchRemotePrintJob({
-      type: 'kitchen',
-      tx: tx,
-      kickDrawer: shouldKickDrawer
-    });
-    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
-    await waitForRemotePrintJob(jobId, 7000);
-    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
-    showToast('Tiket dapur berhasil dicetak.', 'success', 2500);
-    return true;
-  } catch (err) {
-    if (isPrintSessionCancelled(remoteKitchenSessionId)) return false;
-    console.warn('Cloud kitchen print relay note:', err);
-    return await executeDirectLocalKitchenTicket(tx);
-  } finally {
-    endPrintSession(remoteKitchenSessionId);
-  }
+  return await dispatchPrintOperation({
+    type: 'kitchen',
+    tx,
+    kickDrawer: Boolean(shouldKickDrawer),
+    explicitTarget
+  });
 }
 
-// ================= CLOUD REMOTE PRINT LISTENER (DAEMON HOST) =================
+// ================= CLOUD REMOTE PRINT LISTENER (UTAMA & SEKUNDER) =================
 let remotePrintUnsubscribe = null;
-let hostPrintJobQueue = Promise.resolve();
+let localHardwareJobQueue = Promise.resolve();
+const seenRemoteJobIds = new Set();
 
-function enqueueHostPrintTask(taskFn) {
-  const next = hostPrintJobQueue.then(() => taskFn()).catch(err => {
-    console.warn('Host print queue task error:', err);
+function enqueueLocalHardwareTask(taskFn) {
+  const result = localHardwareJobQueue.then(() => taskFn());
+  localHardwareJobQueue = result.catch(err => {
+    console.warn('Local hardware print queue error:', err);
   });
-  hostPrintJobQueue = next;
-  return next;
+  return result;
 }
 
 /**
- * Aktifkan listener di background untuk memproses tugas cetak dari perangkat lain di toko
+ * Aktifkan listener di background untuk memproses tugas cetak dari perangkat lain di toko.
+ * Berjalan di SEMUA perangkat (Kasir Utama maupun Kasir Sekunder yang punya printer BT/USB).
  */
+let lastRemoteListenerStoreId = '';
+
 export function setupRemotePrintHostListener() {
+  if (!state.storeId) {
+    if (remotePrintUnsubscribe) {
+      try { remotePrintUnsubscribe(); } catch (_) {}
+      remotePrintUnsubscribe = null;
+    }
+    lastRemoteListenerStoreId = '';
+    return;
+  }
   if (remotePrintUnsubscribe) {
     try { remotePrintUnsubscribe(); } catch (_) {}
     remotePrintUnsubscribe = null;
   }
 
-  const role = getDevicePrinterMode();
-  if (role !== 'host') {
-    console.log('Perangkat ini disetel sebagai Pelayan, host listener dinonaktifkan.');
-    return;
+  const myId = getDeviceId();
+  if (lastRemoteListenerStoreId !== state.storeId) {
+    lastRemoteListenerStoreId = state.storeId;
+    console.log('Remote Print Worker aktif untuk toko:', state.storeId, 'device:', myId);
   }
 
-  console.log('Mengaktifkan Remote Print Host Listener untuk toko:', state.storeId);
   remotePrintUnsubscribe = listenToRemotePrintJobs((job) => {
-    if (!job || job.status !== 'pending') return;
+    if (!job || !job.id || job.status !== 'pending') return;
+    if (seenRemoteJobIds.has(job.id)) return;
 
-    enqueueHostPrintTask(async () => {
-      console.log('Menerima tugas cetak dari pelayan (terantre):', job.createdByName, job);
-      await updateRemotePrintJobStatus(job.id, 'processing');
+    // 1. Jangan memproses job buatan sendiri
+    if (job.createdBy && job.createdBy === myId) return;
 
+    // 2. Tolak job kedaluwarsa (> ttlMs / 90 detik) agar tidak mencetak struk lama saat bangun tidur
+    const createdMs = Number(job.createdAtMs || (job.createdAt ? new Date(job.createdAt).getTime() : 0));
+    const ttlMs = Number(job.ttlMs || 90000);
+    if (createdMs && (Date.now() - createdMs > ttlMs)) return;
+
+    // 3. Cek apakah job ini ditujukan ke perangkat ini
+    const myRole = getDevicePrinterMode();
+    if (job.targetDeviceId) {
+      if (job.targetDeviceId !== myId) return;
+    } else {
+      // Legacy / untargeted job: hanya Kasir Utama yang boleh mengklaim
+      if (myRole !== 'host') return;
+    }
+
+    seenRemoteJobIds.add(job.id);
+    if (seenRemoteJobIds.size > 200) {
+      const first = seenRemoteJobIds.values().next().value;
+      if (first) seenRemoteJobIds.delete(first);
+    }
+
+    enqueueLocalHardwareTask(async () => {
+      // 4. Klaim atomik via Firestore transaction (mencegah cetak ganda antar banyak perangkat)
+      const claim = await claimRemotePrintJob(job.id);
+      if (!claim || !claim.claimed) {
+        console.log('Job cetak dilewati (sudah diklaim perangkat lain):', job.id, claim?.reason);
+        return;
+      }
+
+      // 5. Jika printer lokal perangkat ini sedang dijeda, laporkan gagal cepat agar pengirim tahu
+      if (isLocalPrinterPaused()) {
+        await updateRemotePrintJobStatus(job.id, 'failed', {
+          error: `Printer di ${getDeviceName()} sedang dijeda.`
+        });
+        return;
+      }
+
+      console.log('Menerima tugas cetak remote (terklaim atomik):', job.createdByName, job.type, job.id);
       try {
         if (job.type === 'receipt' && job.tx) {
           const cfg = state.printerConfig || {};
           const isCash = job.tx.method === 'TUNAI';
           const shouldKick = job.kickDrawer !== undefined ? Boolean(job.kickDrawer) : Boolean(cfg.autoKickDrawer !== false && isCash);
           const ok = await executeDirectLocalPrintReceipt(job.tx, shouldKick, job.forceMethod);
-          if (!ok) throw new Error('Cetak struk gagal di printer host.');
-          showToast(`Mencetak struk dari [${job.createdByName || 'Staf'}]`, 'info', 3000);
+          if (!ok) throw new Error(`Cetak struk gagal di ${getDeviceName()}.`);
+          showToast(`Mencetak struk dari [${job.createdByName || 'Staf'}]`, 'info', 2800);
         } else if (job.type === 'kitchen' && job.tx) {
           const cfg = state.printerConfig || {};
           const isCash = job.tx.method === 'TUNAI';
           const shouldKick = job.kickDrawer !== undefined ? Boolean(job.kickDrawer) : Boolean(cfg.autoKickDrawer !== false && isCash);
           const ok = await executeDirectLocalKitchenTicket(job.tx, shouldKick);
-          if (!ok) throw new Error('Cetak tiket dapur gagal di printer host.');
-          showToast(`Mencetak tiket dapur dari [${job.createdByName || 'Staf'}]`, 'info', 3000);
+          if (!ok) throw new Error(`Cetak tiket dapur gagal di ${getDeviceName()}.`);
+          showToast(`Mencetak tiket dapur dari [${job.createdByName || 'Staf'}]`, 'info', 2800);
         } else if (job.type === 'drawer') {
           const ok = await executeDirectLocalKickDrawer();
-          if (!ok) throw new Error('Tendangan laci gagal di printer host.');
-          showToast(`Buka laci (perintah [${job.createdByName || 'Staf'}])`, 'info', 3000);
+          if (!ok) throw new Error(`Buka laci gagal di ${getDeviceName()}.`);
+          showToast(`Buka laci (perintah [${job.createdByName || 'Staf'}])`, 'info', 2800);
+        } else if (job.type === 'shift_z' && job.shiftSummary) {
+          const ok = await executeDirectLocalShiftZReport(job.shiftSummary);
+          if (!ok) throw new Error(`Cetak Laporan Z gagal di ${getDeviceName()}.`);
+          showToast(`Mencetak Laporan Z dari [${job.createdByName || 'Staf'}]`, 'info', 2800);
         }
 
         await updateRemotePrintJobStatus(job.id, 'completed');
       } catch (err) {
         console.error('Eksekusi remote print job gagal:', err);
-        await updateRemotePrintJobStatus(job.id, 'failed', { error: err.message || 'Gagal cetak' });
+        await updateRemotePrintJobStatus(job.id, 'failed', { error: err?.message || 'Gagal cetak' });
       }
     });
   });
@@ -5176,72 +5603,76 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
 
   const currentRole = getDevicePrinterMode();
 
+  // Jangan panggil start heartbeat/listener/presence berulang-ulang sebelum toko dipilih atau tiap 2.5 detik.
+  if (!skipHeartbeat && state.storeId) {
+    if (!hostHeartbeatTimer) startHostHeartbeatLoop();
+    if (!remotePrintUnsubscribe) setupRemotePrintHostListener();
+    if (!hostPresenceUnsub) setupHostPresenceListener();
+  }
+
+  const topo = getStorePrinterTopology();
+  const localHw = getLocalHardwarePrinterState();
+  const isUsb = (localHw.transportLabel || '').includes('USB') || (localHw.transportLabel || '').includes('WebUSB') || (localHw.transportLabel || '').includes('COM');
+  const localPaused = isLocalPrinterPaused();
+
   if (currentRole === 'host') {
-    // KASIR UTAMA (HOST POS & PRINTER HUB)
-    if (!skipHeartbeat) {
-      if (!hostHeartbeatTimer) startHostHeartbeatLoop();
-      if (!remotePrintUnsubscribe) setupRemotePrintHostListener();
-      if (!hostPresenceUnsub) setupHostPresenceListener();
-    }
-
-    const live = getLivePrinterState();
-    const isUsb = live.transportLabel.includes('USB') || live.transportLabel.includes('WebUSB') || live.transportLabel.includes('COM');
-
     let displayName = 'Kasir Utama';
     let badgeHtml = '<span class="text-stone-500 font-bold text-[11px]">Standby</span>';
     let dotClass = 'w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0';
-    let cardClass = 'bg-stone-50 border border-stone-200 rounded-2xl p-3 flex flex-col gap-2';
-    let roleBadgeText = 'Host Wi-Fi';
-    let roleBadgeClass = 'px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900 font-extrabold text-[10px] shrink-0';
-    let descText = 'Menerima pesanan cetak dari HP staf.';
-    let hardwareLabel = 'Hardware: Standby';
+    let cardClass = 'bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2';
+    let roleBadgeText = isHotspot ? 'Hotspot' : 'Utama';
+    let roleBadgeClass = isHotspot
+      ? 'px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 font-extrabold text-[10px] shrink-0'
+      : 'px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950 font-extrabold text-[10px] shrink-0';
+    let descText = isHotspot
+      ? 'Hotspot HP aktif. Perangkat lain dapat tersambung langsung atau via Cloud.'
+      : 'Menjadi pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.';
+    let hardwareLabel = 'Printer Utama: Standby';
 
-    if (isHotspot) {
-      displayName = 'Kasir (Hotspot)';
-      badgeHtml = '<span class="text-amber-800 font-bold text-[11px]">Hotspot Aktif</span>';
+    if (localPaused) {
+      displayName = 'Utama (Jeda)';
+      badgeHtml = '<span class="text-amber-800 font-bold text-[11px]">Dijeda</span>';
       dotClass = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
       cardClass = 'bg-amber-50 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
-      roleBadgeText = 'Hotspot Aktif';
-      roleBadgeClass = 'px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 font-extrabold text-[10px] shrink-0';
-      descText = 'Hotspot HP aktif. HP Staf dapat tersambung langsung.';
-      hardwareLabel = 'Jalur: Hotspot HP (192.168.43.1)';
-    } else if (live.isConnected) {
-      const uLabel = live.displayName || 'Printer';
-      displayName = isUsb ? `USB: ${uLabel}` : `Printer: ${uLabel}`;
-      badgeHtml = `<span class="text-emerald-700 font-bold text-[11px]">Terhubung (${escapeHtml(uLabel)})</span>`;
-      dotClass = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0';
+      descText = 'Printer lokal sedang dijeda. Perangkat tetap terhubung dan bisa memakai Printer Sekunder yang aktif.';
+      hardwareLabel = 'Printer Utama: Dijeda';
+    } else if (localHw.isConnected) {
+      const uLabel = localHw.displayName || 'Printer';
+      displayName = isUsb ? `Utama: ${uLabel}` : `Utama: ${uLabel}`;
+      badgeHtml = `<span class="text-emerald-700 font-bold text-[11px]">Siap (${escapeHtml(uLabel)})</span>`;
+      dotClass = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
       cardClass = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2';
-      descText = `Terhubung langsung ke ${uLabel} (${live.transportLabel}). Menerima pesanan cetak dari HP staf.`;
-      hardwareLabel = `Hardware: ${uLabel}`;
-    } else if (live.isError) {
-      displayName = live.displayName || 'Printer Terputus';
-      badgeHtml = `<span class="text-rose-700 font-bold text-[11px]">${escapeHtml(live.badgeText || 'Terputus')}</span>`;
+      descText = `Terhubung ke ${uLabel} (${localHw.transportLabel}).${isHotspot ? ' Hotspot aktif.' : ' Siap terima cetak dari semua perangkat.'}`;
+      hardwareLabel = `Printer Utama: ${uLabel}`;
+    } else if (localHw.isError) {
+      displayName = localHw.displayName || 'Printer Terputus';
+      badgeHtml = `<span class="text-rose-700 font-bold text-[11px]">${escapeHtml(localHw.badgeText || 'Terputus')}</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
       cardClass = 'bg-rose-50/70 border border-rose-200 rounded-2xl p-3 flex flex-col gap-2';
-      roleBadgeText = 'Kasir Standby';
+      roleBadgeText = 'Terputus';
       roleBadgeClass = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[10px] shrink-0';
-      descText = `${live.displayName}: ${live.transportLabel}`;
-      hardwareLabel = `Hardware: ${live.transportLabel}`;
-    } else if (live.isPending) {
-      displayName = live.displayName || 'Kasir Utama';
-      badgeHtml = `<span class="text-amber-800 font-bold text-[11px]">${escapeHtml(live.badgeText || 'Standby')}</span>`;
+      descText = `${localHw.displayName}: ${localHw.transportLabel}.`;
+      hardwareLabel = `Printer Utama: ${localHw.transportLabel}`;
+    } else if (localHw.isPending) {
+      displayName = localHw.displayName || 'Kasir Utama';
+      badgeHtml = `<span class="text-amber-800 font-bold text-[11px]">${escapeHtml(localHw.badgeText || 'Standby')}</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
       cardClass = 'bg-amber-50/80 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
-      descText = `${live.transportLabel}.`;
-      hardwareLabel = `Hardware: ${live.displayName}`;
+      descText = `${localHw.transportLabel}.`;
+      hardwareLabel = `Printer Utama: ${localHw.displayName}`;
     }
 
-    const indicatorColor = isHotspot
-      ? 'bg-amber-500'
-      : (live.isConnected ? 'bg-emerald-500 animate-pulse' : (live.isError ? 'bg-rose-500' : (live.isPending ? 'bg-amber-500' : 'bg-stone-400')));
+    const indicatorColor = localHw.isConnected && !localPaused
+      ? 'bg-emerald-500'
+      : (localHw.isError ? 'bg-rose-500' : ((localHw.isPending || localPaused || isHotspot) ? 'bg-amber-500' : 'bg-stone-400'));
     if (headerBadge) headerBadge.className = 'hidden';
     if (headerDot) headerDot.className = dotClass.replace('w-2.5 h-2.5', 'w-2 h-2');
     if (railDot) railDot.className = `pointer-events-none absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white z-10 ${indicatorColor}`;
     if (headerIcon) {
-      headerIcon.textContent = isHotspot ? 'wifi_tethering' : (isUsb && (live.isConnected || live.isError) ? 'usb' : 'print');
-      headerIcon.className = isHotspot
-        ? 'material-symbols-rounded text-sm text-amber-700'
-        : (live.isConnected ? 'material-symbols-rounded text-sm text-emerald-700' : (live.isError ? 'material-symbols-rounded text-sm text-rose-600' : (live.isPending ? 'material-symbols-rounded text-sm text-amber-700' : 'material-symbols-rounded text-sm text-stone-500')));
+      headerIcon.textContent = isHotspot ? 'wifi_tethering' : (isUsb && (localHw.isConnected || localHw.isError) ? 'usb' : 'print');
+      headerIcon.className = (localHw.isConnected && !localPaused)
+        ? 'material-symbols-rounded text-sm text-emerald-700'
+        : (localHw.isError ? 'material-symbols-rounded text-sm text-rose-600' : ((localHw.isPending || localPaused || isHotspot) ? 'material-symbols-rounded text-sm text-amber-700' : 'material-symbols-rounded text-sm text-stone-500'));
     }
     if (headerText) headerText.textContent = displayName;
     if (mobileDot) mobileDot.className = `absolute top-1.5 right-1.5 w-2 h-2 rounded-full border border-white ${indicatorColor}`;
@@ -5272,64 +5703,57 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
       if (typeof window.AndroidBridge.setLocalPosToken === 'function') {
         window.AndroidBridge.setLocalPosToken(posToken);
       }
-      if (!skipHeartbeat) {
-        try { pulseHostPresence(false); } catch (_) {}
-      }
     } else {
       if (localOfflineInfo) localOfflineInfo.classList.add('hidden');
       if (webHostInfo) webHostInfo.classList.remove('hidden');
-      if (!skipHeartbeat) {
-        try { pulseHostPresence(false); } catch (_) {}
-      }
     }
 
     if (localHostIpContainer) localHostIpContainer.classList.add('hidden');
     if (btnTestRelay) btnTestRelay.classList.add('hidden');
 
-    const hardwareSection = document.getElementById('hostHardwareConfigSection');
-    const previewSection = document.getElementById('printerPreviewSection');
-    const submitBtn = document.getElementById('printerModalSubmitBtn');
-    const leftCol = document.getElementById('printerConfigLeftCol');
-    if (hardwareSection) hardwareSection.classList.remove('hidden');
-    if (previewSection) previewSection.classList.remove('hidden');
-    if (submitBtn) submitBtn.classList.remove('hidden');
-    if (leftCol) {
-      leftCol.classList.remove('md:col-span-12', 'max-w-xl', 'mx-auto', 'w-full');
-      leftCol.classList.add('md:col-span-7');
-    }
-
   } else {
-    // HP STAF
-    if (headerBadge) {
-      headerBadge.className = 'hidden';
-    }
-    if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-sky-500 shrink-0';
-    if (railDot) railDot.className = 'absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-sky-500 border border-white';
-    if (headerIcon) {
-      headerIcon.textContent = 'smartphone';
-      headerIcon.className = 'material-symbols-rounded text-sm text-sky-700';
-    }
-    if (headerText) headerText.textContent = 'HP Staf';
-    if (mobileDot) mobileDot.className = 'absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-sky-500';
-
+    // KASIR SEKUNDER (Tetap terhubung ke Printer Utama & boleh memakai/menjeda printer lokal sendiri!)
+    const primaryOnline = Boolean(topo.primary && topo.primary.online);
+    const localReady = isLocalPrinterReady();
+    if (headerBadge) headerBadge.className = 'hidden';
     if (modalBadge) {
-      modalBadge.innerHTML = `<span class="text-sky-700 font-bold text-[11px]">HP Staf</span>`;
+      modalBadge.innerHTML = localPaused
+        ? `<span class="text-amber-800 font-bold text-[11px]">Lokal Dijeda</span>`
+        : (localReady
+          ? `<span class="text-emerald-700 font-bold text-[11px]">Sekunder Siap</span>`
+          : (primaryOnline
+            ? `<span class="text-emerald-700 font-bold text-[11px]">Via Utama</span>`
+            : `<span class="text-amber-800 font-bold text-[11px]">Sekunder</span>`));
     }
 
     if (roleCard) {
-      roleCard.className = 'bg-sky-50 border border-sky-200 rounded-2xl p-3 flex flex-col gap-2';
+      roleCard.className = primaryOnline || localReady
+        ? 'bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2'
+        : 'bg-amber-50/70 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
     }
-    if (roleDot) roleDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0';
-    if (roleTitle) roleTitle.textContent = 'HP Staf';
+    if (roleDot) {
+      roleDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${primaryOnline || localReady ? 'bg-emerald-500' : 'bg-amber-500'}`;
+    }
+    if (roleTitle) roleTitle.textContent = 'Kasir Sekunder';
     if (roleBadge) {
-      roleBadge.textContent = 'Siap';
-      roleBadge.className = 'px-2 py-0.5 rounded-full bg-sky-200/80 text-sky-900 font-extrabold text-[10px] shrink-0';
+      roleBadge.textContent = localReady ? 'Printer Aktif' : (localPaused ? 'Lokal Jeda' : 'Terhubung');
+      roleBadge.className = localReady
+        ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[10px] shrink-0'
+        : (localPaused
+          ? 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px] shrink-0'
+          : 'px-2 py-0.5 rounded-full bg-stone-200 text-stone-800 font-extrabold text-[10px] shrink-0');
     }
     if (roleDesc) {
-      roleDesc.textContent = 'Pesanan dan cetak struk otomatis terkirim ke kasir utama.';
+      roleDesc.textContent = localReady
+        ? 'Printer lokal perangkat ini aktif sebagai Printer Sekunder dan bisa dicetak dari perangkat lain. Tetap terhubung ke Printer Utama.'
+        : (localPaused
+          ? 'Printer lokal sedang dijeda. Perangkat ini tetap terhubung ke jaringan printer toko dan otomatis memakai Printer Utama.'
+          : 'Terhubung ke Printer Utama. Anda juga dapat menyambungkan printer Bluetooth lokal di bawah sebagai Printer Sekunder.');
     }
     if (rolePrinterName) {
-      rolePrinterName.textContent = 'Tersambung ke Kasir';
+      rolePrinterName.textContent = primaryOnline
+        ? `Printer Utama: ${topo.primary.printerName || topo.primary.deviceName}`
+        : 'Menunggu Printer Utama';
     }
 
     const localOfflineInfo = document.getElementById('localOfflineHostInfo');
@@ -5338,41 +5762,52 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (localOfflineInfo) localOfflineInfo.classList.add('hidden');
     if (webHostInfo) webHostInfo.classList.add('hidden');
     if (localHostIpContainer) localHostIpContainer.classList.remove('hidden');
+  }
 
-    // Sembunyikan bagian pengaturan hardware printer & simpan untuk HP Pelayan
-    const hardwareSection = document.getElementById('hostHardwareConfigSection');
-    const previewSection = document.getElementById('printerPreviewSection');
-    const submitBtn = document.getElementById('printerModalSubmitBtn');
-    const leftCol = document.getElementById('printerConfigLeftCol');
-    if (hardwareSection) hardwareSection.classList.add('hidden');
-    if (previewSection) previewSection.classList.add('hidden');
-    if (submitBtn) submitBtn.classList.add('hidden');
-    if (leftCol) {
-      leftCol.classList.remove('md:col-span-7');
-      leftCol.classList.add('md:col-span-12', 'max-w-xl', 'mx-auto', 'w-full');
-    }
+  // PENTING: Selalu tampilkan konfigurasi hardware lokal & pratinjau agar Kasir Sekunder
+  // bisa menyambungkan/menjeda printer Bluetooth sendiri sambil tetap terhubung ke Kasir Utama!
+  const hardwareSection = document.getElementById('hostHardwareConfigSection');
+  const previewSection = document.getElementById('printerPreviewSection');
+  const submitBtn = document.getElementById('printerModalSubmitBtn');
+  const leftCol = document.getElementById('printerConfigLeftCol');
+  if (hardwareSection) hardwareSection.classList.remove('hidden');
+  if (previewSection) previewSection.classList.remove('hidden');
+  if (submitBtn) submitBtn.classList.remove('hidden');
+  if (leftCol) {
+    leftCol.classList.remove('md:col-span-12', 'max-w-xl', 'mx-auto', 'w-full');
+    leftCol.classList.add('md:col-span-7');
+  }
 
-    // Pasang listener status Kasir Utama realtime
-    if (!skipHeartbeat && !hostPresenceUnsub) {
-      setupHostPresenceListener();
-    }
+  // Update label bagian hardware lokal sesuai peran
+  const localTitle = document.getElementById('localPrinterSectionTitle');
+  const localHint = document.getElementById('localPrinterSectionHint');
+  if (localTitle) {
+    localTitle.textContent = currentRole === 'host'
+      ? 'Printer Lokal (Menjadi Printer Utama)'
+      : 'Printer Lokal (Menjadi Printer Sekunder)';
+  }
+  if (localHint) {
+    localHint.textContent = 'Pilih Dipakai atau Jeda kapan saja. Saat dijeda, perangkat ini tetap terhubung ke jaringan printer toko dan bisa mencetak ke printer lain.';
   }
 
   // Update styling tombol toggle peran
   const btnHost = document.getElementById('btnRoleHost');
   const btnPelayan = document.getElementById('btnRolePelayan');
   if (btnHost && btnPelayan) {
-    const base = 'h-9 px-2 rounded-lg text-xs flex items-center justify-center gap-1 transition ';
+    const base = 'h-9 px-2 rounded-lg text-xs flex items-center justify-center gap-1 transition cursor-pointer ';
     if (currentRole === 'host') {
       btnHost.className = base + 'font-black bg-emerald-700 text-white';
-      btnPelayan.className = base + 'font-bold text-stone-600';
+      btnPelayan.className = base + 'font-bold text-stone-600 hover:bg-stone-100';
     } else {
-      btnHost.className = base + 'font-bold text-stone-600';
-      btnPelayan.className = base + 'font-black bg-sky-600 text-white';
+      btnHost.className = base + 'font-bold text-stone-600 hover:bg-stone-100';
+      btnPelayan.className = base + 'font-black bg-emerald-700 text-white';
     }
   }
   syncLivePrinterStatusUI();
   renderActiveHostIdentityUI(lastKnownHostPresence);
+  renderMainPosPrinterStatusStrip();
+  renderStorePrinterNetworkList();
+  renderReceiptPrintTargetBar();
   if (document.getElementById('printerListContainer') && !document.getElementById('printerConfigModal')?.classList.contains('hidden')) {
     renderPrinterList();
   }
@@ -5388,49 +5823,16 @@ export async function testCloudRelayPrint() {
     date: new Date().toISOString(),
     items: [
       { name: 'Tes Koneksi Multi-Device', qty: 1, price: 0, subtotal: 0 },
-      { name: 'Dari: HP Pelayan', qty: 1, price: 0, subtotal: 0 },
-      { name: 'Ke: Printer Kasir Utama', qty: 1, price: 0, subtotal: 0 }
+      { name: `Dari: ${getDeviceName() || 'Perangkat'}`, qty: 1, price: 0, subtotal: 0 },
+      { name: 'Ke: Printer Utama', qty: 1, price: 0, subtotal: 0 }
     ],
     total: 0,
     paid: 0,
     change: 0,
     method: 'TUNAI',
-    cashier: getDeviceName() || 'Pelayan'
+    cashier: getDeviceName() || 'Kasir'
   };
-
-  // 1. Coba via Jaringan Lokal jika ada Host IP
-  let hostIp = state.printerConfig?.localHostIp || localStorage.getItem('aristotle_local_host_ip');
-  if (!hostIp && detectHotspotConnection()) hostIp = '192.168.43.1';
-
-  if (hostIp) {
-    try {
-      showToast('Mengirim tes cetak...', 'info', 2000);
-      const escPosBytes = await buildEscPosBytes(tx, false);
-      const localOk = await tryPrintViaLocalLan(escPosBytes, hostIp);
-      if (localOk) {
-        showToast('Struk tes berhasil dicetak.', 'success', 3000);
-        return true;
-      }
-    } catch (e) {
-      console.log('Local LAN test print bypassed:', e);
-    }
-  }
-
-  // 2. Fallback via Cloud Relay Firebase
-  try {
-    showToast('Mengirim tes cetak via cloud...', 'info', 2000);
-    const jobId = await dispatchRemotePrintJob({
-      type: 'receipt',
-      tx: tx
-    });
-    showToast('Menunggu respon kasir utama...', 'info', 2000);
-    await waitForRemotePrintJob(jobId, 12000);
-    showToast('Struk tes berhasil dicetak.', 'success', 3000);
-    return true;
-  } catch (err) {
-    showToast('Gagal tes cetak: ' + (err.message || 'Kasir utama tidak merespons.'), 'error', 4000);
-    return false;
-  }
+  return await printReceipt(tx, false, null, 'primary');
 }
 
 // Auto-update UI status badge periodically
@@ -5819,12 +6221,12 @@ export async function testPrintReceipt() {
     const cfgKick = state.printerConfig?.autoKickDrawer !== false;
     const shouldKick = autoKickFromModal !== undefined ? autoKickFromModal : cfgKick;
 
-    if (role === 'pelayan') {
-      await printReceipt(sampleTx, shouldKick);
-    } else {
-      showToast('Menguji cetak struk kasir...', 'info', 2000);
-      await executeDirectLocalPrintReceipt(sampleTx, shouldKick);
-    }
+  if (role === 'pelayan') {
+    await printReceipt(sampleTx, shouldKick, null, null);
+  } else {
+    showToast('Menguji cetak struk lokal...', 'info', 2000);
+    await enqueueLocalHardwareTask(() => executeDirectLocalPrintReceipt(sampleTx, shouldKick));
+  }
   } catch (err) {
     console.error('Test receipt error:', err);
     showToast('Gagal tes struk: ' + (err.message || 'Kesalahan sistem'), 'error');
@@ -5852,12 +6254,12 @@ export async function testPrintKitchenTicket() {
     const cfgKick = state.printerConfig?.autoKickDrawer !== false;
     const shouldKick = autoKickFromModal !== undefined ? autoKickFromModal : cfgKick;
 
-    if (role === 'pelayan') {
-      await printKitchenTicket(sampleTx, shouldKick);
-    } else {
-      showToast('Menguji cetak tiket dapur...', 'info', 2000);
-      await executeDirectLocalKitchenTicket(sampleTx, shouldKick);
-    }
+  if (role === 'pelayan') {
+    await printKitchenTicket(sampleTx, shouldKick, null);
+  } else {
+    showToast('Menguji cetak tiket dapur lokal...', 'info', 2000);
+    await enqueueLocalHardwareTask(() => executeDirectLocalKitchenTicket(sampleTx, shouldKick));
+  }
   } catch (err) {
     console.error('Test kitchen ticket error:', err);
     showToast('Gagal tes tiket dapur: ' + (err.message || 'Kesalahan sistem'), 'error');
@@ -5953,6 +6355,7 @@ export function openPrinterConfigModal() {
   updateLiveReceiptPreview();
   updatePrinterUIStatus();
   renderPrinterList();
+  renderStorePrinterNetworkList(true);
   refreshActiveHostIdentity(true);
 
   if (modal) modal.classList.remove('hidden');
@@ -6142,7 +6545,7 @@ export function savePrinterSettings(e) {
   const dividerStyle = document.getElementById('printerDividerStyleSelect')?.value || 'dashed';
   const itemPriceStyle = document.getElementById('printerItemPriceStyleSelect')?.value || 'compact';
 
-  const newConfig = {
+  const baseCfg = {
     paperWidth,
     printMethod,
     autoPrint,
@@ -6167,15 +6570,14 @@ export function savePrinterSettings(e) {
     itemPriceStyle,
     localHostIp: document.getElementById('printerLocalHostIp')?.value.trim() || ''
   };
-
-  if (newConfig.localHostIp) {
-    localStorage.setItem('aristotle_local_host_ip', newConfig.localHostIp);
+  if (baseCfg.localHostIp) {
+    localStorage.setItem('aristotle_local_host_ip', baseCfg.localHostIp);
   } else {
     localStorage.removeItem('aristotle_local_host_ip');
   }
 
-  savePrinterConfig(newConfig);
-  syncSavePrinterConfig(newConfig);
+  savePrinterConfig(baseCfg);
+  syncSavePrinterConfig(baseCfg);
   closePrinterConfigModal();
   showToast('Pengaturan printer & struk berhasil disimpan!', 'success');
 }
@@ -6200,24 +6602,44 @@ export function handleLocalHostIpInput(val) {
   }
 }
 
-// ==================== HOST HEARTBEAT LOOP & STATUS (INDUSTRY POS) ====================
+// ==================== MULTI-DEVICE HEARTBEAT, PRESENCE & TOPOLOGY ====================
 let hostHeartbeatTimer = null;
 let hostPresenceUnsub = null;
+let devicesPresenceUnsub = null;
 let lastKnownHostPresence = null;
+let lastKnownDevicesPresence = {};
+let lastDevicePublishedSig = '';
+let lastDevicePublishedAt = 0;
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.storeId) {
+      try {
+        if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
+        pulseDevicePresence(true);
+        renderMainPosPrinterStatusStrip();
+      } catch (_) {}
+    }
+  });
+}
 
 export function startHostHeartbeatLoop() {
   stopHostHeartbeatLoop();
-  const role = getDevicePrinterMode();
-  if (role !== 'host') return;
+  if (!state.storeId) return;
 
-  pulseHostPresence(true);
+  if (getDevicePrinterMode() === 'host') {
+    pulseHostPresence(true);
+  }
+  pulseDevicePresence(true);
+
   hostHeartbeatTimer = setInterval(() => {
+    if (!state.storeId) return;
     if (getDevicePrinterMode() === 'host') {
-      pulseHostPresence();
-    } else {
-      stopHostHeartbeatLoop();
+      pulseHostPresence(false);
     }
-  }, 30000);
+    pulseDevicePresence(false);
+    renderMainPosPrinterStatusStrip();
+  }, 25000);
 }
 
 export function stopHostHeartbeatLoop() {
@@ -6227,29 +6649,39 @@ export function stopHostHeartbeatLoop() {
   }
 }
 
+export function startDevicePresenceLifecycle() {
+  if (!state.storeId) return;
+  startHostHeartbeatLoop();
+  setupHostPresenceListener();
+  setupRemotePrintHostListener();
+  renderMainPosPrinterStatusStrip();
+}
+
 let lastPublishedSignature = '';
 let lastPublishedTime = 0;
 
-export function getLivePrinterState() {
-  const role = getDevicePrinterMode();
+/**
+ * Status hardware printer fisik milik PERANGKAT INI (terlepas dari peran host/sekunder).
+ */
+export function getLocalHardwarePrinterState() {
   const list = getPrinterList();
   const activeReceipt = list.find(p => p && p.enabled && Array.isArray(p.roles) && p.roles.includes('receipt'))
     || list.find(p => p && p.enabled)
     || list[0];
 
-  if (role === 'pelayan') {
-    const now = Date.now();
-    const online = Boolean(lastKnownHostPresence && lastKnownHostPresence.updatedAt && (now - lastKnownHostPresence.updatedAt < 90000));
-    const hostPrinter = lastKnownHostPresence?.printerName || lastKnownHostPresence?.model || '';
+  if (list.length > 0 && isLocalPrinterPaused()) {
+    const first = list[0];
     return {
-      status: online ? 'remote' : 'remote_offline',
-      isConnected: online,
-      isPending: false,
-      isError: !online,
-      displayName: online ? (hostPrinter || 'Kasir Utama Aktif') : 'Menunggu Kasir Utama',
-      hardwareName: '',
-      transportLabel: online ? (lastKnownHostPresence?.appShortLabel || 'Kasir Utama') : 'HP Staf',
-      entryId: null
+      status: 'paused',
+      badgeText: 'Dijeda',
+      isConnected: false,
+      isPending: true,
+      isError: false,
+      isPaused: true,
+      displayName: first?.name || 'Printer Lokal',
+      hardwareName: first?.hardwareName && first.hardwareName !== first.name ? first.hardwareName : '',
+      transportLabel: 'Dijeda • tetap terhubung ke jaringan printer toko',
+      entryId: first?.id || null
     };
   }
 
@@ -6518,41 +6950,96 @@ export function getLivePrinterState() {
   };
 }
 
+export function getLivePrinterState() {
+  const role = getDevicePrinterMode();
+  const localHw = getLocalHardwarePrinterState();
+  if (role === 'pelayan') {
+    const topo = getStorePrinterTopology();
+    if (localHw.isConnected && !localHw.isPaused) {
+      return {
+        ...localHw,
+        transportLabel: `${localHw.transportLabel} • Sekunder`
+      };
+    }
+    const primaryOnline = Boolean(topo.primary && topo.primary.online);
+    return {
+      status: primaryOnline ? 'remote' : (localHw.isPaused ? 'paused' : 'remote_offline'),
+      badgeText: primaryOnline ? 'Via Utama' : (localHw.isPaused ? 'Lokal Jeda' : 'Menunggu'),
+      isConnected: primaryOnline,
+      isPending: !primaryOnline && localHw.isPaused,
+      isError: !primaryOnline && !localHw.isPaused,
+      isPaused: localHw.isPaused || false,
+      displayName: primaryOnline
+        ? (topo.primary.printerName || topo.primary.deviceName || 'Kasir Utama')
+        : (localHw.isPaused ? `${localHw.displayName} (Jeda)` : 'Menunggu Kasir Utama'),
+      hardwareName: primaryOnline ? (topo.primary.printerTransport || '') : (localHw.hardwareName || ''),
+      transportLabel: primaryOnline
+        ? `Printer Utama • ${topo.primary.appShortLabel || 'Kasir Utama'}`
+        : (localHw.isPaused ? 'Dijeda • tetap terhubung ke toko' : 'Kasir Sekunder'),
+      entryId: localHw.entryId || null
+    };
+  }
+  return localHw;
+}
+
 export function syncLivePrinterStatusUI() {
-  const live = getLivePrinterState();
+  const topo = getStorePrinterTopology();
+  const live = getLocalHardwarePrinterState();
   const isOk = live.isConnected;
   const isWarn = live.isPending;
   const isErr = live.isError;
 
-  // 1. Pill status live di Header Desktop / Tablet
+  // 1. Pill status live di Header Desktop / Tablet (tampilkan ringkas Utama + Sekunder)
   const deskBtn = document.getElementById('desktopLivePrinterBtn');
   const deskDot = document.getElementById('desktopLivePrinterDot');
   const deskIcon = document.getElementById('desktopLivePrinterIcon');
   const deskText = document.getElementById('desktopLivePrinterText');
+  const primary = topo.primary;
+  const primaryReady = Boolean(primary && primary.online && primary.canPrint);
+  const activeSec = topo.activeSecondaries || [];
+  const secCount = activeSec.length;
+  const anyReady = primaryReady || secCount > 0;
+  const anyPaused = Boolean((primary && primary.printerPaused) || (topo.secondaries || []).some(s => s.printerPaused));
+
   if (deskBtn && deskDot && deskIcon && deskText) {
-    deskBtn.className = isOk
-      ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/90 text-xs font-bold text-emerald-950 shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[175px] lg:max-w-[235px]'
-      : (isWarn
-        ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-amber-50 hover:bg-amber-100 border border-amber-200/90 text-xs font-bold text-amber-950 shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[175px] lg:max-w-[235px]'
-        : (isErr
-          ? 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-rose-50 hover:bg-rose-100 border border-rose-200/90 text-xs font-bold text-rose-950 shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[175px] lg:max-w-[235px]'
-          : 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-stone-100 hover:bg-stone-200/80 border border-stone-200/90 text-xs font-bold text-stone-700 shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[175px] lg:max-w-[235px]'));
-    deskDot.className = isOk
-      ? 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0'
-      : (isWarn ? 'w-2 h-2 rounded-full bg-amber-500 shrink-0' : (isErr ? 'w-2 h-2 rounded-full bg-rose-500 shrink-0' : 'w-2 h-2 rounded-full bg-stone-400 shrink-0'));
-    deskIcon.textContent = live.status === 'remote' || live.status === 'remote_offline' ? 'smartphone' : 'print';
-    deskIcon.className = isOk
+    const clsBase = 'flex items-center gap-1.5 px-3 py-1.5 rounded-2xl border text-xs font-bold shadow-2xs transition active:scale-95 cursor-pointer min-w-0 max-w-[240px] lg:max-w-[330px] ';
+    deskBtn.className = anyReady
+      ? clsBase + 'bg-emerald-50 hover:bg-emerald-100 border-emerald-200/90 text-emerald-950'
+      : (anyPaused
+        ? clsBase + 'bg-amber-50 hover:bg-amber-100 border-amber-200/90 text-amber-950'
+        : clsBase + 'bg-stone-100 hover:bg-stone-200/80 border-stone-200/90 text-stone-700');
+    deskDot.className = anyReady
+      ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'
+      : (anyPaused ? 'w-2 h-2 rounded-full bg-amber-500 shrink-0' : 'w-2 h-2 rounded-full bg-stone-400 shrink-0');
+    deskIcon.textContent = primary?.printerTransport?.includes('USB') ? 'usb' : (anyReady ? 'print' : 'print_disabled');
+    deskIcon.className = anyReady
       ? 'material-symbols-rounded text-sm text-emerald-700 shrink-0'
-      : (isWarn ? 'material-symbols-rounded text-sm text-amber-700 shrink-0' : (isErr ? 'material-symbols-rounded text-sm text-rose-700 shrink-0' : 'material-symbols-rounded text-sm text-stone-500 shrink-0'));
-    deskText.textContent = live.displayName;
-    const tipMeta = [live.hardwareName ? `Model ${live.hardwareName}` : '', live.transportLabel].filter(Boolean).join(' • ');
-    deskBtn.setAttribute('data-tooltip', tipMeta ? `${live.displayName} (${tipMeta})` : live.displayName);
+      : (anyPaused ? 'material-symbols-rounded text-sm text-amber-700 shrink-0' : 'material-symbols-rounded text-sm text-stone-500 shrink-0');
+
+    const pShort = primary
+      ? (primaryReady ? `Utama: ${primary.shortName}` : (primary.printerPaused ? 'Utama: Jeda' : 'Utama: Standby'))
+      : 'Utama: -';
+    const sShort = secCount > 0
+      ? ` • Sekunder: ${secCount === 1 ? activeSec[0].shortName : `${secCount} aktif`}`
+      : ((topo.secondaries || []).some(s => s.printerPaused) ? ' • Sekunder: Jeda' : '');
+    deskText.textContent = `${pShort}${sShort}`;
+    const tipLines = [
+      `Peran perangkat ini: ${topo.myRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'}`,
+      primary ? `Printer Utama: ${primary.printerName || primary.deviceName} (${primary.statusLabel})` : 'Printer Utama: Belum aktif',
+      secCount > 0 ? `Printer Sekunder: ${activeSec.map(s => `${s.printerName || s.deviceName} (${s.statusLabel})`).join(', ')}` : 'Printer Sekunder: Tidak ada aktif'
+    ];
+    deskBtn.setAttribute('data-tooltip', tipLines.join(' | '));
   }
 
   // Tooltip Rail Desktop & Header Mobile
   const tipFull = `${live.displayName} (${live.transportLabel})`;
   const mobileBtn = document.getElementById('mobileHeaderPrinterBtn');
   const railBtn = document.getElementById('railPrinterBtn');
+  const mobileDot = document.getElementById('mobileHeaderPrinterDot');
+  const railDot = document.getElementById('railPrinterDot');
+  const dotClr = anyReady ? 'bg-emerald-500' : (anyPaused ? 'bg-amber-500' : 'bg-rose-400');
+  if (mobileDot) mobileDot.className = `absolute top-1.5 right-1.5 w-2 h-2 rounded-full border border-white ${dotClr}`;
+  if (railDot) railDot.className = `pointer-events-none absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white z-10 ${dotClr}`;
   if (mobileBtn) mobileBtn.setAttribute('data-tooltip', tipFull);
   if (railBtn) railBtn.setAttribute('data-tooltip', tipFull);
 
@@ -6750,8 +7237,16 @@ export function getCurrentDeviceIdentitySnapshot() {
     appVersion: env.appVersion ? env.appVersion.replace(/^v/, '') : '',
     osBrowser: env.osBrowser || '',
     printerName,
+    printerHardware: getLocalHardwarePrinterState().hardwareName || '',
+    printerTransport: getLocalHardwareTransportLabel(),
+    hasLocalPrinter: hasLocalPrinterConfigured(),
+    localPrinterEnabled: hasLocalPrinterConfigured() && !isLocalPrinterPaused(),
+    localPrinterReady: isLocalPrinterReady(),
+    printerPaused: isLocalPrinterPaused(),
+    localPrinterRoles: Array.from(new Set(getPrinterList().filter(p => p && p.enabled).flatMap(p => Array.isArray(p.roles) ? p.roles : []))),
     ip: hostIp,
     isReady: isLocalPrinterReady(),
+    claimedAt: localHostClaimedAt || 0,
     updatedAt: Date.now()
   };
 }
@@ -6782,10 +7277,10 @@ export function renderActiveHostIdentityUI(cloudData = lastKnownHostPresence) {
   const hostAppText = document.getElementById('cloudMainHostAppText');
 
   if (localModeBadge) {
-    localModeBadge.textContent = local.roleMode === 'host' ? 'Kasir Utama' : 'HP Staf';
+    localModeBadge.textContent = local.roleMode === 'host' ? 'Kasir Utama' : 'Kasir Sekunder';
     localModeBadge.className = local.roleMode === 'host'
       ? 'px-1.5 py-px rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0'
-      : 'px-1.5 py-px rounded bg-sky-100 text-sky-900 text-[9.5px] font-black shrink-0';
+      : 'px-1.5 py-px rounded bg-stone-200 text-stone-800 text-[9.5px] font-black shrink-0';
   }
   if (localUserText) {
     localUserText.textContent = local.shiftCashier ? `${local.operatorName} • Shift ${local.shiftCashier}` : local.operatorName;
@@ -6910,11 +7405,20 @@ export async function refreshActiveHostIdentity(silent = false) {
     return lastKnownHostPresence;
   }
   try {
-    const fresh = await fetchHostPresenceDirect();
+    const [fresh, freshDevices] = await Promise.all([
+      fetchHostPresenceDirect(),
+      fetchDevicesPresenceDirect()
+    ]);
     if (fresh !== undefined) {
       lastKnownHostPresence = fresh;
     }
+    if (freshDevices && typeof freshDevices === 'object') {
+      lastKnownDevicesPresence = freshDevices;
+    }
     renderActiveHostIdentityUI(lastKnownHostPresence);
+    renderMainPosPrinterStatusStrip();
+    renderStorePrinterNetworkList();
+    renderReceiptPrintTargetBar();
     if (getDevicePrinterMode() === 'pelayan') {
       renderPelayanConnectionStatus(lastKnownHostPresence);
     }
@@ -6935,10 +7439,46 @@ export async function refreshActiveHostIdentity(silent = false) {
 }
 
 export function syncHostIdentityOnChange() {
-  if (getDevicePrinterMode() === 'host' && state.storeId) {
-    pulseHostPresence(false);
+  if (state.storeId) {
+    if (getDevicePrinterMode() === 'host') pulseHostPresence(false);
+    pulseDevicePresence(false);
   }
   renderActiveHostIdentityUI(lastKnownHostPresence);
+  renderMainPosPrinterStatusStrip();
+}
+
+export function pulseDevicePresence(force = false) {
+  if (!state.storeId) return;
+  const snap = getCurrentDeviceIdentitySnapshot();
+  const sig = [
+    snap.deviceId,
+    snap.roleMode,
+    snap.operatorName,
+    snap.appPlatform,
+    snap.printerName,
+    snap.printerTransport,
+    snap.hasLocalPrinter ? '1' : '0',
+    snap.printerPaused ? '1' : '0',
+    snap.localPrinterReady ? '1' : '0',
+    snap.ip
+  ].join('|');
+
+  const now = Date.now();
+  if (!force && sig === lastDevicePublishedSig && (now - lastDevicePublishedAt < 45000)) {
+    return;
+  }
+  lastDevicePublishedSig = sig;
+  lastDevicePublishedAt = now;
+
+  // Perbarui cache lokal langsung agar UI instan tanpa menunggu snapshot cloud
+  lastKnownDevicesPresence = {
+    ...(lastKnownDevicesPresence || {}),
+    [snap.deviceId]: { ...snap, updatedAt: now }
+  };
+
+  try {
+    syncPublishDevicePresence(snap);
+  } catch (_) {}
 }
 
 export function pulseHostPresence(force = false) {
@@ -6949,6 +7489,9 @@ export function pulseHostPresence(force = false) {
   const sig = [
     identity.ip,
     identity.printerName,
+    identity.printerTransport,
+    identity.printerPaused ? '1' : '0',
+    identity.isReady ? '1' : '0',
     identity.deviceId,
     identity.operatorRole,
     identity.operatorName,
@@ -6959,8 +7502,7 @@ export function pulseHostPresence(force = false) {
   ].join('|');
 
   const now = Date.now();
-  // Hemat kuota Firestore & cegah DOM churn: hanya kirim jika ada perubahan status/akun/aplikasi atau lewat 60 detik
-  if (!force && sig === lastPublishedSignature && (now - lastPublishedTime < 60000)) {
+  if (!force && sig === lastPublishedSignature && (now - lastPublishedTime < 45000)) {
     return;
   }
 
@@ -6968,13 +7510,457 @@ export function pulseHostPresence(force = false) {
   lastPublishedTime = now;
 
   try {
-    syncPublishHostPresence(identity.ip, identity.printerName, true, identity);
+    syncPublishHostPresence(identity.ip, identity.printerName, identity.isReady, identity);
   } catch (_) {}
   renderActiveHostIdentityUI(lastKnownHostPresence);
 }
 
+/**
+ * Topologi Jaringan Printer Toko Live: 1 Printer Utama + N Printer Sekunder.
+ */
+function shortPrinterLabel(name, max = 14) {
+  const s = String(name || 'Printer').trim();
+  if (s.length <= max) return s;
+  return s.slice(0, max - 1) + '…';
+}
+
+function buildDeviceNode(raw, isSelf, isPrimary) {
+  const now = Date.now();
+  const updatedAt = Number(raw?.updatedAt || 0);
+  const online = isSelf ? true : Boolean(updatedAt && (now - updatedAt < 90000) && !raw?.releasedAt);
+  const hasPrinter = Boolean(raw?.hasLocalPrinter || (raw?.printerName && !/standby/i.test(raw.printerName)));
+  const paused = Boolean(raw?.printerPaused);
+  const ready = Boolean(raw?.localPrinterReady ?? raw?.isReady);
+  const canPrint = online && !paused && (ready || (hasPrinter && raw?.appPlatform === 'android-app'));
+
+  let statusKey = 'offline';
+  let statusLabel = 'Offline';
+  if (!online) {
+    statusKey = 'offline';
+    statusLabel = 'Offline';
+  } else if (paused) {
+    statusKey = 'paused';
+    statusLabel = 'Dijeda';
+  } else if (ready) {
+    statusKey = 'ready';
+    statusLabel = 'Siap';
+  } else if (hasPrinter) {
+    statusKey = 'standby';
+    statusLabel = 'Standby';
+  } else {
+    statusKey = 'no_printer';
+    statusLabel = 'Tanpa Printer';
+  }
+
+  const pName = hasPrinter
+    ? (raw?.printerName || 'Printer')
+    : 'Belum ada printer';
+  const transport = raw?.printerTransport || '';
+  return {
+    deviceId: raw?.deviceId || '',
+    deviceName: raw?.deviceName || 'Perangkat POS',
+    operatorName: raw?.operatorName || '',
+    appPlatform: raw?.appPlatform || '',
+    appShortLabel: raw?.appShortLabel || raw?.appLabel || raw?.deviceName || 'POS',
+    ip: raw?.ip || '',
+    printerName: pName,
+    shortName: hasPrinter ? shortPrinterLabel(pName) : 'Belum ada',
+    printerTransport: transport,
+    hasLocalPrinter: hasPrinter,
+    printerPaused: paused,
+    ready,
+    canPrint,
+    online,
+    isSelf,
+    isPrimary,
+    statusKey,
+    statusLabel,
+    updatedAt
+  };
+}
+
+export function getStorePrinterTopology() {
+  const myId = getDeviceId();
+  const myRole = getDevicePrinterMode();
+  const selfSnap = getCurrentDeviceIdentitySnapshot();
+  const now = Date.now();
+  const rawDevices = { ...(lastKnownDevicesPresence || {}) };
+  rawDevices[myId] = { ...selfSnap, updatedAt: now };
+
+  // Tentukan perangkat mana yang menjadi Kasir Utama (Primary)
+  let primaryDeviceId = '';
+  const hostDoc = lastKnownHostPresence;
+  const hostDocFresh = Boolean(hostDoc && hostDoc.deviceId && hostDoc.updatedAt && (now - Number(hostDoc.updatedAt) < 90000) && !hostDoc.releasedAt);
+  if (hostDocFresh) {
+    primaryDeviceId = hostDoc.deviceId;
+  } else if (myRole === 'host') {
+    primaryDeviceId = myId;
+  } else if (hostDoc && hostDoc.deviceId) {
+    primaryDeviceId = hostDoc.deviceId;
+  }
+
+  const allNodes = [];
+  const seenIds = new Set();
+
+  if (primaryDeviceId) {
+    const rawPrimary = rawDevices[primaryDeviceId]
+      ? { ...(hostDoc && hostDoc.deviceId === primaryDeviceId ? hostDoc : {}), ...rawDevices[primaryDeviceId] }
+      : (hostDoc && hostDoc.deviceId === primaryDeviceId ? hostDoc : null);
+    if (rawPrimary) {
+      allNodes.push(buildDeviceNode(rawPrimary, primaryDeviceId === myId, true));
+      seenIds.add(primaryDeviceId);
+    }
+  }
+
+  Object.keys(rawDevices).forEach((id) => {
+    if (seenIds.has(id)) return;
+    const d = rawDevices[id];
+    if (!d) return;
+    // Buang perangkat mati > 24 jam agar daftar tidak penuh sampah
+    if (id !== myId && d.updatedAt && (now - Number(d.updatedAt) > 24 * 60 * 60 * 1000)) return;
+    allNodes.push(buildDeviceNode(d, id === myId, false));
+    seenIds.add(id);
+  });
+
+  const primary = allNodes.find(n => n.isPrimary) || null;
+  const secondaries = allNodes.filter(n => !n.isPrimary && (n.hasLocalPrinter || n.printerPaused || (n.online && n.deviceId)));
+  const printerSecondaries = allNodes.filter(n => !n.isPrimary && (n.hasLocalPrinter || n.printerPaused));
+  const activeSecondaries = printerSecondaries.filter(n => n.online && !n.printerPaused && n.canPrint);
+  const selectedTarget = getSelectedPrintTarget();
+  const candidates = resolvePrintTargetCandidates(selectedTarget, {
+    myDeviceId: myId,
+    myRole,
+    primary,
+    secondaries: printerSecondaries,
+    activeSecondaries,
+    allNodes,
+    selectedTarget
+  });
+
+  return {
+    myDeviceId: myId,
+    myRole,
+    primary,
+    secondaries: printerSecondaries,
+    allSecondaries: secondaries,
+    activeSecondaries,
+    allNodes,
+    selectedTarget,
+    resolvedTarget: candidates[0] || null
+  };
+}
+
+export function describePrintTarget(target, topo = null) {
+  const t = topo || getStorePrinterTopology();
+  const pref = target || t.selectedTarget || 'auto';
+  if (pref === 'primary') {
+    return t.primary ? `Utama: ${t.primary.shortName}` : 'Printer Utama';
+  }
+  if (pref.startsWith('device:')) {
+    const id = pref.slice(7);
+    const node = t.allNodes.find(n => n.deviceId === id);
+    if (node) {
+      return `${node.isPrimary ? 'Utama' : 'Sekunder'}: ${node.shortName}${node.printerPaused ? ' (Jeda)' : ''}`;
+    }
+    return 'Perangkat Pilihan';
+  }
+  if (t.resolvedTarget) {
+    return `Otomatis (${t.resolvedTarget.isPrimary ? 'Utama' : 'Sekunder'}: ${t.resolvedTarget.shortName})`;
+  }
+  return 'Otomatis (Utama, cadangan Sekunder)';
+}
+
+/**
+ * Strip status Printer Utama & Sekunder di halaman utama POS (#posPrinterStatusStrip).
+ */
+export function renderMainPosPrinterStatusStrip() {
+  const strip = document.getElementById('posPrinterStatusStrip');
+  if (!strip) return;
+
+  const topo = getStorePrinterTopology();
+  const roleBadge = document.getElementById('posStripRoleBadge');
+  const primaryDot = document.getElementById('posStripPrimaryDot');
+  const primaryText = document.getElementById('posStripPrimaryText');
+  const secDot = document.getElementById('posStripSecondaryDot');
+  const secText = document.getElementById('posStripSecondaryText');
+  const targetText = document.getElementById('posStripTargetText');
+
+  if (roleBadge) {
+    roleBadge.textContent = topo.myRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder';
+    roleBadge.className = topo.myRole === 'host'
+      ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black shrink-0 whitespace-nowrap'
+      : 'px-2 py-0.5 rounded-full bg-stone-200 text-stone-800 text-[10px] font-black shrink-0 whitespace-nowrap';
+  }
+
+  const p = topo.primary;
+  if (primaryDot && primaryText) {
+    if (!p) {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-stone-400 shrink-0';
+      primaryText.textContent = 'Belum ada';
+    } else if (!p.online) {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-rose-500 shrink-0';
+      primaryText.textContent = `${p.shortName} (Offline)`;
+    } else if (p.printerPaused) {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+      primaryText.textContent = `${p.shortName} (Jeda)`;
+    } else if (!p.hasLocalPrinter) {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-stone-400 shrink-0';
+      primaryText.textContent = 'Belum ada printer';
+    } else if (p.ready) {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+      primaryText.textContent = `${p.shortName}${p.printerTransport ? ' • ' + p.printerTransport : ''}`;
+    } else {
+      primaryDot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+      primaryText.textContent = `${p.shortName} (${p.statusLabel})`;
+    }
+  }
+
+  const secs = topo.secondaries || [];
+  const onlineSecs = secs.filter(s => s.online);
+  const readySecs = topo.activeSecondaries || [];
+  if (secDot && secText) {
+    if (readySecs.length > 0) {
+      secDot.className = 'w-2 h-2 rounded-full bg-emerald-500 shrink-0';
+      const first = readySecs[0];
+      secText.textContent = readySecs.length === 1
+        ? `${first.shortName}${first.printerTransport ? ' • ' + first.printerTransport : ''}`
+        : `${first.shortName} +${readySecs.length - 1}`;
+    } else if (onlineSecs.some(s => s.printerPaused)) {
+      secDot.className = 'w-2 h-2 rounded-full bg-amber-500 shrink-0';
+      const firstP = onlineSecs.find(s => s.printerPaused);
+      secText.textContent = `${firstP.shortName} (Jeda)`;
+    } else if (secs.length > 0) {
+      secDot.className = 'w-2 h-2 rounded-full bg-stone-400 shrink-0';
+      secText.textContent = `${secs[0].shortName} (Offline)`;
+    } else {
+      secDot.className = 'w-2 h-2 rounded-full bg-stone-300 shrink-0';
+      secText.textContent = 'Belum ada';
+    }
+  }
+
+  if (targetText) {
+    targetText.textContent = describePrintTarget(topo.selectedTarget, topo);
+  }
+}
+
+let lastNetworkSelectSig = '';
+let lastNetworkListHtml = '';
+let lastReceiptTargetSig = '';
+
+/**
+ * Daftar Jaringan Printer Toko di dalam #printerConfigModal.
+ * Menggunakan diff cache agar tidak pernah me-rewrite DOM / menutup dropdown yang sedang dibuka.
+ */
+export function renderStorePrinterNetworkList(force = false) {
+  const modal = document.getElementById('printerConfigModal');
+  if (!force && (!modal || modal.classList.contains('hidden'))) return;
+
+  const container = document.getElementById('storePrinterNetworkList');
+  const selectEl = document.getElementById('defaultPrintTargetSelect');
+  const topo = getStorePrinterTopology();
+
+  if (selectEl) {
+    const isMenuOpen = Boolean(selectEl._m3Wrapper?.querySelector('.m3-select-menu:not(.hidden)'));
+    const isFocused = document.activeElement === selectEl;
+    if (force || (!isMenuOpen && !isFocused)) {
+      const opts = [
+        { value: 'auto', label: 'Otomatis (Utama, cadangan Sekunder)' },
+        { value: 'primary', label: topo.primary && topo.primary.hasLocalPrinter ? `Selalu Printer Utama (${topo.primary.printerName})` : 'Selalu Printer Utama' }
+      ];
+      topo.allNodes.forEach(n => {
+        if (!n.isPrimary && (n.hasLocalPrinter || n.printerPaused)) {
+          const suffix = n.isSelf ? ' • Perangkat Ini' : '';
+          opts.push({
+            value: `device:${n.deviceId}`,
+            label: `Sekunder: ${n.printerName}${suffix} (${n.statusLabel})`
+          });
+        }
+      });
+      const desired = topo.selectedTarget || 'auto';
+      const sig = desired + '|' + opts.map(o => `${o.value}=${o.label}`).join(';');
+      if (force || sig !== lastNetworkSelectSig) {
+        lastNetworkSelectSig = sig;
+        selectEl.innerHTML = opts.map(o => `<option value="${escapeHtml(o.value)}"${o.value === desired ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+        try { syncCustomSelect(selectEl); } catch (_) {}
+      }
+    }
+  }
+
+  if (!container) return;
+  const printableNodes = topo.allNodes.filter(n => n.isPrimary || n.hasLocalPrinter || n.printerPaused || n.online);
+  let nextHtml = '';
+  if (printableNodes.length === 0) {
+    nextHtml = '<p class="text-[11px] text-stone-500 text-center py-2">Belum ada perangkat printer lain terdeteksi di toko ini.</p>';
+  } else {
+    nextHtml = printableNodes.map(n => {
+      const isSelected = topo.selectedTarget === (n.isPrimary ? 'primary' : `device:${n.deviceId}`);
+      const dotCls = n.statusKey === 'ready'
+        ? 'bg-emerald-500'
+        : (n.statusKey === 'paused' || n.statusKey === 'standby' ? 'bg-amber-500' : (n.statusKey === 'offline' ? 'bg-rose-500' : 'bg-stone-300'));
+      const tierBadge = n.isPrimary
+        ? '<span class="px-1.5 py-px rounded-full bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0">Utama</span>'
+        : (n.hasLocalPrinter || n.printerPaused
+          ? '<span class="px-1.5 py-px rounded-full bg-stone-200 text-stone-800 text-[9.5px] font-black shrink-0">Sekunder</span>'
+          : '<span class="px-1.5 py-px rounded-full bg-stone-100 text-stone-600 text-[9.5px] font-bold shrink-0">Staf</span>');
+      const stateBadgeCls = n.statusKey === 'ready'
+        ? 'bg-emerald-100 text-emerald-900'
+        : (n.statusKey === 'paused' || n.statusKey === 'standby' ? 'bg-amber-100 text-amber-900' : (n.statusKey === 'offline' ? 'bg-rose-100 text-rose-800' : 'bg-stone-100 text-stone-500'));
+      const iconName = (n.printerTransport || '').includes('USB') ? 'usb' : ((n.printerTransport || '').includes('Bluetooth') ? 'bluetooth' : 'devices');
+      const targetValue = n.isPrimary ? 'primary' : `device:${n.deviceId}`;
+      const canPick = n.isPrimary || n.hasLocalPrinter || n.printerPaused;
+      const jsId = String(n.deviceId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+
+      return `
+      <div class="p-2.5 rounded-xl bg-white border ${isSelected ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-stone-200/90'} flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 min-w-0">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <div class="w-8 h-8 rounded-lg ${n.statusKey === 'ready' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-stone-100 text-stone-600 border border-stone-200'} flex items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-base">${iconName}</span>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
+              <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
+              <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(n.printerName || n.deviceName)}</p>
+              ${tierBadge}
+              ${n.isSelf ? '<span class="text-[9.5px] font-bold text-stone-500">(Ini)</span>' : ''}
+            </div>
+            <p class="text-[10.5px] text-stone-500 truncate mt-0.5">${escapeHtml([n.deviceName, n.printerTransport || n.appShortLabel].filter(Boolean).join(' • '))}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="px-2 py-0.5 rounded-full text-[9.5px] font-black max-w-[90px] truncate ${stateBadgeCls}">${escapeHtml(n.statusLabel)}</span>
+          ${canPick ? `
+            <button type="button" onclick="KasirApp.setSelectedPrintTarget('${escapeHtml(targetValue)}')"
+              class="px-2 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'}">
+              ${isSelected ? 'Dipilih' : 'Pilih'}
+            </button>
+            <button type="button" onclick="KasirApp.testSpecificNetworkPrinter('${jsId}')"
+              class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-stone-100 hover:bg-emerald-50 text-stone-700 hover:text-emerald-800 border border-stone-200 transition cursor-pointer">
+              Tes
+            </button>
+          ` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  }
+  if (force || nextHtml !== lastNetworkListHtml || container.innerHTML.trim() === '') {
+    lastNetworkListHtml = nextHtml;
+    container.innerHTML = nextHtml;
+  }
+}
+
+export async function testSpecificNetworkPrinter(deviceId) {
+  playClick('tap');
+  const topo = getStorePrinterTopology();
+  const node = topo.allNodes.find(n => n.deviceId === deviceId);
+  if (!node) {
+    showToast('Perangkat printer tidak ditemukan.', 'warning');
+    return false;
+  }
+  const sampleTx = {
+    ...getSampleTxData(),
+    id: 'TES-' + Math.floor(1000 + Math.random() * 9000),
+    orderName: `TES ${node.isPrimary ? 'UTAMA' : 'SEKUNDER'}`
+  };
+  return await printReceipt(sampleTx, false, null, `device:${deviceId}`);
+}
+
+export function renderReceiptPrintTargetBar(force = false) {
+  const modal = document.getElementById('receiptModal');
+  if (!force && (!modal || modal.classList.contains('hidden'))) return;
+  const sel = document.getElementById('receiptPrintTargetSelect');
+  if (!sel) return;
+  const isMenuOpen = Boolean(sel._m3Wrapper?.querySelector('.m3-select-menu:not(.hidden)'));
+  if (!force && (isMenuOpen || document.activeElement === sel)) return;
+  const topo = getStorePrinterTopology();
+  const opts = [
+    { value: 'auto', label: `Otomatis (${topo.resolvedTarget && topo.resolvedTarget.hasLocalPrinter ? (topo.resolvedTarget.isPrimary ? 'Utama: ' : 'Sekunder: ') + topo.resolvedTarget.shortName : 'Cek Printer'})` }
+  ];
+  if (topo.primary) {
+    opts.push({ value: 'primary', label: `Utama: ${topo.primary.shortName} (${topo.primary.statusLabel})` });
+  }
+  topo.allNodes.forEach(n => {
+    if (!n.isPrimary && (n.hasLocalPrinter || n.printerPaused)) {
+      opts.push({ value: `device:${n.deviceId}`, label: `Sekunder: ${n.shortName} (${n.statusLabel})` });
+    }
+  });
+  const desired = sel.dataset.override || topo.selectedTarget || 'auto';
+  const sig = desired + '|' + opts.map(o => `${o.value}=${o.label}`).join(';');
+  if (!force && sig === lastReceiptTargetSig) return;
+  lastReceiptTargetSig = sig;
+  sel.innerHTML = opts.map(o => `<option value="${escapeHtml(o.value)}"${o.value === desired ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
+  try { syncCustomSelect(sel); } catch (_) {}
+}
+
+// ==================== MODAL PILIH PERAN PERANGKAT AWAL ====================
+let isRolePickerOpen = false;
+
+export async function openDeviceRolePickerModal(options = {}) {
+  const modal = document.getElementById('deviceRolePickerModal');
+  if (!modal) return;
+  isRolePickerOpen = true;
+
+  const statusBox = document.getElementById('rolePickerCurrentHostStatus');
+  const recHost = document.getElementById('rolePickerHostRecBadge');
+  const recSec = document.getElementById('rolePickerSecondaryRecBadge');
+  const closeBtn = document.getElementById('rolePickerCloseBtn');
+
+  if (closeBtn) {
+    closeBtn.classList.toggle('hidden', Boolean(options.required && !hasConfirmedDeviceRole()));
+  }
+
+  let hostInfo = lastKnownHostPresence;
+  if (state.storeId && navigator.onLine) {
+    try {
+      const fresh = await fetchHostPresenceDirect();
+      if (fresh) {
+        hostInfo = fresh;
+        lastKnownHostPresence = fresh;
+      }
+    } catch (_) {}
+  }
+
+  const myId = getDeviceId();
+  const otherHostOnline = Boolean(
+    hostInfo
+    && hostInfo.deviceId
+    && hostInfo.deviceId !== myId
+    && !hostInfo.releasedAt
+    && hostInfo.updatedAt
+    && (Date.now() - Number(hostInfo.updatedAt) < 90000)
+  );
+
+  if (statusBox) {
+    if (otherHostOnline) {
+      statusBox.textContent = `Kasir Utama aktif: ${hostInfo.deviceName || 'Perangkat lain'} (${hostInfo.printerName || 'Printer Standby'}).`;
+      statusBox.className = 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900';
+    } else {
+      statusBox.textContent = 'Belum ada Kasir Utama aktif di toko ini. Jadikan perangkat ini Kasir Utama jika terhubung ke printer utama.';
+      statusBox.className = 'p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700';
+    }
+  }
+  if (recHost) recHost.classList.toggle('hidden', otherHostOnline);
+  if (recSec) recSec.classList.toggle('hidden', !otherHostOnline);
+
+  modal.classList.remove('hidden');
+}
+
+export function closeDeviceRolePickerModal() {
+  const modal = document.getElementById('deviceRolePickerModal');
+  if (modal) modal.classList.add('hidden');
+  isRolePickerOpen = false;
+}
+
+export async function confirmInitialDeviceRole(mode) {
+  playClick('pop');
+  const cleanMode = mode === 'pelayan' ? 'pelayan' : 'host';
+  const ok = await setDevicePrinterMode(cleanMode, { fromSetup: true, force: false });
+  if (ok !== false) {
+    markDeviceRoleConfirmed(state.storeId);
+    closeDeviceRolePickerModal();
+  }
+}
+
 export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
-  // Guard mutlak: jika peran saat ini BUKAN pelayan, jangan sentuh UI Kasir Utama
   if (getDevicePrinterMode() !== 'pelayan') return;
 
   const titleEl = document.getElementById('pelayanLiveHostTitle');
@@ -6982,12 +7968,9 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
   const dotEl = document.getElementById('pelayanLiveHostDot');
   const badgeEl = document.getElementById('pelayanLiveHostBadge');
   const lanBadge = document.getElementById('localLanStatusBadge');
-  const headerText = document.getElementById('headerPrinterText');
-  const headerDot = document.getElementById('headerPrinterDot');
 
   const now = Date.now();
-  // Toleransi 90 detik agar tidak mudah terputus saat kasir sejenak beralih aplikasi
-  const isOnline = Boolean(data && data.updatedAt && (now - data.updatedAt < 90000));
+  const isOnline = Boolean(data && data.updatedAt && (now - data.updatedAt < 90000) && !data.releasedAt);
 
   if (isOnline) {
     const storeName = state.storeProfile?.name || state.storeId || 'Toko';
@@ -6997,40 +7980,41 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
     const hostSummary = [who, appInfo].filter(Boolean).join(' • ');
     if (titleEl) titleEl.textContent = 'Kasir Utama Aktif';
     if (descEl) descEl.textContent = hostSummary
-      ? `${hostSummary} • ${printerInfo} • Siap cetak otomatis`
-      : `Toko: ${storeName} • ${printerInfo} • Siap cetak otomatis`;
-    if (dotEl) dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse';
+      ? `${hostSummary} • ${printerInfo}`
+      : `Toko: ${storeName} • ${printerInfo}`;
+    if (dotEl) dotEl.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
     if (badgeEl) {
-      badgeEl.textContent = 'Terhubung';
-      badgeEl.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
+      badgeEl.textContent = data.printerPaused ? 'Dijeda' : 'Terhubung';
+      badgeEl.className = data.printerPaused
+        ? 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900'
+        : 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800';
     }
     if (lanBadge) {
-      lanBadge.textContent = 'Otomatis (Hotspot & Cloud)';
+      lanBadge.textContent = data.appPlatform === 'android-app' ? 'Hotspot & Cloud' : 'Cloud Relay';
       lanBadge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300';
     }
-    if (headerText) headerText.textContent = `Kasir Aktif`;
-    if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
   } else {
-    if (titleEl) titleEl.textContent = 'Kasir Utama Belum Terdeteksi';
+    if (titleEl) titleEl.textContent = 'Kasir Utama Belum Aktif';
     if (descEl) {
       const lastWho = data?.operatorName ? `${data.operatorName} (${data.appShortLabel || data.appLabel || 'POS'})` : '';
       descEl.textContent = lastWho
-        ? `Terakhir aktif: ${lastWho}. Pastikan perangkat Kasir Utama membuka aplikasi toko ini.`
-        : 'Pastikan perangkat Kasir Utama membuka aplikasi toko ini, atau scan ulang QR Kasir.';
+        ? `Terakhir aktif: ${lastWho}. Printer lokal tetap bisa dipakai jika tersedia.`
+        : 'Pastikan perangkat Kasir Utama membuka aplikasi toko ini.';
     }
     if (dotEl) dotEl.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
     if (badgeEl) {
-      badgeEl.textContent = 'Terputus';
+      badgeEl.textContent = 'Offline';
       badgeEl.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800';
     }
     if (lanBadge) {
       lanBadge.textContent = 'Belum Terhubung';
       lanBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-stone-100 text-stone-600';
     }
-    if (headerText) headerText.textContent = 'HP Staf';
-    if (headerDot) headerDot.className = 'w-2 h-2 rounded-full bg-amber-500';
   }
   syncLivePrinterStatusUI();
+  renderMainPosPrinterStatusStrip();
+  renderStorePrinterNetworkList();
+  renderReceiptPrintTargetBar();
   renderActiveHostIdentityUI(data);
 }
 
@@ -7039,6 +8023,10 @@ export function stopHostPresenceListener() {
     try { hostPresenceUnsub(); } catch (_) {}
     hostPresenceUnsub = null;
   }
+  if (devicesPresenceUnsub) {
+    try { devicesPresenceUnsub(); } catch (_) {}
+    devicesPresenceUnsub = null;
+  }
 }
 
 export function setupHostPresenceListener() {
@@ -7046,13 +8034,42 @@ export function setupHostPresenceListener() {
   if (!state.storeId) return;
 
   const currentEpoch = currentRoleEpoch;
+  const myId = getDeviceId();
   try {
     hostPresenceUnsub = listenToHostPresence((data) => {
-      // Abaikan jika epoch sudah usang akibat pergantian peran baru
       if (currentRoleEpoch !== currentEpoch) return;
       lastKnownHostPresence = data || null;
+
+      // Auto-demotion guard (Anti Split-Brain):
+      // Jika perangkat ini merasa Kasir Utama, tapi perangkat lain baru mengklaim Kasir Utama
+      // dengan timestamp claimedAt lebih baru & aktif < 90s -> otomatis turun ke Kasir Sekunder
+      // tanpa memutus printer lokal!
+      const incomingClaimedAt = Number(data?.claimedAt || data?.updatedAt || 0);
+      const myClaimedAt = getStoredHostClaimedAt();
+      if (
+        getDevicePrinterMode() === 'host'
+        && data
+        && data.deviceId
+        && data.deviceId !== myId
+        && !data.releasedAt
+        && data.updatedAt
+        && (Date.now() - Number(data.updatedAt) < 90000)
+        && incomingClaimedAt > myClaimedAt
+      ) {
+        persistDeviceRoleLocal('pelayan');
+        setStoredHostClaimedAt(0);
+        try { pulseDevicePresence(true); } catch (_) {}
+        showToast(
+          `Kasir Utama diambil alih oleh ${data.deviceName || 'perangkat lain'}. Perangkat ini sekarang Kasir Sekunder (printer lokal tetap terhubung).`,
+          'info',
+          4500
+        );
+        updatePrinterUIStatus(true);
+        return;
+      }
+
       if (getDevicePrinterMode() === 'pelayan') {
-        if (data && data.ip) {
+        if (data && data.ip && data.appPlatform === 'android-app') {
           localStorage.setItem('aristotle_local_host_ip', data.ip);
           if (!state.printerConfig) state.printerConfig = {};
           state.printerConfig.localHostIp = data.ip;
@@ -7060,7 +8077,20 @@ export function setupHostPresenceListener() {
         renderPelayanConnectionStatus(data);
       } else {
         renderActiveHostIdentityUI(data);
+        syncLivePrinterStatusUI();
+        renderMainPosPrinterStatusStrip();
+        renderStorePrinterNetworkList();
+        renderReceiptPrintTargetBar();
       }
+    });
+
+    devicesPresenceUnsub = listenToDevicesPresence((devicesMap) => {
+      if (currentRoleEpoch !== currentEpoch) return;
+      lastKnownDevicesPresence = devicesMap || {};
+      syncLivePrinterStatusUI();
+      renderMainPosPrinterStatusStrip();
+      renderStorePrinterNetworkList();
+      renderReceiptPrintTargetBar();
     });
   } catch (_) {}
 }
@@ -7771,14 +8801,10 @@ export function renderPrintableShiftZReport(shiftSummary) {
 }
 
 /**
- * Cetak Struk Rekap Tutup Shift (Z-Report) ke Thermal / Browser
+ * Eksekusi langsung cetak Laporan Z (Tutup Shift) di hardware lokal perangkat ini.
  */
-export async function printShiftZReport(shiftSummary) {
-  if (!shiftSummary) {
-    showToast('Data shift tidak ditemukan', 'warning');
-    return false;
-  }
-
+export async function executeDirectLocalShiftZReport(shiftSummary) {
+  if (!shiftSummary) return false;
   renderPrintableShiftZReport(shiftSummary);
 
   const hasDirectZ = Boolean(
@@ -7811,7 +8837,6 @@ export async function printShiftZReport(shiftSummary) {
       }
     }
 
-    // 1. Coba cetak ke native Android Service jika di aplikasi APK (Asinkron & Bebas Freeze)
     if (window.AndroidBridge) {
       try {
         const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
@@ -7834,7 +8859,6 @@ export async function printShiftZReport(shiftSummary) {
       }
     }
 
-    // 2. Cek koneksi Bluetooth Web API
     if (bluetoothCharacteristic) {
       try {
         const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
@@ -7847,7 +8871,6 @@ export async function printShiftZReport(shiftSummary) {
       }
     }
 
-    // 3. Cek koneksi WebUSB Direct
     if (usbDevice && usbDevice.opened && usbEndpointOut !== null) {
       try {
         const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
@@ -7860,7 +8883,6 @@ export async function printShiftZReport(shiftSummary) {
       }
     }
 
-    // 4. Cek koneksi USB Serial
     if (serialWriter) {
       try {
         const bytes = await buildShiftZReportEscPosBytes(shiftSummary);
@@ -7873,7 +8895,11 @@ export async function printShiftZReport(shiftSummary) {
       }
     }
 
-    // 5. Fallback ke Print Dialog Browser
+    if (isMobileBrowser()) {
+      showToast('Printer lokal belum aktif di perangkat ini.', 'warning', 3000);
+      return false;
+    }
+
     const printEl = document.getElementById('shiftZReportPrintArea');
     if (printEl) {
       triggerBrowserPrint('shift-z', state.printerConfig?.paperWidth || '58mm');
@@ -7883,6 +8909,22 @@ export async function printShiftZReport(shiftSummary) {
   } finally {
     if (sessionId) endPrintSession(sessionId);
   }
+}
+
+/**
+ * Cetak Struk Rekap Tutup Shift (Z-Report) lintas perangkat (Utama maupun Sekunder).
+ */
+export async function printShiftZReport(shiftSummary, explicitTarget = null) {
+  if (!shiftSummary) {
+    showToast('Data shift tidak ditemukan', 'warning');
+    return false;
+  }
+  renderPrintableShiftZReport(shiftSummary);
+  return await dispatchPrintOperation({
+    type: 'shift_z',
+    shiftSummary,
+    explicitTarget
+  });
 }
 
 
