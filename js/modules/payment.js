@@ -11,6 +11,8 @@ import { checkDemoTransactionLimit } from './license.js';
 let paymentMethod = 'cash'; // 'cash' or 'qris'
 let cashGiven = 0;
 let cashContributions = [];
+let selectedQuickCash = null; // 'exact' | 10000 | 20000 | 50000 | 100000 | null
+let activeSplitPersons = null;
 let currentReceiptTx = null;
 let activeDiscount = null; // { type:'percent'|'nominal', value, amount, reason, by, approvedBy }
 let discountModalType = 'percent'; // 'percent' or 'nominal'
@@ -123,8 +125,19 @@ export function setServicePct(v) {
 export function renderTaxCard() {
   const cfg = state.taxConfig || {};
   const isOwner = state.userRole !== 'cashier';
+  const card = document.getElementById('taxPaymentCard');
+  if (card) card.classList.toggle('hidden', !isOwner && !cfg.enabled);
+  const fields = document.getElementById('taxConfigFields');
+  if (fields) fields.classList.toggle('hidden', !cfg.enabled);
+  const ownerInputsRow = document.getElementById('taxOwnerInputsRow');
+  if (ownerInputsRow) ownerInputsRow.classList.toggle('hidden', !isOwner);
+  const ownerHelperNote = document.getElementById('taxOwnerHelperNote');
+  if (ownerHelperNote) ownerHelperNote.classList.toggle('hidden', !isOwner);
   const tgl = document.getElementById('taxToggleEnabled');
-  if (tgl) tgl.checked = Boolean(cfg.enabled);
+  if (tgl) {
+    tgl.checked = Boolean(cfg.enabled);
+    tgl.disabled = !isOwner;
+  }
   const tp = document.getElementById('taxPctInput');
   if (tp) { tp.value = cfg.taxPct ?? 10; tp.disabled = !isOwner; }
   const sp = document.getElementById('servicePctInput');
@@ -137,13 +150,13 @@ export function renderTaxCard() {
     const pay = calcPayable(total, dAmt);
     if (st) {
       st.innerText = cfg.enabled
-        ? `Aktif • Service ${pay.servicePct}% + ${taxLabel()} ${pay.taxPct}%`
-        : 'Mati • cocok untuk warung mikro (bukan objek pajak)';
+        ? `Service ${pay.servicePct}% • ${taxLabel()} ${pay.taxPct}%`
+        : 'Nonaktif';
     }
     if (rows) {
       rows.innerHTML = (cfg.enabled && (pay.serviceAmt > 0 || pay.taxAmt > 0))
-        ? `<div class="flex justify-between text-[11px] font-bold text-stone-600"><span>Service (${pay.servicePct}%)</span><span>+${formatRp(pay.serviceAmt)}</span></div>
-           <div class="flex justify-between text-[11px] font-bold text-stone-600"><span>${escapeHtml(taxLabel())} (${pay.taxPct}%)</span><span>+${formatRp(pay.taxAmt)}</span></div>`
+        ? `<div class="flex justify-between text-xs font-bold text-stone-700"><span>Service (${pay.servicePct}%)</span><span class="tabular-nums">+${formatRp(pay.serviceAmt)}</span></div>
+           <div class="flex justify-between text-xs font-bold text-stone-700"><span>${escapeHtml(taxLabel())} (${pay.taxPct}%)</span><span class="tabular-nums">+${formatRp(pay.taxAmt)}</span></div>`
         : '';
     }
   } catch (_) {}
@@ -156,6 +169,9 @@ export function updatePaymentTotals() {
   const totalEl = document.getElementById('payModalTotal');
   if (totalEl) totalEl.innerText = formatRp(finalTotal);
 
+  const exactAmtEl = document.getElementById('quickCashExactAmt');
+  if (exactAmtEl) exactAmtEl.innerText = formatRp(finalTotal);
+
   const subtotalRow = document.getElementById('payModalSubtotalRow');
   const subtotalVal = document.getElementById('payModalSubtotalVal');
   const badgeContainer = document.getElementById('activeDiscountBadge');
@@ -165,7 +181,10 @@ export function updatePaymentTotals() {
   if (activeDiscount && activeDiscount.amount > 0) {
     if (subtotalRow) subtotalRow.classList.remove('hidden');
     if (subtotalVal) subtotalVal.innerText = formatRp(rawTotal);
-    if (badgeContainer) badgeContainer.classList.remove('hidden');
+    if (badgeContainer) {
+      badgeContainer.classList.remove('hidden');
+      badgeContainer.classList.add('inline-flex');
+    }
     if (btnOpenDisc) btnOpenDisc.classList.add('hidden');
     if (activeDiscText) {
       activeDiscText.innerText = activeDiscount.type === 'percent'
@@ -174,7 +193,10 @@ export function updatePaymentTotals() {
     }
   } else {
     if (subtotalRow) subtotalRow.classList.add('hidden');
-    if (badgeContainer) badgeContainer.classList.add('hidden');
+    if (badgeContainer) {
+      badgeContainer.classList.add('hidden');
+      badgeContainer.classList.remove('inline-flex');
+    }
     if (btnOpenDisc) btnOpenDisc.classList.remove('hidden');
   }
 
@@ -322,6 +344,7 @@ export function renderDynamicQrisCode() {
   const nmidEl = document.getElementById('qrisNmidDisplay');
   const acquirerEl = document.getElementById('qrisAcquirerDisplay');
   const badgeEl = document.getElementById('qrisModeBadge');
+  const hintEl = document.getElementById('qrisModeHint');
 
   if (qrisTotalEl) qrisTotalEl.innerText = formatRp(finalTotal);
 
@@ -330,18 +353,21 @@ export function renderDynamicQrisCode() {
     if (nmidEl) nmidEl.innerText = 'NMID: Belum diatur';
     if (acquirerEl) acquirerEl.innerText = 'QRIS Belum Dipasang';
     if (badgeEl) {
-      badgeEl.innerText = 'Belum Ada QRIS';
-      badgeEl.className = 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black';
+      badgeEl.innerText = 'Belum Diatur';
+      badgeEl.className = 'inline-flex items-center w-fit px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold';
+    }
+    if (hintEl) {
+      hintEl.innerText = 'Pasang kode QRIS toko terlebih dahulu agar pembeli dapat membayar lewat scan.';
     }
     if (qrisContainer) {
       qrisContainer.innerHTML = `
         <div class="flex flex-col items-center justify-center p-5 text-center text-stone-500">
           <span class="material-symbols-rounded text-4xl text-amber-500 mb-2">qr_code_scanner</span>
           <p class="text-xs font-bold text-stone-800">QRIS Toko Belum Dipasang</p>
-          <p class="text-[11px] text-stone-500 mt-1 mb-3 max-w-[200px] leading-snug">
+          <p class="text-[11px] text-stone-600 mt-1 mb-3 max-w-[200px] leading-snug">
             Pasang kode QRIS toko agar pembeli bisa bayar lewat scan.
           </p>
-          <button type="button" onclick="KasirApp.openQrisModal()" class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-xs">
+          <button type="button" onclick="KasirApp.openQrisModal()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-xs cursor-pointer">
             + Pasang QRIS Toko
           </button>
         </div>
@@ -357,10 +383,15 @@ export function renderDynamicQrisCode() {
 
   const isDynamic = state.qrisMode !== 'static';
   if (badgeEl) {
-    badgeEl.innerText = isDynamic ? 'Nominal Pas' : 'Nominal Bebas';
-    badgeEl.className = isDynamic 
-      ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black'
-      : 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black';
+    badgeEl.innerText = isDynamic ? 'Dinamis • Nominal Pas' : 'Statis • Input Manual';
+    badgeEl.className = isDynamic
+      ? 'inline-flex items-center w-fit px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold'
+      : 'inline-flex items-center w-fit px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-800 border border-stone-300 text-[11px] font-extrabold';
+  }
+  if (hintEl) {
+    hintEl.innerText = isDynamic
+      ? 'Nominal otomatis terisi pas di aplikasi pembayaran pembeli.'
+      : 'Pembeli mengetik sendiri nominal sesuai total tagihan.';
   }
 
   if (qrisContainer) {
@@ -377,7 +408,7 @@ export function toggleQrisPaymentMode() {
 
 export function openPaymentModal() {
   playClick('pop');
-  const { total } = calculateCartTotal();
+  const { total, count } = calculateCartTotal();
   if (total <= 0) return;
 
   // Cek Batasan Kuota Akun Demo (Maksimal 25 Transaksi)
@@ -392,14 +423,18 @@ export function openPaymentModal() {
     return;
   }
 
+  const orderMetaEl = document.getElementById('payModalOrderMeta');
+  if (orderMetaEl) {
+    const q = getActiveQueue();
+    const queueLabel = (q && q.name) ? q.name : 'Pesanan #1';
+    orderMetaEl.innerText = `${queueLabel} • ${count} item`;
+  }
+
   activeDiscount = null;
-  updatePaymentTotals();
-
-  paymentMethod = 'cash';
-  setPaymentMethod('cash');
-
   cashGiven = 0;
   cashContributions = [];
+  selectedQuickCash = null;
+  activeSplitPersons = null;
 
   const manualInput = document.getElementById('cashInputManual');
   if (manualInput) manualInput.value = '';
@@ -410,9 +445,12 @@ export function openPaymentModal() {
   const toggleAcc = document.getElementById('toggleAccumulateCash');
   if (toggleAcc) toggleAcc.checked = false;
 
-  resetSplitBill();
-  updateChangeDisplay();
-  
+  renderCashContributions();
+  resetSplitBill(true);
+  paymentMethod = 'cash';
+  updatePaymentTotals();
+  setPaymentMethod('cash', true);
+
   const modal = document.getElementById('paymentModal');
   if (modal) modal.classList.remove('hidden');
 }
@@ -423,33 +461,57 @@ export function closePaymentModal() {
   if (modal) modal.classList.add('hidden');
 }
 
-export function setPaymentMethod(method) {
-  playClick('switch');
+export function setPaymentMethod(method, silent = false) {
+  if (!silent) playClick('switch');
   paymentMethod = method;
   const btnCash = document.getElementById('btnPayMethodCash');
   const btnQris = document.getElementById('btnPayMethodQris');
+  const iconCash = document.getElementById('iconPayMethodCash');
+  const iconQris = document.getElementById('iconPayMethodQris');
   const cashSection = document.getElementById('cashPaymentSection');
   const qrisSection = document.getElementById('qrisPaymentSection');
   const btnFinish = document.getElementById('btnFinishPayment');
+  const btnFinishLabel = document.getElementById('btnFinishPaymentLabel');
+
+  const activeCls = 'py-3 px-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-950 font-black text-sm flex items-center justify-center gap-2 transition min-h-[52px] shadow-xs cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  const inactiveCls = 'py-3 px-3 rounded-2xl border-2 border-stone-200 bg-white hover:bg-stone-50 hover:border-stone-300 text-stone-700 font-bold text-sm flex items-center justify-center gap-2 transition min-h-[52px] cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
 
   if (method === 'cash') {
-    if (btnCash) btnCash.className = 'py-2.5 px-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-stone-950 font-black text-sm flex items-center justify-center gap-2 transition touch-target-large shadow-sm';
-    if (btnQris) btnQris.className = 'py-2.5 px-3 rounded-2xl border-2 border-stone-200 bg-white text-stone-700 font-bold text-sm flex items-center justify-center gap-2 transition touch-target-large';
+    if (btnCash) { btnCash.className = activeCls; btnCash.setAttribute('aria-pressed', 'true'); }
+    if (btnQris) { btnQris.className = inactiveCls; btnQris.setAttribute('aria-pressed', 'false'); }
+    if (iconCash) iconCash.className = 'material-symbols-rounded text-2xl text-emerald-700';
+    if (iconQris) iconQris.className = 'material-symbols-rounded text-2xl text-stone-500';
     if (cashSection) cashSection.classList.remove('hidden');
     if (qrisSection) qrisSection.classList.add('hidden');
     updateChangeDisplay();
   } else {
-    if (btnQris) btnQris.className = 'py-2.5 px-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-stone-950 font-black text-sm flex items-center justify-center gap-2 transition touch-target-large shadow-sm';
-    if (btnCash) btnCash.className = 'py-2.5 px-3 rounded-2xl border-2 border-stone-200 bg-white text-stone-700 font-bold text-sm flex items-center justify-center gap-2 transition touch-target-large';
+    if (btnQris) { btnQris.className = activeCls; btnQris.setAttribute('aria-pressed', 'true'); }
+    if (btnCash) { btnCash.className = inactiveCls; btnCash.setAttribute('aria-pressed', 'false'); }
+    if (iconQris) iconQris.className = 'material-symbols-rounded text-2xl text-emerald-700';
+    if (iconCash) iconCash.className = 'material-symbols-rounded text-2xl text-stone-500';
     if (cashSection) cashSection.classList.add('hidden');
     if (qrisSection) qrisSection.classList.remove('hidden');
-    if (btnFinish) btnFinish.disabled = false; // QRIS is instantly marked paid
+    if (btnFinish) btnFinish.disabled = isCompletingTransaction;
+    if (btnFinishLabel) btnFinishLabel.innerText = isCompletingTransaction ? 'MENYIMPAN...' : 'KONFIRMASI & SIMPAN QRIS';
     renderDynamicQrisCode();
   }
 }
 
+function syncSplitButtonStates() {
+  const activeCls = 'split-btn py-2 px-1 rounded-xl bg-emerald-700 border border-emerald-700 font-black text-xs text-white transition min-h-[44px] text-center cursor-pointer active:scale-95 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  const inactiveCls = 'split-btn py-2 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 hover:border-emerald-400 font-black text-xs text-stone-900 transition min-h-[44px] text-center cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
+  try {
+    document.querySelectorAll('.split-btn[data-split]').forEach(btn => {
+      const isSelected = activeSplitPersons !== null && Number(btn.dataset.split) === activeSplitPersons;
+      btn.className = isSelected ? activeCls : inactiveCls;
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+    });
+  } catch (_) {}
+}
+
 export function calculateSplitBill(persons) {
   playClick('tap');
+  activeSplitPersons = persons;
   const finalTotal = getFinalPayableTotal();
   const perPerson = Math.ceil(finalTotal / persons);
   const banner = document.getElementById('splitResultBanner');
@@ -457,10 +519,11 @@ export function calculateSplitBill(persons) {
 
   if (banner) {
     banner.innerHTML = `
-      <div class="flex items-center justify-between text-emerald-950">
-        <span>${persons} Orang:</span>
-        <span class="text-sm font-black text-emerald-800">${formatRp(perPerson)} / orang</span>
+      <div class="flex items-center justify-between gap-2 text-emerald-950">
+        <span>Bagi ${persons} orang:</span>
+        <span class="text-sm font-black text-emerald-800 tabular-nums">${formatRp(perPerson)} / orang</span>
       </div>
+      <p class="text-[11px] font-semibold text-emerald-900 mt-0.5">Mode Gabung Uang diaktifkan.</p>
     `;
     banner.classList.remove('hidden');
   }
@@ -468,14 +531,92 @@ export function calculateSplitBill(persons) {
 
   const toggleAcc = document.getElementById('toggleAccumulateCash');
   if (toggleAcc) toggleAcc.checked = true;
+  selectedQuickCash = null;
+  syncSplitButtonStates();
+  syncQuickCashButtonStates();
 }
 
-export function resetSplitBill() {
-  playClick('tap');
+export function resetSplitBill(silent = false) {
+  if (!silent) playClick('tap');
+  activeSplitPersons = null;
   const banner = document.getElementById('splitResultBanner');
   const btnReset = document.getElementById('btnResetSplit');
   if (banner) banner.classList.add('hidden');
   if (btnReset) btnReset.classList.add('hidden');
+  if (cashContributions.length <= 1) {
+    const toggleAcc = document.getElementById('toggleAccumulateCash');
+    if (toggleAcc) toggleAcc.checked = false;
+  }
+  syncSplitButtonStates();
+  syncQuickCashButtonStates();
+}
+
+function syncQuickCashButtonStates() {
+  const finalTotal = getFinalPayableTotal();
+  const exactAmtEl = document.getElementById('quickCashExactAmt');
+  if (exactAmtEl) exactAmtEl.innerText = formatRp(finalTotal);
+
+  const keypad = document.getElementById('customKeypadArea');
+  const isKeypadOpen = keypad ? !keypad.classList.contains('hidden') : false;
+  const toggleAcc = document.getElementById('toggleAccumulateCash');
+  const isAccumulate = toggleAcc ? toggleAcc.checked : false;
+  const isSufficient = cashGiven >= finalTotal && finalTotal >= 0;
+
+  if (!isAccumulate && selectedQuickCash === 'exact' && cashGiven !== finalTotal) {
+    selectedQuickCash = null;
+  }
+  if (!isAccumulate && typeof selectedQuickCash === 'number' && cashGiven !== selectedQuickCash) {
+    selectedQuickCash = null;
+  }
+
+  const exactSelectedCls = 'quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-emerald-700 border-2 border-emerald-700 text-white font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] shadow-sm ring-2 ring-emerald-700/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  const exactUnselectedCls = 'quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  const presetOkCls = 'quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-emerald-700 border-2 border-emerald-700 text-white font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] shadow-sm ring-2 ring-emerald-700/20 cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  const presetShortCls = 'quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-rose-50 border-2 border-rose-500 text-rose-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] shadow-xs ring-2 ring-rose-500/15 cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1';
+  const presetUnselectedCls = 'quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-white hover:bg-stone-50 hover:border-emerald-500 border-2 border-stone-200 text-stone-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+
+  try {
+    document.querySelectorAll('.quick-cash-btn[data-quick-cash]').forEach(btn => {
+      const key = btn.dataset.quickCash;
+      const isSelected = !isAccumulate && selectedQuickCash !== null && String(selectedQuickCash) === key;
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+
+      if (key === 'exact') {
+        btn.className = isSelected ? exactSelectedCls : exactUnselectedCls;
+        const iconEl = btn.querySelector('.quick-cash-exact-icon');
+        if (iconEl) {
+          iconEl.className = isSelected
+            ? 'quick-cash-exact-icon material-symbols-rounded text-lg text-white'
+            : 'quick-cash-exact-icon material-symbols-rounded text-lg text-emerald-700';
+        }
+        if (exactAmtEl) {
+          exactAmtEl.className = isSelected
+            ? 'text-[11px] font-bold text-emerald-100 tabular-nums'
+            : 'text-[11px] font-bold text-emerald-800 tabular-nums';
+        }
+      } else if (isSelected) {
+        btn.className = isSufficient ? presetOkCls : presetShortCls;
+      } else {
+        btn.className = presetUnselectedCls;
+      }
+    });
+  } catch (_) {}
+
+  const btnCustom = document.getElementById('btnQuickCashCustom');
+  if (btnCustom) {
+    btnCustom.setAttribute('aria-expanded', isKeypadOpen ? 'true' : 'false');
+    btnCustom.className = isKeypadOpen
+      ? 'p-2.5 sm:p-3 rounded-xl bg-stone-900 border-2 border-stone-900 text-white font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] shadow-sm cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-700 focus-visible:ring-offset-1'
+      : 'p-2.5 sm:p-3 rounded-xl bg-stone-50 hover:bg-stone-100 hover:border-stone-400 border-2 border-stone-300 text-stone-800 font-extrabold text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1';
+  }
+}
+
+export function handleAccumulateCashToggle() {
+  const toggleAcc = document.getElementById('toggleAccumulateCash');
+  if (toggleAcc && toggleAcc.checked) {
+    selectedQuickCash = null;
+  }
+  syncQuickCashButtonStates();
 }
 
 export function selectQuickCash(amount) {
@@ -483,7 +624,12 @@ export function selectQuickCash(amount) {
   const finalTotal = getFinalPayableTotal();
   const toggleAcc = document.getElementById('toggleAccumulateCash');
   const isAccumulate = toggleAcc ? toggleAcc.checked : false;
-  
+
+  if (isAccumulate && amount === 'exact' && cashGiven >= finalTotal) {
+    showToast('Nominal uang sudah mencukupi tagihan.', 'info', 2000);
+    return;
+  }
+
   let incomingVal = 0;
   if (amount === 'exact') {
     incomingVal = isAccumulate ? (finalTotal - cashGiven) : finalTotal;
@@ -495,15 +641,20 @@ export function selectQuickCash(amount) {
   if (isAccumulate) {
     cashContributions.push(incomingVal);
     cashGiven += incomingVal;
+    selectedQuickCash = null;
   } else {
     cashContributions = [incomingVal];
     cashGiven = incomingVal;
+    selectedQuickCash = amount;
+    const keypad = document.getElementById('customKeypadArea');
+    if (keypad) keypad.classList.add('hidden');
   }
 
   const manualInput = document.getElementById('cashInputManual');
   if (manualInput) manualInput.value = cashGiven;
   renderCashContributions();
   updateChangeDisplay();
+  syncQuickCashButtonStates();
 }
 
 export function renderCashContributions() {
@@ -514,10 +665,10 @@ export function renderCashContributions() {
   if (cashContributions.length > 1) {
     area.classList.remove('hidden');
     list.innerHTML = cashContributions.map((c, i) => `
-      <span class="px-1.5 py-0.5 bg-white rounded border border-stone-300 text-stone-700">
-        Org ${i+1}: ${formatRp(c)}
+      <span class="px-2 py-0.5 bg-white rounded-lg border border-stone-300 text-stone-800 tabular-nums">
+        #${i + 1}: ${formatRp(c)}
       </span>
-    `).join(' + ');
+    `).join(' <span class="text-stone-500 font-bold">+</span> ');
   } else {
     area.classList.add('hidden');
   }
@@ -528,6 +679,7 @@ export function toggleCustomKeypad() {
   const keypad = document.getElementById('customKeypadArea');
   if (!keypad) return;
   keypad.classList.toggle('hidden');
+  syncQuickCashButtonStates();
   if (!keypad.classList.contains('hidden')) {
     const manualInput = document.getElementById('cashInputManual');
     if (manualInput) manualInput.focus();
@@ -537,10 +689,12 @@ export function toggleCustomKeypad() {
 export function handleManualCashInput() {
   const manualInput = document.getElementById('cashInputManual');
   const val = parseInt(manualInput ? manualInput.value : 0, 10);
-  cashGiven = isNaN(val) ? 0 : val;
-  cashContributions = [cashGiven];
+  selectedQuickCash = null;
+  cashGiven = isNaN(val) || val < 0 ? 0 : val;
+  cashContributions = cashGiven > 0 ? [cashGiven] : [];
   renderCashContributions();
   updateChangeDisplay();
+  syncQuickCashButtonStates();
 }
 
 export function addKeypadDigit(digit) {
@@ -563,10 +717,12 @@ export function clearManualCash() {
   playClick('del');
   const input = document.getElementById('cashInputManual');
   if (input) input.value = '';
+  selectedQuickCash = null;
   cashGiven = 0;
   cashContributions = [];
   renderCashContributions();
   updateChangeDisplay();
+  syncQuickCashButtonStates();
 }
 
 export function updateChangeDisplay() {
@@ -574,32 +730,92 @@ export function updateChangeDisplay() {
 
   const finalTotal = getFinalPayableTotal();
   const change = cashGiven - finalTotal;
-  const btnFinish = document.getElementById('btnFinishPayment');
+  const card = document.getElementById('cashSummaryCard');
+  const badge = document.getElementById('cashStatusBadge');
+  const statusIcon = document.getElementById('cashStatusIcon');
+  const statusText = document.getElementById('cashStatusText');
+  const divider = document.getElementById('cashSummaryDivider');
+  const changeLabel = document.getElementById('changeLabel');
   const changeDisplay = document.getElementById('changeDisplay');
   const cashGivenDisplay = document.getElementById('cashGivenDisplay');
   const changeNotice = document.getElementById('changeNotice');
+  const btnFinish = document.getElementById('btnFinishPayment');
+  const btnFinishLabel = document.getElementById('btnFinishPaymentLabel');
 
   if (cashGivenDisplay) cashGivenDisplay.innerText = formatRp(cashGiven);
 
-  if (cashGiven >= finalTotal && finalTotal >= 0) {
+  if (cashGiven === 0 && finalTotal > 0) {
+    if (card) card.className = 'rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 border-2 transition-colors bg-stone-50 border-stone-200';
+    if (badge) badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-stone-200 text-stone-700';
+    if (statusIcon) statusIcon.innerText = 'payments';
+    if (statusText) statusText.innerText = 'Menunggu Nominal';
+    if (divider) divider.className = 'h-px bg-stone-200';
+    if (changeLabel) changeLabel.innerText = 'Kembalian';
     if (changeDisplay) {
-      changeDisplay.innerText = formatRp(change);
-      changeDisplay.className = 'text-xl sm:text-3xl font-black text-emerald-700';
+      changeDisplay.innerText = 'Rp 0';
+      changeDisplay.className = 'text-2xl sm:text-3xl font-black text-stone-500 tracking-tight tabular-nums leading-tight';
     }
     if (changeNotice) {
-      changeNotice.innerText = change === 0 ? 'Uang pas, tidak ada kembalian' : `Kembalikan ${formatRp(change)}`;
-    }
-    if (btnFinish) btnFinish.disabled = false;
-  } else {
-    if (changeDisplay) {
-      changeDisplay.innerText = cashGiven === 0 ? 'Rp 0' : `Kurang ${formatRp(finalTotal - cashGiven)}`;
-      changeDisplay.className = 'text-lg sm:text-2xl font-black text-red-600';
-    }
-    if (changeNotice) {
-      changeNotice.innerText = cashGiven === 0 ? 'Pilih nominal uang pembeli' : 'Uang masih kurang!';
+      changeNotice.innerText = 'Pilih nominal uang dari pembeli.';
+      changeNotice.className = 'text-xs font-semibold text-stone-600 leading-snug min-h-[18px]';
     }
     if (btnFinish) btnFinish.disabled = true;
+    if (btnFinishLabel) btnFinishLabel.innerText = 'PILIH NOMINAL UANG';
+  } else if (cashGiven < finalTotal) {
+    const shortfall = finalTotal - cashGiven;
+    if (card) card.className = 'rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 border-2 transition-colors bg-rose-50 border-rose-300';
+    if (badge) badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-800 border border-rose-300';
+    if (statusIcon) statusIcon.innerText = 'error';
+    if (statusText) statusText.innerText = 'Uang Kurang';
+    if (divider) divider.className = 'h-px bg-rose-200';
+    if (changeLabel) changeLabel.innerText = 'Sisa Kekurangan';
+    if (changeDisplay) {
+      changeDisplay.innerText = formatRp(shortfall);
+      changeDisplay.className = 'text-2xl sm:text-3xl font-black text-rose-700 tracking-tight tabular-nums leading-tight';
+    }
+    if (changeNotice) {
+      changeNotice.innerText = `Tambah ${formatRp(shortfall)} lagi untuk menyimpan.`;
+      changeNotice.className = 'text-xs font-semibold text-rose-800 leading-snug min-h-[18px]';
+    }
+    if (btnFinish) btnFinish.disabled = true;
+    if (btnFinishLabel) btnFinishLabel.innerText = `UANG KURANG ${formatRp(shortfall)}`;
+  } else if (change === 0) {
+    if (card) card.className = 'rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 border-2 transition-colors bg-emerald-50 border-emerald-500';
+    if (badge) badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-700 text-white';
+    if (statusIcon) statusIcon.innerText = 'check_circle';
+    if (statusText) statusText.innerText = 'Uang Pas • Siap Simpan';
+    if (divider) divider.className = 'h-px bg-emerald-200';
+    if (changeLabel) changeLabel.innerText = 'Kembalian';
+    if (changeDisplay) {
+      changeDisplay.innerText = 'Rp 0';
+      changeDisplay.className = 'text-2xl sm:text-3xl font-black text-emerald-800 tracking-tight tabular-nums leading-tight';
+    }
+    if (changeNotice) {
+      changeNotice.innerText = 'Nominal pas dengan total tagihan. Tidak ada kembalian.';
+      changeNotice.className = 'text-xs font-semibold text-emerald-900 leading-snug min-h-[18px]';
+    }
+    if (btnFinish) btnFinish.disabled = isCompletingTransaction;
+    if (btnFinishLabel) btnFinishLabel.innerText = isCompletingTransaction ? 'MENYIMPAN...' : 'SIMPAN PEMBAYARAN (UANG PAS)';
+  } else {
+    if (card) card.className = 'rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 border-2 transition-colors bg-emerald-50 border-emerald-500';
+    if (badge) badge.className = 'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-700 text-white';
+    if (statusIcon) statusIcon.innerText = 'check_circle';
+    if (statusText) statusText.innerText = 'Siap Simpan';
+    if (divider) divider.className = 'h-px bg-emerald-200';
+    if (changeLabel) changeLabel.innerText = 'Kembalian ke Pembeli';
+    if (changeDisplay) {
+      changeDisplay.innerText = formatRp(change);
+      changeDisplay.className = 'text-2xl sm:text-3xl font-black text-emerald-800 tracking-tight tabular-nums leading-tight';
+    }
+    if (changeNotice) {
+      changeNotice.innerText = `Berikan kembalian sebesar ${formatRp(change)}.`;
+      changeNotice.className = 'text-xs font-semibold text-emerald-900 leading-snug min-h-[18px]';
+    }
+    if (btnFinish) btnFinish.disabled = isCompletingTransaction;
+    if (btnFinishLabel) btnFinishLabel.innerText = isCompletingTransaction ? 'MENYIMPAN...' : 'SELESAI & SIMPAN';
   }
+
+  syncQuickCashButtonStates();
 }
 
 let isCompletingTransaction = false;
@@ -649,7 +865,9 @@ export async function completeTransaction() {
 
   isCompletingTransaction = true;
   const finishBtn = document.getElementById('btnFinishPayment');
+  const finishBtnLabel = document.getElementById('btnFinishPaymentLabel');
   if (finishBtn) finishBtn.disabled = true;
+  if (finishBtnLabel) finishBtnLabel.innerText = 'MENYIMPAN...';
 
   try {
     const activeQueue = getActiveQueue();
@@ -889,8 +1107,21 @@ export async function completeTransaction() {
   } finally {
     setTimeout(() => {
       isCompletingTransaction = false;
-      const b = document.getElementById('btnFinishPayment');
-      if (b) b.disabled = false;
+      const modal = document.getElementById('paymentModal');
+      const isOpen = modal && !modal.classList.contains('hidden');
+      if (isOpen) {
+        if (paymentMethod === 'qris') {
+          const b = document.getElementById('btnFinishPayment');
+          const lbl = document.getElementById('btnFinishPaymentLabel');
+          if (b) b.disabled = false;
+          if (lbl) lbl.innerText = 'KONFIRMASI & SIMPAN QRIS';
+        } else {
+          updateChangeDisplay();
+        }
+      } else {
+        const b = document.getElementById('btnFinishPayment');
+        if (b) b.disabled = true;
+      }
     }, 600);
   }
 }
