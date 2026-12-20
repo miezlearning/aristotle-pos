@@ -196,7 +196,7 @@ function getCleanElementText(element) {
  * Turunkan tooltip fallback otomatis untuk tombol atau elemen interaktif
  */
 function deriveFallbackTooltip(el) {
-  if (!el || el.disabled || el.classList.contains('no-tooltip')) return null;
+  if (!el || el.disabled || el.classList.contains('no-tooltip') || (el.closest && el.closest('[data-no-auto-tooltip]'))) return null;
 
   // 1. Cek aria-label
   const aria = el.getAttribute('aria-label');

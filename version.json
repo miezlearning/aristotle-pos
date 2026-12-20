@@ -1,17 +1,17 @@
 {
-  "versionCode": 174,
-  "versionName": "1.2.125",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.125/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 175,
+  "versionName": "1.2.126",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Bersihkan layar kasir utama dari strip status printer/sekunder agar fokus penuh ke transaksi & antrian",
-    "Tambahkan tombol Pindah Kasir Utama yang jelas dari kedua perangkat (Pindah ke Perangkat / Pindahkan ke Sini) dengan dialog konfirmasi aman",
-    "Rapikan kartu Semua Printer Toko menjadi 2 baris lega yang responsif di HP & Desktop serta tenangkan indikator header tanpa kedip dekoratif"
+    "Rapikan modal Pembayaran & tombol Uang Pas dengan state aktif tegas, ringkasan kembalian 4 status, kontras WCAG AA, dan tooltip rapi",
+    "Perbaiki kontras dialog konfirmasi (tombol putih di hijau/merah) dan perbaiki bug pindah Kasir Utama manual serta sinkronisasi printer realtime",
+    "Sederhanakan UI Printer & Struk: ganti Printer Lokal menjadi Printer di PC/HP Ini di paling atas, kartu 3 baris jelas, dan hilangkan informasi duplikat"
   ],
   "releaseDate": "2026-12-20"
 }
