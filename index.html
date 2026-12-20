@@ -493,11 +493,11 @@
               <span>Total:</span>
               <span id="cartTotalDisplay" class="text-emerald-700 text-lg">Rp 0</span>
             </div>
-            <button id="btnCheckout" onclick="openPaymentModal()" disabled
+            <button type="button" id="btnCheckout" onclick="openPaymentModal()" disabled
               data-tooltip="Bayar pesanan" data-tooltip-shortcut="F9"
-              class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 disabled:opacity-50 disabled:pointer-events-none text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-600/20 active:scale-98 transition">
+              class="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-stone-200 disabled:text-stone-600 disabled:shadow-none disabled:cursor-not-allowed text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-emerald-900/15 active:scale-[0.98] transition cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
               <span>PROSES BAYAR</span>
-              <span class="material-symbols-rounded text-lg">arrow_forward</span>
+              <span class="material-symbols-rounded text-lg" aria-hidden="true">arrow_forward</span>
             </button>
           </div>
         </div>
@@ -511,8 +511,8 @@
         class="bg-stone-900 text-white rounded-2xl shadow-[0_8px_30px_rgba(0,0,0,0.35)] p-2 sm:p-2.5 flex items-center justify-between border border-white/10 ring-1 ring-emerald-500/30 gap-2">
         <div onclick="toggleMobileCartDrawer()" class="flex items-center gap-2 cursor-pointer flex-1 min-w-0 active:opacity-80 transition">
           <div
-            class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-500 text-white font-black flex items-center justify-center shrink-0 shadow-xs">
-            <span class="material-symbols-rounded text-xl">point_of_sale</span>
+            class="w-9 h-9 rounded-xl bg-emerald-700 text-white font-black flex items-center justify-center shrink-0 shadow-xs">
+            <span class="material-symbols-rounded text-xl" aria-hidden="true">point_of_sale</span>
           </div>
           <div class="min-w-0 flex-1">
             <span id="mobilePillCount" class="text-[10.5px] text-emerald-400 font-extrabold truncate block leading-none">0 Item</span>
@@ -527,11 +527,11 @@
             data-tooltip="Lihat keranjang">
             <span class="material-symbols-rounded text-lg">receipt_long</span>
           </button>
-          <button onclick="openPaymentModal()"
+          <button type="button" onclick="openPaymentModal()"
             data-tooltip="Bayar pesanan"
-            class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-black text-xs sm:text-sm flex items-center gap-1 shadow-md shadow-emerald-500/20 active:scale-95 transition shrink-0">
+            class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm flex items-center gap-1 shadow-md shadow-emerald-900/20 active:scale-95 transition shrink-0 cursor-pointer min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400">
             <span>BAYAR</span>
-            <span class="material-symbols-rounded text-base font-black">arrow_forward</span>
+            <span class="material-symbols-rounded text-base font-black" aria-hidden="true">arrow_forward</span>
           </button>
         </div>
       </div>
@@ -587,10 +587,10 @@
               class="col-span-1 py-2.5 rounded-xl bg-red-50 text-red-600 font-bold text-xs border border-red-200 flex items-center justify-center gap-1 touch-target-large">
               <span class="material-symbols-rounded text-base">delete</span> Kosongkan
             </button>
-            <button onclick="openPaymentModal(); toggleMobileCartDrawer(false);"
+            <button type="button" onclick="openPaymentModal(); toggleMobileCartDrawer(false);"
               data-tooltip="Bayar pesanan"
-              class="col-span-2 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm flex items-center justify-center gap-1.5 shadow touch-target-large active:scale-95">
-              <span class="material-symbols-rounded text-lg">payments</span> BAYAR SEKARANG
+              class="col-span-2 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-sm flex items-center justify-center gap-1.5 shadow touch-target-large active:scale-95 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+              <span class="material-symbols-rounded text-lg" aria-hidden="true">payments</span> BAYAR SEKARANG
             </button>
           </div>
         </div>
@@ -599,243 +599,288 @@
 
     <!-- ==================== SCREEN 2: PAYMENT (TUNAI & QRIS) MODAL ==================== -->
     <div id="paymentModal"
-      class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+      class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+      role="dialog" aria-modal="true" aria-labelledby="paymentModalTitle" data-no-auto-tooltip>
       <div
-        class="bg-white w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[95vh] sm:max-h-[92vh] transition-all">
+        class="bg-white w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[95vh] sm:max-h-[92vh]">
 
         <!-- Modal Header -->
-        <div class="p-5 pb-3.5 flex items-start justify-between border-b border-stone-100 bg-white">
-          <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-2xl">point_of_sale</span>
+        <div class="px-4 py-3.5 sm:px-6 sm:py-4 flex items-center justify-between gap-3 border-b border-stone-200 bg-white">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+              <span class="material-symbols-rounded text-2xl" aria-hidden="true">point_of_sale</span>
             </div>
-            <div>
-              <h3 class="text-lg sm:text-2xl font-black text-stone-900 leading-tight">Pembayaran Kasir</h3>
-              <p class="text-xs text-stone-500 font-medium mt-0.5">Pilih Tunai / QRIS, patungan & hitung kembalian</p>
+            <div class="min-w-0">
+              <h3 id="paymentModalTitle" class="text-base sm:text-xl font-black text-stone-900 leading-tight">Pembayaran</h3>
+              <p id="payModalOrderMeta" class="text-xs text-stone-600 font-semibold mt-0.5 truncate">Pesanan aktif</p>
             </div>
           </div>
-          <button type="button" onclick="closePaymentModal()" class="w-9 h-9 flex items-center justify-center text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-full transition cursor-pointer active:scale-95" data-tooltip="Tutup" aria-label="Tutup">
-            <span class="material-symbols-rounded text-2xl">close</span>
+          <button type="button" onclick="closePaymentModal()"
+            class="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-stone-600 hover:text-stone-900 hover:bg-stone-100 rounded-full transition cursor-pointer active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            data-tooltip="Tutup" aria-label="Tutup modal pembayaran">
+            <span class="material-symbols-rounded text-2xl" aria-hidden="true">close</span>
           </button>
         </div>
 
         <!-- Modal Body -->
-        <div class="p-3.5 sm:p-6 overflow-y-auto custom-scroll flex flex-col gap-4 flex-1">
+        <div class="p-3.5 sm:p-5 overflow-y-auto custom-scroll flex flex-col gap-3 flex-1">
 
-          <!-- Top Row: Total Due & Payment Method Tabs -->
+          <!-- Top Row: Total Tagihan & Payment Method Tabs -->
           <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-            <!-- Total Due Banner & Discount Status -->
-            <div class="md:col-span-5 bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center shadow-sm">
-              <span class="text-emerald-950 font-bold text-xs uppercase tracking-wider">Total Harus Dibayar</span>
-              <span id="payModalTotal" class="text-2xl sm:text-3xl lg:text-4xl font-black text-stone-950 mt-0.5">Rp 0</span>
-              
+            <!-- Total Tagihan Card -->
+            <div class="md:col-span-5 bg-stone-50 border border-stone-200 rounded-2xl p-3.5 sm:p-4 text-center flex flex-col items-center justify-center">
+              <span class="text-stone-600 font-bold text-xs">Total Tagihan</span>
+              <span id="payModalTotal" class="text-2xl sm:text-3xl font-black text-stone-950 tabular-nums mt-0.5">Rp 0</span>
+
               <!-- Subtotal Asli & Discount Trigger / Badge -->
-              <div class="mt-2 flex flex-col items-center gap-1 w-full">
-                <div id="payModalSubtotalRow" class="hidden text-xs text-stone-500 font-medium">
+              <div class="mt-2 flex flex-col items-center gap-1.5 w-full">
+                <div id="payModalSubtotalRow" class="hidden text-xs text-stone-600 font-semibold">
                   <span>Subtotal: </span>
-                  <span id="payModalSubtotalVal" class="font-bold line-through text-stone-400">Rp 0</span>
+                  <span id="payModalSubtotalVal" class="font-bold line-through text-stone-500 tabular-nums">Rp 0</span>
                 </div>
-                <div id="discountBadgeContainer" class="flex items-center justify-center gap-1.5">
+                <div id="discountBadgeContainer" class="flex items-center justify-center gap-1.5 flex-wrap">
                   <button type="button" id="btnOpenDiscountModal" onclick="window.KasirApp.openDiscountModal()"
-                    class="px-3 py-1 rounded-full bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black flex items-center gap-1 transition shadow-xs active:scale-95 touch-target-large cursor-pointer">
-                    <span class="material-symbols-rounded text-sm text-rose-600">local_offer</span>
+                    class="min-h-[36px] px-3 py-1.5 rounded-full bg-white hover:bg-rose-50 border border-rose-300 text-rose-800 text-xs font-bold inline-flex items-center gap-1 transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600 focus-visible:ring-offset-1">
+                    <span class="material-symbols-rounded text-sm text-rose-700" aria-hidden="true">local_offer</span>
                     <span>+ Tambah Diskon</span>
                   </button>
-                  <div id="activeDiscountBadge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 border border-rose-300 text-rose-900 text-xs font-black shadow-xs">
-                    <span class="material-symbols-rounded text-sm text-rose-600">local_offer</span>
+                  <div id="activeDiscountBadge" class="hidden items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 border border-rose-300 text-rose-900 text-xs font-bold">
+                    <span class="material-symbols-rounded text-sm text-rose-700" aria-hidden="true">local_offer</span>
                     <span id="activeDiscountText">Diskon 10% (-Rp 5.000)</span>
-                    <button type="button" onclick="window.KasirApp.removeDiscount()" class="w-4 h-4 rounded-full bg-rose-200 hover:bg-rose-300 text-rose-800 flex items-center justify-center ml-0.5 cursor-pointer" data-tooltip="Hapus Diskon"><span class="material-symbols-rounded text-[10px] font-bold">close</span></button>
+                    <button type="button" onclick="window.KasirApp.removeDiscount()"
+                      class="w-6 h-6 min-w-[24px] min-h-[24px] rounded-full bg-rose-200 hover:bg-rose-300 text-rose-900 inline-flex items-center justify-center ml-0.5 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700"
+                      data-tooltip="Hapus Diskon" aria-label="Hapus diskon">
+                      <span class="material-symbols-rounded text-sm" aria-hidden="true">close</span>
+                    </button>
                   </div>
                 </div>
               </div>
             </div>
 
-            <!-- PILIH METODE BAYAR: TUNAI VS QRIS/TRANSFER -->
+            <!-- Metode Pembayaran: Tunai vs QRIS / Transfer -->
             <div class="md:col-span-7 flex flex-col justify-center gap-1.5">
-              <label class="text-stone-700 font-extrabold text-xs sm:text-sm">Pilih Metode Pembayaran:</label>
-              <div class="grid grid-cols-2 gap-2 h-full">
-                <button onclick="setPaymentMethod('cash')" id="btnPayMethodCash"
-                  class="py-3 px-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-stone-950 font-black text-xs sm:text-base flex items-center justify-center gap-2 transition touch-target-large shadow-sm">
-                  <span class="material-symbols-rounded text-2xl text-emerald-700">payments</span>
-                  <span>Uang Tunai (Cash)</span>
+              <span class="text-stone-700 font-bold text-xs">Metode Pembayaran</span>
+              <div class="grid grid-cols-2 gap-2 flex-1" role="group" aria-label="Metode Pembayaran">
+                <button type="button" onclick="setPaymentMethod('cash')" id="btnPayMethodCash" aria-pressed="true"
+                  class="py-3 px-3 rounded-2xl border-2 border-emerald-600 bg-emerald-50 text-emerald-950 font-black text-sm flex items-center justify-center gap-2 transition min-h-[52px] shadow-xs cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                  <span id="iconPayMethodCash" class="material-symbols-rounded text-2xl text-emerald-700" aria-hidden="true">payments</span>
+                  <span>Tunai</span>
                 </button>
-                <button onclick="setPaymentMethod('qris')" id="btnPayMethodQris"
-                  class="py-3 px-3 rounded-2xl border-2 border-stone-200 bg-white text-stone-700 font-bold text-xs sm:text-base flex items-center justify-center gap-2 transition touch-target-large">
-                  <span class="material-symbols-rounded text-2xl text-stone-600">qr_code_scanner</span>
+                <button type="button" onclick="setPaymentMethod('qris')" id="btnPayMethodQris" aria-pressed="false"
+                  class="py-3 px-3 rounded-2xl border-2 border-stone-200 bg-white hover:bg-stone-50 hover:border-stone-300 text-stone-700 font-bold text-sm flex items-center justify-center gap-2 transition min-h-[52px] cursor-pointer active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                  <span id="iconPayMethodQris" class="material-symbols-rounded text-2xl text-stone-500" aria-hidden="true">qr_code_scanner</span>
                   <span>QRIS / Transfer</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Pajak & Service (PBJT/PB1): setting Owner, berlaku otomatis bila aktif -->
-          <div class="bg-stone-50 border border-stone-200 rounded-2xl p-2.5 flex flex-col gap-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-stone-700 font-extrabold text-xs flex items-center gap-1.5 min-w-0">
-                <span class="material-symbols-rounded text-base text-stone-500 shrink-0">receipt_long</span>
-                <span class="truncate">Pajak & Service</span>
-              </span>
-              <label class="flex items-center gap-1.5 cursor-pointer shrink-0">
-                <span id="taxCardStatus" class="text-[10px] font-bold text-stone-500">Mati</span>
+          <!-- Pajak & Service (Collapsible, ringkas) -->
+          <div id="taxPaymentCard" class="bg-stone-50 border border-stone-200 rounded-2xl px-3 py-2 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2 min-h-[32px]">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="material-symbols-rounded text-base text-stone-600 shrink-0" aria-hidden="true">receipt_long</span>
+                <span class="text-stone-800 font-bold text-xs shrink-0">Pajak & Service</span>
+                <span id="taxCardStatus" class="text-[11px] font-bold text-stone-600 truncate">Nonaktif</span>
+              </div>
+              <label for="taxToggleEnabled" class="flex items-center gap-1.5 cursor-pointer shrink-0">
+                <span class="sr-only">Aktifkan Pajak dan Service</span>
                 <input type="checkbox" id="taxToggleEnabled" onchange="window.KasirApp.toggleTaxEnabled(this.checked)" class="switch-input sr-only">
-                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition-colors" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
               </label>
             </div>
-            <div class="grid grid-cols-2 gap-1.5">
-              <label class="flex items-center justify-between gap-1 bg-white px-2 py-1.5 rounded-xl border border-stone-200 min-h-[40px]">
-                <span class="text-[11px] font-bold text-stone-600">Service %</span>
-                <input type="number" id="servicePctInput" min="0" max="100" step="1" value="0" onchange="window.KasirApp.setServicePct(this.value)"
-                  class="w-14 p-1 rounded-lg border border-stone-300 focus:border-emerald-600 focus:outline-none text-xs font-black text-center text-stone-900">
-              </label>
-              <label class="flex items-center justify-between gap-1 bg-white px-2 py-1.5 rounded-xl border border-stone-200 min-h-[40px]">
-                <span class="text-[11px] font-bold text-stone-600">PBJT %</span>
-                <input type="number" id="taxPctInput" min="0" max="100" step="1" value="10" onchange="window.KasirApp.setTaxPct(this.value)"
-                  class="w-14 p-1 rounded-lg border border-stone-300 focus:border-emerald-600 focus:outline-none text-xs font-black text-center text-stone-900">
-              </label>
+            <div id="taxConfigFields" class="hidden flex flex-col gap-2 pt-2 border-t border-stone-200/80">
+              <div id="taxOwnerInputsRow" class="grid grid-cols-2 gap-2">
+                <label for="servicePctInput" class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-stone-200 min-h-[44px]">
+                  <span class="text-xs font-bold text-stone-700">Service %</span>
+                  <input type="number" id="servicePctInput" min="0" max="100" step="1" value="0" onchange="window.KasirApp.setServicePct(this.value)"
+                    class="w-16 p-1 rounded-lg border border-stone-300 focus:border-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/20 text-xs font-black text-center text-stone-900 tabular-nums">
+                </label>
+                <label for="taxPctInput" class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-xl border border-stone-200 min-h-[44px]">
+                  <span class="text-xs font-bold text-stone-700">PBJT %</span>
+                  <input type="number" id="taxPctInput" min="0" max="100" step="1" value="10" onchange="window.KasirApp.setTaxPct(this.value)"
+                    class="w-16 p-1 rounded-lg border border-stone-300 focus:border-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/20 text-xs font-black text-center text-stone-900 tabular-nums">
+                </label>
+              </div>
+              <div id="taxCalcRows" class="flex flex-col gap-1"></div>
+              <p id="taxOwnerHelperNote" class="text-[11px] text-stone-600 leading-snug">Berlaku otomatis pada total tagihan (pengaturan Owner).</p>
             </div>
-            <div id="taxCalcRows" class="flex flex-col gap-0.5"></div>
-            <p class="text-[10px] text-stone-400 leading-snug">Warung mikro umumnya bukan objek pajak. Biarkan mati. Aktifkan bila Perda mewajibkan (maks 10%). Hanya Owner yang bisa mengubah.</p>
           </div>
 
-          <!-- AREA TUNAI: RESPONSIVE 2-COLUMN ON TABLET -->
-          <div id="cashPaymentSection" class="grid grid-cols-1 md:grid-cols-12 gap-3.5">
-            <!-- Kolom Kiri: Quick Cash & Keypad -->
+          <!-- AREA TUNAI: RESPONSIVE 2-COLUMN -->
+          <div id="cashPaymentSection" class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-start">
+            <!-- Kolom Kiri: Pilihan Nominal & Keypad -->
             <div class="md:col-span-7 flex flex-col gap-3">
-              <!-- Quick Cash Chips -->
               <div>
-                <div class="flex items-center justify-between mb-1.5">
-                  <label class="text-stone-700 font-extrabold text-xs sm:text-sm">Pilih Uang Masuk:</label>
-                  <label
-                    class="flex items-center gap-1.5 cursor-pointer bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                    <input type="checkbox" id="toggleAccumulateCash" class="w-3.5 h-3.5 accent-emerald-700 cursor-pointer">
-                    <span class="text-[11px] font-bold text-emerald-950 select-none">+ Gabung Uang</span>
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-stone-800 font-extrabold text-xs sm:text-sm">Uang Diterima</span>
+                  <label for="toggleAccumulateCash"
+                    class="inline-flex items-center gap-1.5 cursor-pointer bg-white hover:bg-stone-50 border border-stone-300 px-2.5 py-1.5 rounded-xl min-h-[36px] transition">
+                    <input type="checkbox" id="toggleAccumulateCash" onchange="window.KasirApp.handleAccumulateCashToggle?.()"
+                      class="w-4 h-4 accent-emerald-700 cursor-pointer">
+                    <span class="text-xs font-bold text-stone-700 select-none">Gabung Uang</span>
                   </label>
                 </div>
 
-                <div class="grid grid-cols-3 gap-2">
-                  <button onclick="selectQuickCash('exact')"
-                    class="p-2.5 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-300 font-black text-emerald-900 text-xs sm:text-base flex flex-col items-center justify-center transition active:scale-95 touch-target-large shadow-2xs">
-                    <span class="material-symbols-rounded text-xl sm:text-2xl text-emerald-700">check_circle</span>
-                    <span>Uang Pas</span>
+                <div class="grid grid-cols-3 gap-2" role="group" aria-label="Pilihan nominal tunai cepat">
+                  <button type="button" id="btnQuickCashExact" data-quick-cash="exact" aria-pressed="false"
+                    onclick="selectQuickCash('exact')"
+                    class="quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border-2 border-emerald-400 text-emerald-950 font-black text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span class="inline-flex items-center gap-1">
+                      <span class="quick-cash-exact-icon material-symbols-rounded text-lg text-emerald-700" aria-hidden="true">check_circle</span>
+                      <span>Uang Pas</span>
+                    </span>
+                    <span id="quickCashExactAmt" class="text-[11px] font-bold text-emerald-800 tabular-nums">Rp 0</span>
                   </button>
-                  <button onclick="selectQuickCash(10000)"
-                    class="p-2.5 sm:p-3 rounded-xl bg-stone-100 hover:bg-emerald-100 border-2 border-stone-200 font-black text-stone-800 text-xs sm:text-base flex items-center justify-center transition active:scale-95 touch-target-large"><span>10.000</span></button>
-                  <button onclick="selectQuickCash(20000)"
-                    class="p-2.5 sm:p-3 rounded-xl bg-stone-100 hover:bg-emerald-100 border-2 border-stone-200 font-black text-stone-800 text-xs sm:text-base flex items-center justify-center transition active:scale-95 touch-target-large"><span>20.000</span></button>
-                  <button onclick="selectQuickCash(50000)"
-                    class="p-2.5 sm:p-3 rounded-xl bg-stone-100 hover:bg-emerald-100 border-2 border-stone-200 font-black text-stone-800 text-xs sm:text-base flex items-center justify-center transition active:scale-95 touch-target-large"><span>50.000</span></button>
-                  <button onclick="selectQuickCash(100000)"
-                    class="p-2.5 sm:p-3 rounded-xl bg-stone-100 hover:bg-emerald-100 border-2 border-stone-200 font-black text-stone-800 text-xs sm:text-base flex items-center justify-center transition active:scale-95 touch-target-large"><span>100.000</span></button>
-                  <button onclick="toggleCustomKeypad()"
-                    class="p-2.5 sm:p-3 rounded-xl bg-stone-100 hover:bg-emerald-100 border-2 border-emerald-400 font-black text-stone-800 text-xs sm:text-base flex items-center justify-center gap-1 transition active:scale-95 touch-target-large">
-                    <span class="material-symbols-rounded text-base sm:text-lg">dialpad</span>
-                    <span>BEBAS</span>
+                  <button type="button" data-quick-cash="10000" aria-pressed="false"
+                    onclick="selectQuickCash(10000)"
+                    class="quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-white hover:bg-stone-50 hover:border-emerald-500 border-2 border-stone-200 text-stone-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span>Rp 10.000</span>
+                  </button>
+                  <button type="button" data-quick-cash="20000" aria-pressed="false"
+                    onclick="selectQuickCash(20000)"
+                    class="quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-white hover:bg-stone-50 hover:border-emerald-500 border-2 border-stone-200 text-stone-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span>Rp 20.000</span>
+                  </button>
+                  <button type="button" data-quick-cash="50000" aria-pressed="false"
+                    onclick="selectQuickCash(50000)"
+                    class="quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-white hover:bg-stone-50 hover:border-emerald-500 border-2 border-stone-200 text-stone-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span>Rp 50.000</span>
+                  </button>
+                  <button type="button" data-quick-cash="100000" aria-pressed="false"
+                    onclick="selectQuickCash(100000)"
+                    class="quick-cash-btn p-2.5 sm:p-3 rounded-xl bg-white hover:bg-stone-50 hover:border-emerald-500 border-2 border-stone-200 text-stone-900 font-black text-xs sm:text-sm flex items-center justify-center transition active:scale-95 min-h-[58px] cursor-pointer tabular-nums whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span>Rp 100.000</span>
+                  </button>
+                  <button type="button" id="btnQuickCashCustom" aria-expanded="false" aria-controls="customKeypadArea"
+                    onclick="toggleCustomKeypad()"
+                    class="p-2.5 sm:p-3 rounded-xl bg-stone-50 hover:bg-stone-100 hover:border-stone-400 border-2 border-stone-300 text-stone-800 font-extrabold text-xs sm:text-sm flex flex-col items-center justify-center gap-0.5 transition active:scale-95 min-h-[58px] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                    <span class="material-symbols-rounded text-lg" aria-hidden="true">dialpad</span>
+                    <span>Nominal Lain</span>
                   </button>
                 </div>
               </div>
 
               <!-- History Uang Gabungan -->
               <div id="cashContributionsArea"
-                class="hidden bg-stone-50 p-2.5 rounded-xl border border-stone-200 flex flex-col gap-1">
-                <span class="text-[10px] font-bold text-stone-500">Rincian Uang yang Terkumpul:</span>
-                <div id="cashContributionList" class="flex flex-wrap gap-1 text-[11px] font-bold"></div>
+                class="hidden bg-stone-50 p-2.5 rounded-xl border border-stone-200 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-stone-700">Rincian Uang Gabungan</span>
+                  <button type="button" onclick="clearManualCash()"
+                    class="text-xs font-bold text-rose-700 hover:text-rose-800 underline cursor-pointer px-1.5 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600">
+                    Reset
+                  </button>
+                </div>
+                <div id="cashContributionList" class="flex flex-wrap gap-1.5 text-xs font-bold text-stone-800"></div>
               </div>
 
               <!-- Custom Cash Input & Numeric Keypad -->
               <div id="customKeypadArea"
-                class="hidden bg-emerald-50/60 p-3 rounded-2xl border-2 border-emerald-300 flex flex-col gap-2">
+                class="hidden bg-stone-50 p-3 rounded-2xl border border-stone-300 flex flex-col gap-2.5">
                 <div class="flex items-center gap-2">
-                  <span class="font-extrabold text-stone-700 text-xs sm:text-sm">Nominal:</span>
-                  <input type="number" id="cashInputManual" oninput="handleManualCashInput()" placeholder="Rp..."
-                    class="flex-1 p-2 text-lg sm:text-xl font-black rounded-xl border-2 border-emerald-400 bg-white text-right focus:outline-none">
-                  <button onclick="clearManualCash()"
-                    class="px-3 py-2 bg-red-100 text-red-600 rounded-xl font-bold text-xs sm:text-sm touch-target-large">Hapus</button>
+                  <label for="cashInputManual" class="font-bold text-stone-700 text-xs shrink-0">Nominal (Rp)</label>
+                  <input type="number" id="cashInputManual" inputmode="numeric" oninput="handleManualCashInput()" placeholder="0"
+                    class="flex-1 min-w-0 px-3 py-2 text-lg sm:text-xl font-black rounded-xl border-2 border-stone-300 focus:border-emerald-700 bg-white text-right text-stone-950 tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700/20 min-h-[44px]">
+                  <button type="button" onclick="clearManualCash()"
+                    class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl font-bold text-xs min-h-[44px] cursor-pointer transition active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600">
+                    Hapus
+                  </button>
                 </div>
                 <div class="grid grid-cols-3 gap-1.5">
-                  <button onclick="addKeypadDigit('1')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">1</button>
-                  <button onclick="addKeypadDigit('2')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">2</button>
-                  <button onclick="addKeypadDigit('3')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">3</button>
-                  <button onclick="addKeypadDigit('4')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">4</button>
-                  <button onclick="addKeypadDigit('5')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">5</button>
-                  <button onclick="addKeypadDigit('6')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">6</button>
-                  <button onclick="addKeypadDigit('7')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">7</button>
-                  <button onclick="addKeypadDigit('8')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">8</button>
-                  <button onclick="addKeypadDigit('9')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">9</button>
-                  <button onclick="addKeypadDigit('000')"
-                    class="p-2.5 bg-stone-200 border rounded-xl font-black text-xs sm:text-sm">000</button>
-                  <button onclick="addKeypadDigit('0')"
-                    class="p-2.5 bg-white border rounded-xl font-black text-lg">0</button>
-                  <button onclick="backspaceKeypad()"
-                    class="p-2.5 bg-emerald-100 text-emerald-800 border rounded-xl font-black flex items-center justify-center">
-                    <span class="material-symbols-rounded text-lg">backspace</span>
+                  <button type="button" onclick="addKeypadDigit('1')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">1</button>
+                  <button type="button" onclick="addKeypadDigit('2')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">2</button>
+                  <button type="button" onclick="addKeypadDigit('3')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">3</button>
+                  <button type="button" onclick="addKeypadDigit('4')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">4</button>
+                  <button type="button" onclick="addKeypadDigit('5')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">5</button>
+                  <button type="button" onclick="addKeypadDigit('6')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">6</button>
+                  <button type="button" onclick="addKeypadDigit('7')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">7</button>
+                  <button type="button" onclick="addKeypadDigit('8')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">8</button>
+                  <button type="button" onclick="addKeypadDigit('9')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">9</button>
+                  <button type="button" onclick="addKeypadDigit('000')"
+                    class="min-h-[46px] p-2 bg-stone-100 hover:bg-stone-200 border border-stone-200 text-stone-800 rounded-xl font-black text-sm tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">000</button>
+                  <button type="button" onclick="addKeypadDigit('0')"
+                    class="min-h-[46px] p-2 bg-white hover:bg-stone-100 border border-stone-200 text-stone-900 rounded-xl font-black text-lg tabular-nums cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">0</button>
+                  <button type="button" onclick="backspaceKeypad()" aria-label="Hapus satu digit"
+                    class="min-h-[46px] p-2 bg-stone-200 hover:bg-stone-300 border border-stone-300 text-stone-800 rounded-xl font-black flex items-center justify-center cursor-pointer active:scale-95 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                    <span class="material-symbols-rounded text-xl" aria-hidden="true">backspace</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            <!-- Kolom Kanan: Patungan & Perhitungan Kembalian -->
+            <!-- Kolom Kanan: Ringkasan Bayar (Prioritas) & Patungan -->
             <div class="md:col-span-5 flex flex-col gap-3">
-              <!-- Solusi Patungan -->
-              <div class="bg-stone-50 border border-stone-200 p-3 rounded-2xl flex flex-col gap-1.5">
-                <div class="flex items-center justify-between">
-                  <span class="text-xs font-black text-stone-900 flex items-center gap-1">
-                    <span class="material-symbols-rounded text-base text-emerald-700">group</span>
-                    Patungan Rombongan? (Bagi Rata):
+              <!-- Ringkasan Bayar & Kembalian -->
+              <div id="cashSummaryCard"
+                class="rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2.5 border-2 transition-colors bg-stone-50 border-stone-200"
+                aria-live="polite">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                  <span id="cashStatusBadge" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-stone-200 text-stone-700">
+                    <span id="cashStatusIcon" class="material-symbols-rounded text-sm" aria-hidden="true">payments</span>
+                    <span id="cashStatusText">Menunggu Nominal</span>
                   </span>
-                  <button onclick="resetSplitBill()" id="btnResetSplit"
-                    class="hidden text-xs text-red-600 font-bold underline">Batal</button>
                 </div>
-                <div class="grid grid-cols-4 gap-1">
-                  <button onclick="calculateSplitBill(2)"
-                    class="split-btn py-1.5 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 font-black text-xs text-stone-900 transition touch-target-large text-center">÷ 2</button>
-                  <button onclick="calculateSplitBill(3)"
-                    class="split-btn py-1.5 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 font-black text-xs text-stone-900 transition touch-target-large text-center">÷ 3</button>
-                  <button onclick="calculateSplitBill(4)"
-                    class="split-btn py-1.5 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 font-black text-xs text-stone-900 transition touch-target-large text-center">÷ 4</button>
-                  <button onclick="calculateSplitBill(5)"
-                    class="split-btn py-1.5 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 font-black text-xs text-stone-900 transition touch-target-large text-center">÷ 5</button>
+                <div class="flex justify-between items-baseline gap-2">
+                  <span class="text-xs font-bold text-stone-700">Uang Diterima</span>
+                  <span id="cashGivenDisplay" class="font-black text-lg sm:text-xl text-stone-900 tabular-nums">Rp 0</span>
                 </div>
-                <div id="splitResultBanner"
-                  class="hidden p-2 rounded-xl bg-emerald-100 text-emerald-950 font-black text-xs text-center border border-emerald-300">
+                <div id="cashSummaryDivider" class="h-px bg-stone-200"></div>
+                <div class="flex flex-col gap-0.5">
+                  <span id="changeLabel" class="text-xs font-bold text-stone-700">Kembalian</span>
+                  <span id="changeDisplay" class="text-2xl sm:text-3xl font-black text-stone-500 tracking-tight tabular-nums leading-tight">Rp 0</span>
                 </div>
+                <p id="changeNotice" class="text-xs font-semibold text-stone-600 leading-snug min-h-[18px]">Pilih nominal uang dari pembeli.</p>
               </div>
 
-              <!-- Cash Calculation Display (Big & Ultra Clear) -->
-              <div class="bg-emerald-50 border-2 border-emerald-400/80 rounded-2xl p-3.5 sm:p-4 flex flex-col gap-2 flex-1 justify-between shadow-inner">
-                <div class="flex justify-between items-center text-stone-700 font-bold text-xs sm:text-sm">
-                  <span>Total Uang Diterima:</span>
-                  <span id="cashGivenDisplay" class="font-black text-base sm:text-lg text-stone-900">Rp 0</span>
+              <!-- Patungan (Bagi Rata) -->
+              <div class="bg-stone-50 border border-stone-200 p-3 rounded-2xl flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-stone-800 inline-flex items-center gap-1.5">
+                    <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">group</span>
+                    <span>Patungan (Bagi Rata)</span>
+                  </span>
+                  <button type="button" onclick="resetSplitBill()" id="btnResetSplit"
+                    class="hidden text-xs text-rose-700 hover:text-rose-800 font-bold underline cursor-pointer px-1.5 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600">
+                    Batal
+                  </button>
                 </div>
-                <div class="h-[1px] bg-emerald-200"></div>
-                <div class="flex flex-col gap-0.5">
-                  <span class="font-extrabold text-stone-700 text-xs sm:text-sm">Kembalian:</span>
-                  <span id="changeDisplay" class="text-2xl sm:text-4xl lg:text-5xl font-black text-emerald-800 tracking-tight">Rp 0</span>
+                <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Bagi rata patungan">
+                  <button type="button" data-split="2" aria-pressed="false" onclick="calculateSplitBill(2)"
+                    class="split-btn py-2 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 hover:border-emerald-400 font-black text-xs text-stone-900 transition min-h-[44px] text-center cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">÷ 2</button>
+                  <button type="button" data-split="3" aria-pressed="false" onclick="calculateSplitBill(3)"
+                    class="split-btn py-2 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 hover:border-emerald-400 font-black text-xs text-stone-900 transition min-h-[44px] text-center cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">÷ 3</button>
+                  <button type="button" data-split="4" aria-pressed="false" onclick="calculateSplitBill(4)"
+                    class="split-btn py-2 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 hover:border-emerald-400 font-black text-xs text-stone-900 transition min-h-[44px] text-center cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">÷ 4</button>
+                  <button type="button" data-split="5" aria-pressed="false" onclick="calculateSplitBill(5)"
+                    class="split-btn py-2 px-1 rounded-xl bg-white border border-stone-200 hover:bg-emerald-50 hover:border-emerald-400 font-black text-xs text-stone-900 transition min-h-[44px] text-center cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">÷ 5</button>
                 </div>
-                <p id="changeNotice" class="text-[11px] font-semibold text-emerald-800 text-right min-h-[16px]"></p>
+                <div id="splitResultBanner"
+                  class="hidden p-2.5 rounded-xl bg-emerald-50 text-emerald-950 font-bold text-xs border border-emerald-300">
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- AREA QRIS DINAMIS: SPACIOUS 2-COLUMN ON TABLET -->
+          <!-- AREA QRIS: SPACIOUS 2-COLUMN -->
           <div id="qrisPaymentSection"
-            class="hidden bg-stone-50 border-2 border-emerald-400 p-4 sm:p-6 rounded-3xl grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            
+            class="hidden bg-stone-50 border border-stone-200 p-4 sm:p-5 rounded-3xl grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+
             <!-- QRIS Card Container -->
             <div class="md:col-span-6 flex justify-center">
-              <div class="bg-white p-4 rounded-2xl shadow-lg border border-stone-200 flex flex-col items-center max-w-[280px] w-full">
+              <div class="bg-white p-4 rounded-2xl shadow-sm border border-stone-200 flex flex-col items-center max-w-[280px] w-full">
                 <!-- QRIS Header Label -->
                 <div class="flex items-center justify-center w-full pb-2 border-b border-stone-100 mb-2">
-                  <span class="font-extrabold text-xs text-stone-800 tracking-wider flex items-center gap-1.5">
-                    <span class="material-symbols-rounded text-base text-emerald-700">qr_code_2</span>
+                  <span class="font-extrabold text-xs text-stone-800 tracking-wide inline-flex items-center gap-1.5">
+                    <span class="material-symbols-rounded text-base text-emerald-700" aria-hidden="true">qr_code_2</span>
                     <span>PEMBAYARAN QRIS</span>
                   </span>
                 </div>
@@ -848,30 +893,34 @@
                 <!-- Store Name & Amount -->
                 <div class="mt-2 text-center w-full pt-2 border-t border-stone-100 flex flex-col gap-0.5">
                   <p id="qrisMerchantName" class="text-xs sm:text-sm font-black text-stone-900 truncate">Toko Saya</p>
-                  <p id="qrisNmidDisplay" class="text-[10px] text-stone-500 font-mono font-bold">NMID: -</p>
-                  <p id="qrisDynamicTotal" class="text-xl sm:text-2xl font-black text-emerald-800 mt-0.5">Rp 0</p>
+                  <p id="qrisAcquirerDisplay" class="text-[11px] font-bold text-stone-600 truncate"></p>
+                  <p id="qrisNmidDisplay" class="text-[11px] text-stone-600 font-mono font-bold">NMID: -</p>
+                  <p id="qrisDynamicTotal" class="text-xl sm:text-2xl font-black text-emerald-800 tabular-nums mt-0.5">Rp 0</p>
                 </div>
               </div>
             </div>
 
             <!-- Notice & Instructions -->
-            <div class="md:col-span-6 flex flex-col gap-3 text-center md:text-left">
+            <div class="md:col-span-6 flex flex-col gap-3 text-left">
               <div class="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col gap-2">
                 <div class="flex items-center gap-2 text-stone-900 font-extrabold text-sm sm:text-base">
-                  <span class="material-symbols-rounded text-2xl text-emerald-700">smartphone</span>
+                  <span class="material-symbols-rounded text-2xl text-emerald-700" aria-hidden="true">smartphone</span>
                   <span>Tunjukkan QR ke Pembeli</span>
                 </div>
-                <p class="text-xs text-stone-600 leading-relaxed font-medium">
-                  Nominal pembayaran otomatis terisi pas di aplikasi perbankan & e-wallet pembeli (Livin' Mandiri, BCA, GoPay, OVO, DANA, ShopeePay, dll).
+                <p id="qrisModeHint" class="text-xs text-stone-600 leading-relaxed font-medium">
+                  Nominal otomatis terisi pas di aplikasi pembayaran pembeli.
                 </p>
               </div>
 
-              <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-2xl flex items-center justify-between">
-                <span class="text-xs font-bold text-emerald-950">Mode QRIS:</span>
+              <div class="bg-emerald-50 border border-emerald-300 p-3 rounded-2xl flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex flex-col gap-1">
+                  <span class="text-xs font-bold text-emerald-950">Mode QRIS</span>
+                  <span id="qrisModeBadge" class="inline-flex items-center w-fit px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-[11px] font-extrabold">Dinamis • Nominal Pas</span>
+                </div>
                 <button type="button" onclick="toggleQrisPaymentMode()"
-                  class="text-xs font-extrabold text-emerald-800 hover:text-emerald-950 underline flex items-center gap-1">
-                  <span class="material-symbols-rounded text-base">swap_horiz</span>
-                  <span>Ganti (Dinamis / Statis)</span>
+                  class="min-h-[38px] px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-100 border border-emerald-300 text-xs font-extrabold text-emerald-900 inline-flex items-center gap-1 cursor-pointer transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                  <span class="material-symbols-rounded text-base" aria-hidden="true">swap_horiz</span>
+                  <span>Ubah Mode</span>
                 </button>
               </div>
             </div>
@@ -880,10 +929,10 @@
 
         <!-- Modal Action Footer -->
         <div class="p-3.5 sm:p-4 bg-stone-50 border-t border-stone-200">
-          <button id="btnFinishPayment" onclick="completeTransaction()" disabled
-            class="w-full py-3.5 sm:py-4 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:bg-stone-300 disabled:text-stone-500 disabled:cursor-not-allowed text-stone-950 font-black text-base sm:text-xl flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 active:scale-[0.98] transition touch-target-large">
-            <span class="material-symbols-rounded text-2xl">task_alt</span>
-            <span>SELESAI & SIMPAN</span>
+          <button type="button" id="btnFinishPayment" onclick="completeTransaction()" disabled
+            class="w-full py-3.5 sm:py-4 px-4 rounded-2xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-stone-200 disabled:text-stone-600 disabled:shadow-none disabled:cursor-not-allowed text-white font-black text-base sm:text-lg flex items-center justify-center gap-2 shadow-md shadow-emerald-900/15 active:scale-[0.98] transition cursor-pointer min-h-[52px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-2xl" aria-hidden="true">task_alt</span>
+            <span id="btnFinishPaymentLabel">PILIH NOMINAL UANG</span>
           </button>
         </div>
       </div>
@@ -1094,8 +1143,8 @@
             Batal
           </button>
           <button type="button" onclick="window.KasirApp.submitStartShift()"
-            class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer active:scale-95">
-            <span class="material-symbols-rounded text-base">play_arrow</span>
+            class="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer active:scale-95 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">play_arrow</span>
             <span>Mulai Shift</span>
           </button>
         </div>
@@ -1197,8 +1246,8 @@
               <span>Cetak Laporan Z</span>
             </button>
             <button type="button" onclick="window.KasirApp.finalizeCloseShift()"
-              class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer">
-              <span class="material-symbols-rounded text-base">lock</span>
+              class="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center justify-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+              <span class="material-symbols-rounded text-base" aria-hidden="true">lock</span>
               <span>Tutup & Kunci Shift</span>
             </button>
           </div>
@@ -2341,23 +2390,24 @@
 
   <!-- ==================== MODAL: CUSTOM M3 CONFIRMATION DIALOG ==================== -->
   <div id="customConfirmModal"
-    class="fixed inset-0 z-[90] bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    class="fixed inset-0 z-[90] bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4"
+    role="dialog" aria-modal="true" aria-labelledby="customConfirmTitle">
     <div
-      class="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col">
+      class="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl shadow-xl border border-stone-200 overflow-hidden flex flex-col">
       <div class="p-5 sm:p-6 flex flex-col gap-3 text-center sm:text-left">
-        <div class="w-12 h-12 rounded-2xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center mx-auto sm:mx-0">
-          <span id="customConfirmIcon" class="material-symbols-rounded text-2xl">warning</span>
+        <div id="customConfirmIconBox" class="w-11 h-11 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto sm:mx-0 shrink-0">
+          <span id="customConfirmIcon" class="material-symbols-rounded text-2xl" aria-hidden="true">warning</span>
         </div>
         <div>
-          <h3 id="customConfirmTitle" class="text-base sm:text-lg font-black text-stone-900">Konfirmasi Tindakan</h3>
-          <p id="customConfirmMessage" class="text-xs sm:text-sm text-stone-600 font-medium mt-1 leading-relaxed"></p>
+          <h3 id="customConfirmTitle" class="text-base sm:text-lg font-bold text-stone-900">Konfirmasi Tindakan</h3>
+          <p id="customConfirmMessage" class="text-xs sm:text-sm text-stone-600 font-normal mt-1 leading-relaxed"></p>
         </div>
       </div>
-      <div class="p-3.5 bg-stone-50 border-t border-stone-100 flex items-center justify-end gap-2">
+      <div class="px-5 py-3.5 bg-stone-50 border-t border-stone-200 flex items-center justify-end gap-2">
         <button id="customConfirmCancelBtn" type="button"
-          class="px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:bg-stone-100 font-bold text-stone-700 text-xs sm:text-sm touch-target-large">Batal</button>
+          class="px-4 py-2.5 min-h-[44px] rounded-xl bg-white border border-stone-300 hover:bg-stone-100 font-semibold text-stone-700 text-xs sm:text-sm cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">Batal</button>
         <button id="customConfirmOkBtn" type="button"
-          class="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs sm:text-sm touch-target-large shadow">Ya, Lanjutkan</button>
+          class="px-5 py-2.5 min-h-[44px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs sm:text-sm cursor-pointer transition-colors active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 focus-visible:ring-offset-2">Ya, Lanjutkan</button>
       </div>
     </div>
   </div>
@@ -3260,528 +3310,534 @@ Kopi susu 7k"
 
   <!-- ==================== MODAL: PENGATURAN PRINTER & STRUK ==================== -->
   <div id="printerConfigModal"
-    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="printerConfigModalTitle" data-no-auto-tooltip>
     <div
-      class="bg-white w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col max-h-[95vh] animate-in zoom-in-95">
-      
-      <!-- Header Ringkas + Chip Identitas Login/Perangkat di dekat tombol X -->
-      <div class="px-4 py-3 flex items-center justify-between gap-2 border-b border-stone-200 shrink-0 bg-white">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-2xl">print</span>
+      class="bg-white w-full sm:max-w-2xl md:max-w-3xl lg:max-w-4xl rounded-t-2xl sm:rounded-2xl shadow-xl border border-stone-200 overflow-hidden flex flex-col max-h-[94vh] sm:max-h-[90vh]">
+
+      <!-- Header -->
+      <div class="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-2 sm:gap-3 border-b border-stone-200 shrink-0 bg-white">
+        <div class="flex items-center gap-2.5 sm:gap-3 min-w-0 shrink-0 sm:shrink">
+          <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-xl" aria-hidden="true">print</span>
           </div>
-          <div class="min-w-0">
-            <h3 class="text-sm sm:text-base font-black text-stone-900 leading-tight truncate">Printer & Struk</h3>
-            <p class="text-[11px] text-stone-500 font-medium truncate mt-0.5">Koneksi printer & format struk</p>
-          </div>
+          <h3 id="printerConfigModalTitle" class="text-sm sm:text-base font-bold text-stone-900 leading-tight whitespace-nowrap">Printer & Struk</h3>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
           <button type="button" id="printerHeaderIdentityChip" onclick="KasirApp.refreshActiveHostIdentity(false)"
             data-tooltip="Status perangkat & login saat ini"
-            class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-100 hover:bg-stone-200/80 border border-stone-200/90 text-[10.5px] font-bold text-stone-700 max-w-[165px] sm:max-w-[260px] transition cursor-pointer shrink-0">
+            class="min-h-[36px] flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full bg-stone-100 hover:bg-stone-200/80 border border-stone-200 text-xs font-medium text-stone-700 max-w-[120px] sm:max-w-[260px] transition-colors cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
             <span id="printerHeaderIdentityDot" class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
-            <span id="printerHeaderIdentityIcon" class="material-symbols-rounded text-sm text-emerald-700 shrink-0">devices</span>
+            <span id="printerHeaderIdentityIcon" class="material-symbols-rounded text-sm text-stone-600 shrink-0 hidden sm:inline-flex" aria-hidden="true">devices</span>
             <span id="printerHeaderIdentityText" class="truncate">Memeriksa...</span>
           </button>
           <button type="button" onclick="window.KasirApp.closePrinterConfigModal()"
-            class="w-10 h-10 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 hover:text-stone-700 flex items-center justify-center transition shrink-0 cursor-pointer"
-            aria-label="Tutup">
-            <span class="material-symbols-rounded text-lg">close</span>
+            class="w-10 h-10 sm:w-11 sm:h-11 min-w-[40px] min-h-[40px] rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 hover:text-stone-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400"
+            aria-label="Tutup pengaturan printer">
+            <span class="material-symbols-rounded text-xl" aria-hidden="true">close</span>
           </button>
         </div>
       </div>
 
-      <!-- Segmented 2-Tab Switcher -->
-      <div class="px-4 py-2 bg-stone-50 border-b border-stone-200/80 shrink-0">
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-200/60 border border-stone-200">
+      <!-- 2-Tab Switcher -->
+      <div class="px-5 py-2.5 bg-white border-b border-stone-200 shrink-0">
+        <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200">
           <button type="button" id="printerTabBtnConnection" onclick="KasirApp.switchPrinterConfigTab('connection')"
-            class="min-h-[38px] px-3 rounded-lg text-xs font-black bg-white text-emerald-900 shadow-2xs transition cursor-pointer flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">hub</span>
+            class="min-h-[40px] px-3 rounded-lg text-xs font-semibold bg-white text-stone-900 shadow-2xs border border-stone-200/80 transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">hub</span>
             <span>Printer & Jaringan</span>
           </button>
           <button type="button" id="printerTabBtnReceipt" onclick="KasirApp.switchPrinterConfigTab('receipt')"
-            class="min-h-[38px] px-3 rounded-lg text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">receipt_long</span>
+            class="min-h-[40px] px-3 rounded-lg text-xs font-medium text-stone-600 hover:text-stone-900 transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">receipt_long</span>
             <span>Desain Struk</span>
           </button>
         </div>
       </div>
 
-      <!-- Form Body -->
-      <form onsubmit="KasirApp.savePrinterSettings(event)" class="p-3 sm:p-4 overflow-y-auto custom-scroll flex-1">
+      <!-- Form Wrapper (Scrollable Body + Sticky Footer) -->
+      <form onsubmit="KasirApp.savePrinterSettings(event)" class="flex flex-col flex-1 min-h-0">
+        <div class="p-4 sm:p-5 overflow-y-auto custom-scroll flex-1 bg-stone-50">
 
-        <!-- TAB 1: PRINTER & JARINGAN -->
-        <div id="printerTabConnection" class="flex flex-col gap-3.5">
+          <!-- TAB 1: PRINTER & JARINGAN -->
+          <div id="printerTabConnection" class="flex flex-col gap-4">
 
-          <!-- Kartu 1: Peran & Jaringan Printer Toko -->
-          <div id="multiDeviceRoleCard" class="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-2 min-w-0">
-                <span id="multiDeviceRoleDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
-                <h4 id="multiDeviceRoleTitle" class="text-xs font-black text-emerald-950 uppercase tracking-wider truncate">Kasir Utama</h4>
-                <span id="multiDeviceRoleBadge" class="px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950 font-black text-[10px] shrink-0">Utama</span>
-              </div>
-              <div class="flex items-center gap-1.5 shrink-0">
-                <button type="button" id="btnHeaderQrPairing" onclick="KasirApp.openHostQrPairingModal()"
-                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0">
-                  <span class="material-symbols-rounded text-sm text-emerald-700">qr_code_2</span>
-                  <span id="btnHeaderQrPairingText">QR</span>
+            <!-- Kartu 1: Printer di Perangkat Ini (utama, paling atas) -->
+            <div class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <div class="w-9 h-9 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+                    <span class="material-symbols-rounded text-lg" aria-hidden="true">print</span>
+                  </div>
+                  <div class="min-w-0">
+                    <h4 id="localPrinterSectionTitle" class="text-sm font-bold text-stone-900 leading-tight truncate">Printer di Perangkat Ini</h4>
+                    <span id="printerListCount" class="block text-xs font-medium text-stone-600 tabular-nums leading-tight">Belum tersambung</span>
+                  </div>
+                </div>
+                <button type="button" onclick="KasirApp.openAddPrinterPicker()"
+                  data-tooltip="Tambah printer (USB / Bluetooth)"
+                  class="min-h-[40px] px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs flex items-center gap-1.5 active:scale-95 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                  <span class="material-symbols-rounded text-base" aria-hidden="true">add</span>
+                  <span>Tambah</span>
                 </button>
-                <button type="button" onclick="KasirApp.refreshActiveHostIdentity(false)"
-                  class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer shrink-0">
-                  <span class="material-symbols-rounded text-sm text-emerald-700">refresh</span>
-                  <span>Segarkan</span>
+              </div>
+              <p id="localPrinterSectionHint" class="text-xs text-stone-600 leading-relaxed">Printer USB atau Bluetooth yang tersambung langsung ke perangkat ini (dipakai sebagai Printer Utama toko).</p>
+              <div id="printerListContainer" class="flex flex-col gap-2.5"></div>
+            </div>
+
+            <!-- Kartu 2: Peran & Printer Toko (Multi-Device) -->
+            <div id="multiDeviceRoleCard" class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span id="multiDeviceRoleDot" class="w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0"></span>
+                  <h4 id="multiDeviceRoleTitle" class="text-sm font-bold text-stone-900 truncate">Kasir Utama</h4>
+                  <span id="multiDeviceRoleBadge" class="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 font-semibold text-xs shrink-0">Standby</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" id="btnHeaderQrPairing" onclick="KasirApp.openHostQrPairingModal()"
+                    class="min-h-[36px] px-3 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
+                    <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">qr_code_2</span>
+                    <span id="btnHeaderQrPairingText">QR</span>
+                  </button>
+                  <button type="button" onclick="KasirApp.refreshActiveHostIdentity(false)"
+                    class="min-h-[36px] px-3 rounded-lg bg-stone-50 hover:bg-stone-100 text-stone-700 border border-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
+                    <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">refresh</span>
+                    <span>Segarkan</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Pilihan Mode Perangkat -->
+              <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 border border-stone-200">
+                <button type="button" id="btnRoleHost" onclick="KasirApp.setDevicePrinterRole('host')"
+                  class="min-h-[44px] px-3 rounded-lg font-semibold text-xs flex items-center justify-center gap-1.5 bg-emerald-700 text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                  <span id="btnRoleHostIcon" class="material-symbols-rounded text-base" aria-hidden="true">print</span>
+                  <span>Kasir Utama</span>
+                </button>
+                <button type="button" id="btnRolePelayan" onclick="KasirApp.setDevicePrinterRole('pelayan')"
+                  class="min-h-[44px] px-3 rounded-lg font-medium text-xs flex items-center justify-center gap-1.5 text-stone-700 hover:text-stone-900 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+                  <span class="material-symbols-rounded text-base" aria-hidden="true">smartphone</span>
+                  <span>Kasir Sekunder</span>
                 </button>
               </div>
-            </div>
 
-            <!-- Pilihan Mode Perangkat -->
-            <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white border border-stone-200/90">
-              <button type="button" id="btnRoleHost" onclick="KasirApp.setDevicePrinterRole('host')"
-                class="min-h-[44px] px-2.5 rounded-lg font-black text-xs flex items-center justify-center gap-1.5 bg-emerald-700 text-white transition cursor-pointer">
-                <span id="btnRoleHostIcon" class="material-symbols-rounded text-base">print</span>
-                <span>Kasir Utama</span>
-              </button>
-              <button type="button" id="btnRolePelayan" onclick="KasirApp.setDevicePrinterRole('pelayan')"
-                class="min-h-[44px] px-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 text-stone-700 transition cursor-pointer">
-                <span class="material-symbols-rounded text-base">smartphone</span>
-                <span>Kasir Sekunder</span>
-              </button>
-            </div>
+              <p id="multiDeviceRoleDesc" class="text-xs text-stone-600 leading-relaxed">
+                Pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.
+              </p>
 
-            <p id="multiDeviceRoleDesc" class="text-[11px] text-emerald-900 leading-snug">
-              Pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.
-            </p>
-
-            <!-- Aksi Cepat Pindah Kasir Utama (Muncul otomatis saat ada perangkat lain online) -->
-            <div id="hostTransferActionBar" class="hidden bg-white border border-stone-200/90 rounded-xl p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="material-symbols-rounded text-base text-emerald-700 shrink-0">swap_horiz</span>
-                <p id="hostTransferActionText" class="text-[11px] font-bold text-stone-700 leading-snug"></p>
+              <!-- Aksi Cepat Pindah Kasir Utama -->
+              <div id="hostTransferActionBar" class="hidden bg-stone-50 border border-stone-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="material-symbols-rounded text-base text-stone-600 shrink-0" aria-hidden="true">swap_horiz</span>
+                  <p id="hostTransferActionText" class="text-xs font-medium text-stone-700 leading-snug"></p>
+                </div>
+                <div id="hostTransferActionButtons" class="flex items-center gap-2 flex-wrap shrink-0"></div>
               </div>
-              <div id="hostTransferActionButtons" class="flex items-center gap-1.5 flex-wrap shrink-0"></div>
-            </div>
 
-            <!-- Jaringan Printer Toko Live -->
-            <div id="storePrinterNetworkCard" class="bg-white border border-stone-200/90 rounded-xl p-2.5 flex flex-col gap-2 shadow-2xs">
-              <div>
-                <label for="defaultPrintTargetSelect" class="block text-[10.5px] font-bold text-stone-600 mb-1">Tujuan Cetak Default Perangkat Ini:</label>
-                <select id="defaultPrintTargetSelect" onchange="KasirApp.setSelectedPrintTarget(this.value)"
-                  class="w-full px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                  <option value="auto">Otomatis (Utama, cadangan Sekunder)</option>
-                  <option value="primary">Selalu Printer Utama</option>
-                </select>
+              <!-- Jaringan Printer Toko Live -->
+              <div id="storePrinterNetworkCard" class="pt-3.5 border-t border-stone-200 flex flex-col gap-3">
+                <div>
+                  <label for="defaultPrintTargetSelect" class="block text-xs font-semibold text-stone-700 mb-1.5">Tujuan Cetak Struk</label>
+                  <select id="defaultPrintTargetSelect" onchange="KasirApp.setSelectedPrintTarget(this.value)"
+                    class="w-full min-h-[42px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none transition-colors">
+                    <option value="auto">Otomatis (Utama, cadangan Sekunder)</option>
+                    <option value="primary">Selalu Printer Utama</option>
+                  </select>
+                </div>
+                <div class="flex flex-col gap-2">
+                  <p class="text-xs font-semibold text-stone-700">Perangkat Aktif di Toko</p>
+                  <div id="storePrinterNetworkList" class="flex flex-col gap-2"></div>
+                </div>
               </div>
-              <p class="text-[10.5px] font-extrabold text-stone-600 pt-0.5">Semua Printer Toko (Sinkron di HP &amp; Desktop)</p>
-              <div id="storePrinterNetworkList" class="flex flex-col gap-1.5"></div>
-            </div>
-          </div>
-
-          <!-- Kartu 2: Printer Lokal Perangkat Ini -->
-          <div class="bg-white border border-stone-200/90 rounded-2xl p-3 flex flex-col gap-2 shadow-2xs">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-stone-900 flex items-center gap-1.5 min-w-0">
-                <span class="material-symbols-rounded text-base text-emerald-700 shrink-0">print</span>
-                <span id="localPrinterSectionTitle" class="truncate">Printer Lokal Perangkat Ini</span>
-                <span id="printerListCount" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 shrink-0">Belum ada</span>
-              </span>
-              <button type="button" onclick="KasirApp.openAddPrinterPicker()"
-                data-tooltip="Tambah printer (USB / Bluetooth)"
-                class="px-3 py-2 min-h-[38px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs flex items-center gap-1 shadow-2xs active:scale-95 transition shrink-0 cursor-pointer">
-                <span class="material-symbols-rounded text-base">add</span>
-                <span>Tambah</span>
-              </button>
-            </div>
-            <div id="printerListContainer" class="flex flex-col gap-2"></div>
-            <p id="localPrinterSectionHint" class="text-[10.5px] text-stone-500 leading-snug">Printer lokal perangkat ini (HP Bluetooth / Desktop USB) otomatis tampil di Semua Printer Toko di atas agar bisa dicetak dari semua perangkat.</p>
-          </div>
-
-          <!-- Kartu 3: Uji Cepat (SATU set saja) & Pengaturan Lanjutan -->
-          <div class="bg-stone-50 border border-stone-200/90 rounded-2xl p-3 flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-bold text-stone-800 flex items-center gap-1.5">
-                <span class="material-symbols-rounded text-base text-emerald-700">science</span>
-                <span>Uji Cepat</span>
-              </span>
-              <span id="printerConnectionBadge" class="text-[10px] font-bold text-emerald-700">Standby</span>
-            </div>
-            <div class="grid grid-cols-3 gap-1.5">
-              <button type="button" onclick="KasirApp.testPrintReceipt()"
-                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-stone-100 text-stone-900 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
-                <span class="material-symbols-rounded text-base text-emerald-700">receipt</span>
-                <span>Tes Struk</span>
-              </button>
-              <button type="button" onclick="KasirApp.testPrintKitchenTicket()"
-                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-amber-50 text-amber-900 border border-amber-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
-                <span class="material-symbols-rounded text-base text-amber-700">restaurant</span>
-                <span>Tes Dapur</span>
-              </button>
-              <button type="button" onclick="KasirApp.kickCashDrawer(false)"
-                class="min-h-[44px] px-2 rounded-xl bg-white hover:bg-stone-100 text-stone-900 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1 transition active:scale-95 cursor-pointer">
-                <span class="material-symbols-rounded text-base text-amber-700">payments</span>
-                <span>Buka Laci</span>
-              </button>
             </div>
 
-            <!-- Accordion: Pengaturan Lanjutan & Laci Kasir -->
-            <details id="printerAdvancedDetails" class="bg-white border border-stone-200/90 rounded-xl overflow-hidden">
-              <summary class="px-3 py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer select-none flex items-center justify-between gap-2">
-                <span class="flex items-center gap-1.5">
-                  <span class="material-symbols-rounded text-base text-stone-500">tune</span>
-                  <span>Pengaturan Lanjutan & Laci Kasir</span>
-                </span>
-                <span class="material-symbols-rounded text-base text-stone-400">expand_more</span>
-              </summary>
-              <div class="p-3 border-t border-stone-100 flex flex-col gap-3">
-                <!-- Laci Kasir -->
-                <div class="flex flex-col gap-1.5">
-                  <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400">Laci Kasir</span>
-                  <div class="bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-2 flex flex-col gap-1 text-[11px] font-bold text-stone-700">
-                    <div class="flex items-center justify-between gap-2">
-                      <span>Printer: <span id="drawerPrinterState">-</span></span>
-                      <button type="button" onclick="KasirApp.checkDrawerLinkStatus()"
-                        class="px-2.5 py-1 rounded-xl bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 text-[10.5px] font-bold transition shrink-0 cursor-pointer">
-                        Periksa Ulang
+            <!-- Kartu 3: Uji Cetak & Pengaturan Lanjutan -->
+            <div class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h4 class="text-sm font-bold text-stone-900 leading-tight">Uji Cetak</h4>
+                  <p class="text-xs text-stone-600 mt-0.5">Mengikuti Tujuan Cetak di atas</p>
+                </div>
+                <span id="printerConnectionBadge" class="text-xs font-medium text-stone-600 shrink-0">Standby</span>
+              </div>
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" onclick="KasirApp.testPrintReceipt()"
+                  class="min-h-[44px] px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
+                  <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">receipt</span>
+                  <span>Tes Struk</span>
+                </button>
+                <button type="button" onclick="KasirApp.testPrintKitchenTicket()"
+                  class="min-h-[44px] px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
+                  <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">restaurant</span>
+                  <span>Tes Dapur</span>
+                </button>
+                <button type="button" onclick="KasirApp.kickCashDrawer(false)"
+                  class="min-h-[44px] px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
+                  <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">payments</span>
+                  <span>Buka Laci</span>
+                </button>
+              </div>
+
+              <!-- Accordion: Pengaturan Lanjutan & Laci Kasir -->
+              <details id="printerAdvancedDetails" class="bg-stone-50/70 border border-stone-200 rounded-xl overflow-hidden">
+                <summary class="px-3.5 py-2.5 min-h-[42px] text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer select-none flex items-center justify-between gap-2 transition-colors">
+                  <span class="flex items-center gap-2">
+                    <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">tune</span>
+                    <span>Pengaturan Lanjutan & Laci Kasir</span>
+                  </span>
+                  <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">expand_more</span>
+                </summary>
+                <div class="p-3.5 border-t border-stone-200 flex flex-col gap-4 bg-white">
+                  <!-- Laci Kasir -->
+                  <div class="flex flex-col gap-2">
+                    <span class="text-xs font-bold text-stone-700">Laci Kasir</span>
+                    <div class="bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5 flex flex-col gap-1.5 text-xs font-medium text-stone-700">
+                      <div class="flex items-center justify-between gap-2">
+                        <span>Printer: <span id="drawerPrinterState" class="font-semibold text-stone-900">-</span></span>
+                        <button type="button" onclick="KasirApp.checkDrawerLinkStatus()"
+                          class="min-h-[34px] px-3 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-semibold transition-colors shrink-0 cursor-pointer">
+                          Periksa Ulang
+                        </button>
+                      </div>
+                      <div>Laci: <span id="drawerLastTestState" class="font-semibold text-stone-900">Belum pernah dites</span></div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                      <div>
+                        <label for="printerDrawerPulseSelect" class="block text-xs font-medium text-stone-700 mb-1">Sinyal pembuka laci</label>
+                        <select id="printerDrawerPulseSelect"
+                          class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none transition-colors">
+                          <option value="auto">Otomatis</option>
+                          <option value="pin2">Pin 2</option>
+                          <option value="pin5">Pin 5</option>
+                          <option value="panjang">Sinyal kuat (laci berat)</option>
+                        </select>
+                      </div>
+                      <button type="button" onclick="KasirApp.testDrawerPulseSequence()"
+                        class="min-h-[40px] px-3 rounded-xl bg-stone-900 hover:bg-black text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer">
+                        <span class="material-symbols-rounded text-base" aria-hidden="true">lock_open</span>
+                        <span>Tes Buka Laci</span>
                       </button>
                     </div>
-                    <div>Laci: <span id="drawerLastTestState">Belum pernah dites</span></div>
                   </div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
-                    <div>
-                      <label for="printerDrawerPulseSelect" class="block text-[10.5px] font-bold text-stone-600 mb-1">Sinyal pembuka laci:</label>
-                      <select id="printerDrawerPulseSelect"
-                        class="w-full px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                        <option value="auto">Otomatis</option>
-                        <option value="pin2">Pin 2</option>
-                        <option value="pin5">Pin 5</option>
-                        <option value="panjang">Sinyal kuat (laci berat)</option>
-                      </select>
+
+                  <!-- Metode Cetak -->
+                  <div class="pt-3 border-t border-stone-200">
+                    <label for="printerMethodSelect" class="block text-xs font-bold text-stone-700 mb-1.5">Metode Cetak Lokal</label>
+                    <select id="printerMethodSelect" onchange="KasirApp.handlePrinterMethodSelectChange()"
+                      class="w-full min-h-[42px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none transition-colors">
+                      <option value="winspool">Aplikasi Windows (USB Langsung)</option>
+                      <option value="browser">Driver Windows / Dialog Cetak Browser</option>
+                      <option value="webusb">Kabel USB Langsung (WebUSB)</option>
+                      <option value="rawbt">Printer HP (Bluetooth, USB OTG, atau RawBT)</option>
+                      <option value="serial">Kabel USB Port COM (Serial)</option>
+                      <option value="bluetooth">Bluetooth Browser (Langsung Cetak)</option>
+                    </select>
+                  </div>
+
+                  <!-- Sambungan LAN / Hotspot Manual -->
+                  <div class="pt-3 border-t border-stone-200 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-bold text-stone-700">Koneksi LAN / Hotspot</span>
+                      <span id="localLanStatusBadge" class="px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 text-xs font-semibold">Otomatis</span>
                     </div>
-                    <button type="button" onclick="KasirApp.testDrawerPulseSequence()"
-                      class="min-h-[38px] px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer">
-                      <span class="material-symbols-rounded text-base">lock_open</span>
-                      <span>Tes Buka Laci</span>
+                    <div id="localOfflineHostInfo" class="hidden flex items-center justify-between gap-2 text-xs bg-stone-50 border border-stone-200 rounded-xl px-3 py-2">
+                      <span class="font-semibold text-stone-800">Server Lokal APK</span>
+                      <span id="localHostIpBadge" class="px-2 py-0.5 rounded-md bg-stone-900 text-white font-mono text-xs tabular-nums">Aktif</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <input id="printerLocalHostIp" type="text" oninput="window.KasirApp.handleLocalHostIpInput(this.value)"
+                        placeholder="IP Kasir (opsional): 192.168.43.1"
+                        class="flex-1 min-w-0 min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 font-mono font-semibold text-xs text-stone-900 outline-none focus:border-emerald-700">
+                      <button type="button" id="btnReconnectHost" onclick="window.KasirApp.reconnectPrinterHost()"
+                        class="min-h-[40px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shrink-0">
+                        <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">sync</span>
+                        <span id="btnReconnectHostText">Cek IP</span>
+                      </button>
+                    </div>
+                    <button type="button" onclick="window.KasirApp.openQrPairingScannerModal()"
+                      class="w-full min-h-[40px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer">
+                      <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">qr_code_scanner</span>
+                      <span>Scan QR Kasir</span>
+                    </button>
+                  </div>
+
+                  <!-- Antrean Cetak HP (Hanya tampil di Android) -->
+                  <div id="androidSpoolerHelpCard" class="hidden pt-3 border-t border-stone-200 flex items-center justify-between gap-3">
+                    <div class="min-w-0">
+                      <p class="text-xs font-semibold text-stone-800">Antrean Cetak HP</p>
+                      <p class="text-xs text-stone-600 truncate">Hapus notifikasi gagal cetak sistem Android</p>
+                    </div>
+                    <button type="button" onclick="window.KasirApp.openAndroidPrintSettings()"
+                      class="min-h-[38px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 font-semibold text-xs shrink-0 transition-colors cursor-pointer">
+                      Buka
                     </button>
                   </div>
                 </div>
+              </details>
+            </div>
 
-                <!-- Metode Cetak -->
-                <div class="pt-2 border-t border-stone-100">
-                  <label for="printerMethodSelect" class="block text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400 mb-1">Metode Cetak Lokal</label>
-                  <select id="printerMethodSelect" onchange="KasirApp.handlePrinterMethodSelectChange()"
-                    class="w-full px-3 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="winspool">Aplikasi Windows (USB Langsung)</option>
-                    <option value="browser">Driver Windows / Dialog Cetak Browser</option>
-                    <option value="webusb">Kabel USB Langsung (WebUSB)</option>
-                    <option value="rawbt">Printer HP (Bluetooth, USB OTG, atau RawBT)</option>
-                    <option value="serial">Kabel USB Port COM (Serial)</option>
-                    <option value="bluetooth">Bluetooth Browser (Langsung Cetak)</option>
+            <!-- Hidden legacy hooks for JS safety -->
+            <div id="webBrowserHostInfo" class="hidden"></div>
+            <div id="localHostIpInputContainer" class="hidden">
+              <span id="pelayanLiveHostDot"></span>
+              <span id="pelayanLiveHostTitle"></span>
+              <span id="pelayanLiveHostBadge"></span>
+              <span id="pelayanLiveHostDesc"></span>
+            </div>
+            <div id="quickPrinterConnectGrid" class="hidden">
+              <button type="button" id="quickBtnBluetooth"><span id="quickBtnBluetoothLabel"></span></button>
+              <button type="button" id="quickBtnUsb"><span id="quickBtnUsbLabel"></span></button>
+            </div>
+          </div>
+          <!-- End TAB 1 -->
+
+          <!-- TAB 2: DESAIN STRUK -->
+          <div id="printerTabReceipt" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+            <div id="printerConfigLeftCol" class="md:col-span-7 flex flex-col gap-4">
+
+              <!-- Mode Kertas & Tata Letak Struk -->
+              <div class="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="printerPaperWidth" class="block text-stone-700 font-semibold mb-1.5 text-xs">Ukuran Kertas</label>
+                    <select id="printerPaperWidth" onchange="KasirApp.updateLiveReceiptPreview()"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                      <option value="58mm">58mm (Standar)</option>
+                      <option value="80mm">80mm (Lebar)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="printerFeedLinesSelect" class="block text-stone-700 font-semibold mb-1.5 text-xs">Jarak Sobek Bawah</label>
+                    <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                      <option value="1">Pas pisau sobek (4 baris)</option>
+                      <option value="2">Lebih lega (5 baris)</option>
+                      <option value="3">Ekstra panjang (6 baris)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="printerSectionSpacingSelect" class="block text-xs font-semibold text-stone-700 mb-1.5">Jarak antar bagian</label>
+                    <select id="printerSectionSpacingSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                      <option value="0">Rapat (0 baris)</option>
+                      <option value="1" selected>Normal (1 baris)</option>
+                      <option value="2">Longgar (2 baris)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="printerDividerStyleSelect" class="block text-xs font-semibold text-stone-700 mb-1.5">Garis pembatas</label>
+                    <select id="printerDividerStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                      <option value="dashed">Garis putus (----)</option>
+                      <option value="dotted">Garis titik (....)</option>
+                      <option value="double">Garis ganda (====)</option>
+                      <option value="star">Garis bintang (****)</option>
+                      <option value="solid">Garis lurus (____)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label for="printerItemPriceStyleSelect" class="block text-xs font-semibold text-stone-700 mb-1.5">Tampilan daftar menu</label>
+                  <select id="printerItemPriceStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
+                    class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                    <option value="compact">Ringkas 1 baris (2x Kopi Susu 30.000)</option>
+                    <option value="detailed">Tampilkan harga satuan (2x Kopi / @ 15.000)</option>
                   </select>
                 </div>
 
-                <!-- Sambungan LAN / Hotspot Manual -->
-                <div class="pt-2 border-t border-stone-100 flex flex-col gap-2">
+                <!-- Toggles Otomatisasi -->
+                <div class="pt-3 border-t border-stone-200 flex flex-col gap-2">
+                  <label class="flex items-center justify-between cursor-pointer min-h-[44px]">
+                    <span class="min-w-0 pr-3">
+                      <span class="block text-xs font-semibold text-stone-900">Cetak Struk Otomatis</span>
+                      <span class="block text-xs text-stone-600">Cetak otomatis saat pembayaran selesai</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
+                    <span class="min-w-0 pr-3">
+                      <span class="block text-xs font-semibold text-stone-900">Cetak Tiket Dapur Otomatis</span>
+                      <span class="block text-xs text-stone-600">Kirim daftar pesanan ke bagian dapur</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
+                    <span class="min-w-0 pr-3">
+                      <span class="block text-xs font-semibold text-stone-900">Buka Laci Otomatis</span>
+                      <span class="block text-xs text-stone-600">Buka laci kasir pada transaksi tunai</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
+                    <span class="min-w-0 pr-3">
+                      <span class="block text-xs font-semibold text-stone-900">Nomor Antrian Besar</span>
+                      <span class="block text-xs text-stone-600">Tampilkan di bagian bawah struk</span>
+                    </span>
+                    <input type="checkbox" id="printerShowQueueBottom" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                </div>
+              </div>
+
+              <!-- Upload Logo Gambar Toko (netral) -->
+              <div class="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col sm:flex-row items-center gap-3.5">
+                <div id="printerLogoPreviewContainer" class="w-14 h-14 rounded-xl bg-stone-50 border border-dashed border-stone-300 flex items-center justify-center overflow-hidden shrink-0">
+                  <img id="printerLogoPreviewImg" src="" alt="Logo" class="w-full h-full object-contain filter grayscale hidden">
+                  <span id="printerLogoPlaceholder" class="material-symbols-rounded text-stone-500 text-2xl" aria-hidden="true">add_photo_alternate</span>
+                </div>
+                <div class="flex-1 text-center sm:text-left min-w-0 w-full">
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-stone-400">Koneksi LAN / Hotspot</span>
-                    <span id="localLanStatusBadge" class="px-2 py-0.5 rounded-full bg-stone-100 text-stone-600 text-[10px] font-bold">Otomatis</span>
+                    <span class="text-sm font-bold text-stone-900">Logo Struk</span>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-xs font-semibold text-stone-700">
+                      <input type="checkbox" id="printerShowLogo" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-4 h-4 accent-emerald-700 cursor-pointer">
+                      <span>Tampilkan</span>
+                    </label>
                   </div>
-                  <div id="localOfflineHostInfo" class="hidden flex items-center justify-between gap-2 text-[11px] bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-2">
-                    <span class="font-bold text-emerald-950">Server Lokal APK</span>
-                    <span id="localHostIpBadge" class="px-2 py-0.5 rounded-full bg-emerald-700 text-white font-mono text-[10px]">Aktif</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <input id="printerLocalHostIp" type="text" oninput="window.KasirApp.handleLocalHostIpInput(this.value)"
-                      placeholder="IP Kasir (Opsional): 192.168.43.1"
-                      class="flex-1 min-w-0 px-2.5 py-2 rounded-xl bg-stone-50 border border-stone-300 font-mono font-bold text-xs text-stone-800 outline-none focus:border-emerald-600">
-                    <button type="button" id="btnReconnectHost" onclick="window.KasirApp.reconnectPrinterHost()"
-                      class="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 font-bold text-xs flex items-center gap-1 transition cursor-pointer shrink-0">
-                      <span class="material-symbols-rounded text-sm">sync</span>
-                      <span id="btnReconnectHostText">Cek IP</span>
+                  <div class="flex items-center gap-2 mt-2 justify-center sm:justify-start">
+                    <label class="min-h-[38px] px-3.5 bg-stone-900 hover:bg-black text-white font-semibold text-xs rounded-xl cursor-pointer active:scale-95 transition-colors inline-flex items-center gap-1.5">
+                      <span class="material-symbols-rounded text-sm" aria-hidden="true">upload</span>
+                      <span>Pilih Foto</span>
+                      <input type="file" id="printerLogoInput" accept="image/*" class="hidden" onchange="KasirApp.handleLogoUpload(event)">
+                    </label>
+                    <button type="button" onclick="KasirApp.removeLogoImage()" id="printerRemoveLogoBtn" class="min-h-[38px] px-3 bg-stone-100 hover:bg-rose-50 hover:text-rose-700 border border-stone-200 text-stone-700 font-semibold text-xs rounded-xl hidden transition-colors cursor-pointer">
+                      Hapus
                     </button>
                   </div>
-                  <button type="button" onclick="window.KasirApp.openQrPairingScannerModal()"
-                    class="w-full min-h-[38px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer">
-                    <span class="material-symbols-rounded text-base text-emerald-700">qr_code_scanner</span>
-                    <span>Scan QR Kasir</span>
-                  </button>
                 </div>
+              </div>
 
-                <!-- Antrean Cetak HP (Hanya tampil di Android) -->
-                <div id="androidSpoolerHelpCard" class="hidden pt-2 border-t border-stone-100 flex items-center justify-between gap-2">
-                  <div class="min-w-0">
-                    <p class="text-xs font-bold text-stone-800">Antrean Cetak HP</p>
-                    <p class="text-[10.5px] text-stone-500 truncate">Hapus notifikasi gagal cetak sistem Android</p>
+              <!-- Form Identitas & Teks Struk -->
+              <div class="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col gap-3">
+                <h4 class="text-sm font-bold text-stone-900">Informasi Struk</h4>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="printerStoreNameInput" class="block text-stone-700 font-semibold mb-1 text-xs">Nama Toko</label>
+                    <input type="text" id="printerStoreNameInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Contoh: Toko Kopi Senja"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
                   </div>
-                  <button type="button" onclick="window.KasirApp.openAndroidPrintSettings()"
-                    class="px-2.5 py-1.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 font-bold text-[11px] shrink-0 transition cursor-pointer">
-                    Buka
-                  </button>
+                  <div>
+                    <label for="printerTaglineInput" class="block text-stone-700 font-semibold mb-1 text-xs">Cabang / Tagline</label>
+                    <input type="text" id="printerTaglineInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Cabang Utama"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                  </div>
                 </div>
-              </div>
-            </details>
-          </div>
-
-          <!-- Hidden legacy hooks for JS safety -->
-          <div id="webBrowserHostInfo" class="hidden"></div>
-          <div id="localHostIpInputContainer" class="hidden">
-            <span id="pelayanLiveHostDot"></span>
-            <span id="pelayanLiveHostTitle"></span>
-            <span id="pelayanLiveHostBadge"></span>
-            <span id="pelayanLiveHostDesc"></span>
-          </div>
-          <div id="quickPrinterConnectGrid" class="hidden">
-            <button type="button" id="quickBtnBluetooth"><span id="quickBtnBluetoothLabel"></span></button>
-            <button type="button" id="quickBtnUsb"><span id="quickBtnUsbLabel"></span></button>
-          </div>
-        </div>
-        <!-- End TAB 1 -->
-
-        <!-- TAB 2: DESAIN STRUK -->
-        <div id="printerTabReceipt" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-          <div id="printerConfigLeftCol" class="md:col-span-7 flex flex-col gap-3.5">
-
-            <!-- Mode Kertas & Tata Letak Struk -->
-            <div class="bg-stone-50 p-3.5 rounded-2xl border border-stone-200/90 flex flex-col gap-3">
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-stone-800 font-bold mb-1 text-xs">Ukuran Kertas:</label>
-                  <select id="printerPaperWidth" onchange="KasirApp.updateLiveReceiptPreview()"
-                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="58mm">58mm (Standar)</option>
-                    <option value="80mm">80mm (Lebar)</option>
-                  </select>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="printerAddressInput" class="block text-stone-700 font-semibold mb-1 text-xs">Alamat Toko</label>
+                    <input type="text" id="printerAddressInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Jl. Pahlawan No. 12"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                  </div>
+                  <div>
+                    <label for="printerPhoneInput" class="block text-stone-700 font-semibold mb-1 text-xs">No. WhatsApp / Telepon</label>
+                    <input type="text" id="printerPhoneInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="081234567890"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label for="printerCashierInput" class="block text-stone-700 font-semibold mb-1 text-xs">Nama Kasir</label>
+                    <input type="text" id="printerCashierInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Kasir"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                  </div>
+                  <div>
+                    <label for="printerSocialInput" class="block text-stone-700 font-semibold mb-1 text-xs">Instagram / Media Sosial</label>
+                    <input type="text" id="printerSocialInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="@toko_anda"
+                      class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
+                  </div>
                 </div>
                 <div>
-                  <label class="block text-stone-800 font-bold mb-1 text-xs">Jarak Sobek Bawah:</label>
-                  <select id="printerFeedLinesSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="1">Pas pisau sobek (4 baris)</option>
-                    <option value="2">Lebih lega (5 baris)</option>
-                    <option value="3">Ekstra panjang (6 baris)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Jarak antar bagian:</label>
-                  <select id="printerSectionSpacingSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="0">Rapat (0 baris)</option>
-                    <option value="1" selected>Normal (1 baris)</option>
-                    <option value="2">Longgar (2 baris)</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-[11px] font-bold text-stone-700 mb-1">Garis pembatas:</label>
-                  <select id="printerDividerStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                    class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                    <option value="dashed">Garis putus (----)</option>
-                    <option value="dotted">Garis titik (....)</option>
-                    <option value="double">Garis ganda (====)</option>
-                    <option value="star">Garis bintang (****)</option>
-                    <option value="solid">Garis lurus (____)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-[11px] font-bold text-stone-700 mb-1">Tampilan daftar menu:</label>
-                <select id="printerItemPriceStyleSelect" onchange="KasirApp.updateLiveReceiptPreview()"
-                  class="w-full px-3 py-2 rounded-xl bg-white border border-stone-300 focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none transition">
-                  <option value="compact">Ringkas 1 baris (2x Kopi Susu 30.000)</option>
-                  <option value="detailed">Tampilkan harga satuan (2x Kopi / @ 15.000)</option>
-                </select>
-              </div>
-
-              <!-- Toggles Otomatisasi -->
-              <div class="pt-2 border-t border-stone-200 flex flex-col gap-2">
-                <label class="flex items-center justify-between cursor-pointer min-h-[40px]">
-                  <span class="min-w-0 pr-2">
-                    <span class="block text-xs font-bold text-stone-800">Cetak Struk Otomatis</span>
-                    <span class="block text-[10.5px] text-stone-500">Cetak otomatis saat pembayaran selesai</span>
-                  </span>
-                  <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                </label>
-                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
-                  <span class="min-w-0 pr-2">
-                    <span class="block text-xs font-bold text-stone-800">Cetak Tiket Dapur Otomatis</span>
-                    <span class="block text-[10.5px] text-stone-500">Kirim daftar pesanan ke bagian dapur</span>
-                  </span>
-                  <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                </label>
-                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
-                  <span class="min-w-0 pr-2">
-                    <span class="block text-xs font-bold text-stone-800">Buka Laci Otomatis</span>
-                    <span class="block text-[10.5px] text-stone-500">Buka laci kasir pada transaksi tunai</span>
-                  </span>
-                  <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                </label>
-                <label class="flex items-center justify-between cursor-pointer min-h-[40px] border-t border-stone-200/80 pt-2">
-                  <span class="min-w-0 pr-2">
-                    <span class="block text-xs font-bold text-stone-800">Nomor Antrian Besar</span>
-                    <span class="block text-[10.5px] text-stone-500">Tampilkan di bagian bawah struk</span>
-                  </span>
-                  <input type="checkbox" id="printerShowQueueBottom" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                </label>
-              </div>
-            </div>
-
-            <!-- Upload Logo Gambar Toko -->
-            <div class="bg-amber-50/60 p-3.5 rounded-2xl border border-amber-200 flex flex-col sm:flex-row items-center gap-3">
-              <div id="printerLogoPreviewContainer" class="w-14 h-14 rounded-xl bg-white border-2 border-dashed border-amber-300 flex items-center justify-center overflow-hidden shrink-0">
-                <img id="printerLogoPreviewImg" src="" alt="Logo" class="w-full h-full object-contain filter grayscale hidden">
-                <span id="printerLogoPlaceholder" class="material-symbols-rounded text-amber-400 text-2xl">add_photo_alternate</span>
-              </div>
-              <div class="flex-1 text-center sm:text-left min-w-0 w-full">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-black text-stone-900">Logo Struk</span>
-                  <label class="flex items-center gap-1.5 cursor-pointer text-[11px] font-bold text-stone-700">
-                    <input type="checkbox" id="printerShowLogo" checked onchange="KasirApp.updateLiveReceiptPreview()" class="w-4 h-4 accent-amber-600">
-                    <span>Tampilkan</span>
-                  </label>
-                </div>
-                <div class="flex items-center gap-2 mt-2 justify-center sm:justify-start">
-                  <label class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-black text-xs rounded-xl cursor-pointer active:scale-95 transition inline-flex items-center gap-1.5">
-                    <span class="material-symbols-rounded text-sm">upload</span>
-                    <span>Pilih Foto</span>
-                    <input type="file" id="printerLogoInput" accept="image/*" class="hidden" onchange="KasirApp.handleLogoUpload(event)">
-                  </label>
-                  <button type="button" onclick="KasirApp.removeLogoImage()" id="printerRemoveLogoBtn" class="px-2.5 py-1.5 bg-stone-200 hover:bg-rose-100 hover:text-rose-700 text-stone-600 font-bold text-xs rounded-xl hidden transition cursor-pointer">
-                    Hapus
-                  </button>
+                  <label for="printerFooterNoteInput" class="block text-stone-700 font-semibold mb-1 text-xs">Catatan Kaki (Footer)</label>
+                  <input type="text" id="printerFooterNoteInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Terima kasih telah berkunjung."
+                    class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none">
                 </div>
               </div>
             </div>
 
-            <!-- Form Identitas & Teks Struk -->
-            <div class="flex flex-col gap-2.5">
-              <h4 class="text-[10px] font-extrabold text-stone-400 uppercase tracking-wider px-1">Informasi Struk</h4>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">Nama Toko:</label>
-                  <input type="text" id="printerStoreNameInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Contoh: Toko Kopi Senja"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
+            <!-- Right Column: Pratinjau Struk Live -->
+            <div id="printerPreviewSection" class="md:col-span-5 flex flex-col gap-3 md:sticky md:top-0">
+              <div class="bg-white p-4 rounded-2xl border border-stone-200 flex flex-col items-center">
+                <div class="flex items-center justify-between w-full mb-3 pb-2.5 border-b border-stone-200">
+                  <span class="text-xs font-bold text-stone-800 flex items-center gap-1.5">
+                    <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">receipt_long</span>
+                    <span>Pratinjau Struk</span>
+                  </span>
+                  <span id="previewPaperBadge" class="px-2 py-0.5 rounded-md bg-stone-100 border border-stone-200 text-stone-700 font-semibold text-xs">
+                    58mm (Standar)
+                  </span>
                 </div>
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">Cabang / Tagline:</label>
-                  <input type="text" id="printerTaglineInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Cabang Utama"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">Alamat Toko:</label>
-                  <input type="text" id="printerAddressInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Jl. Pahlawan No. 12"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-                </div>
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">No. WhatsApp / Telepon:</label>
-                  <input type="text" id="printerPhoneInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="081234567890"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">Nama Kasir:</label>
-                  <input type="text" id="printerCashierInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Kasir"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-                </div>
-                <div>
-                  <label class="block text-stone-700 font-bold mb-1 text-xs">Instagram / Media Sosial:</label>
-                  <input type="text" id="printerSocialInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="@toko_anda"
-                    class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-                </div>
-              </div>
-              <div>
-                <label class="block text-stone-700 font-bold mb-1 text-xs">Catatan Kaki (Footer):</label>
-                <input type="text" id="printerFooterNoteInput" oninput="KasirApp.updateLiveReceiptPreview()" placeholder="Terimakasih telah berkunjung."
-                  class="w-full px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-bold text-stone-900 text-xs outline-none">
-              </div>
-            </div>
-          </div>
-
-          <!-- Right Column: Pratinjau Struk Live -->
-          <div id="printerPreviewSection" class="md:col-span-5 flex flex-col gap-3 md:sticky md:top-0">
-            <div class="bg-stone-100/90 p-3.5 rounded-2xl border border-stone-200/90 flex flex-col items-center shadow-2xs">
-              <div class="flex items-center justify-between w-full mb-2.5 pb-2 border-b border-stone-200">
-                <span class="text-[11px] font-black uppercase text-stone-700 tracking-wider flex items-center gap-1.5">
-                  <span class="material-symbols-rounded text-base text-emerald-700">receipt_long</span>
-                  <span>Pratinjau Struk</span>
-                </span>
-                <span id="previewPaperBadge" class="px-2 py-0.5 rounded-full bg-white border border-stone-200 text-stone-800 font-black text-[10px]">
-                  58mm (Standar)
-                </span>
-              </div>
-              <div class="w-full max-h-[calc(88vh-180px)] overflow-y-auto custom-scroll flex justify-center py-1">
-                <div id="liveReceiptPaper"
-                  class="w-full max-w-[280px] bg-white p-3.5 shadow-md rounded-xl border border-dashed border-stone-300 text-stone-900 font-sans text-xs leading-normal flex flex-col gap-1.5 transition-all">
-                  <div class="text-center pb-1 flex flex-col items-center">
-                    <img id="prevReceiptLogoImg" src="" alt="Logo" class="max-h-12 max-w-[130px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
-                    <h4 id="prevReceiptStoreName" class="font-black text-sm uppercase tracking-wide leading-tight text-stone-900">TOKO SAYA</h4>
-                    <p class="text-[10px] text-stone-600 font-bold mt-0.5" id="prevReceiptTagline">-- STRUK PEMBELIAN --</p>
-                    <p class="text-[9.5px] text-stone-500" id="prevReceiptAddress">Kota Anda</p>
-                    <p class="text-[9.5px] text-stone-500" id="prevReceiptPhone">Telp/WA: -</p>
-                    <div class="w-full flex items-center justify-between text-[9px] text-stone-500 mt-1.5 pt-1 border-t border-dotted border-stone-300">
-                      <span id="prevReceiptTxId">No. Kwitansi: #001</span>
-                      <span id="prevReceiptDate">03/09/2026 20:30</span>
+                <div class="w-full max-h-[calc(88vh-200px)] overflow-y-auto custom-scroll flex justify-center py-1">
+                  <div id="liveReceiptPaper"
+                    class="w-full max-w-[280px] bg-white p-3.5 shadow-sm rounded-xl border border-dashed border-stone-300 text-stone-900 font-sans text-xs leading-normal flex flex-col gap-1.5">
+                    <div class="text-center pb-1 flex flex-col items-center">
+                      <img id="prevReceiptLogoImg" src="" alt="Logo" class="max-h-12 max-w-[130px] mx-auto object-contain filter grayscale contrast-200 mb-1 hidden">
+                      <h4 id="prevReceiptStoreName" class="font-bold text-sm uppercase tracking-wide leading-tight text-stone-900">TOKO SAYA</h4>
+                      <p class="text-[10px] text-stone-600 font-semibold mt-0.5" id="prevReceiptTagline">-- STRUK PEMBELIAN --</p>
+                      <p class="text-[9.5px] text-stone-600" id="prevReceiptAddress">Kota Anda</p>
+                      <p class="text-[9.5px] text-stone-600" id="prevReceiptPhone">Telp/WA: -</p>
+                      <div class="w-full flex items-center justify-between text-[9px] text-stone-600 mt-1.5 pt-1 border-t border-dotted border-stone-300">
+                        <span id="prevReceiptTxId">No. Kwitansi: #001</span>
+                        <span id="prevReceiptDate">03/09/2026 20:30</span>
+                      </div>
+                      <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
+                        <span>Waktu Pesan:</span>
+                        <span id="prevReceiptOrderTime">03/09/2026 20:30</span>
+                      </div>
+                      <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
+                        <span>Kasir:</span>
+                        <span id="prevReceiptCashier" class="font-bold text-stone-800">Kasir</span>
+                      </div>
                     </div>
-                    <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
-                      <span>Waktu Pesan:</span>
-                      <span id="prevReceiptOrderTime">03/09/2026 20:30</span>
-                    </div>
-                    <div class="w-full flex items-center justify-between text-[9.5px] text-stone-600">
-                      <span>Kasir:</span>
-                      <span id="prevReceiptCashier" class="font-bold text-stone-800">Kasir</span>
-                    </div>
-                  </div>
-                  <div class="receipt-divider" aria-hidden="true"></div>
-                  <div id="prevReceiptItemList" class="divide-y divide-stone-200 py-1"></div>
-                  <div class="receipt-divider" aria-hidden="true"></div>
-                  <div class="pt-0.5 flex flex-col gap-1 text-xs">
-                    <div class="flex justify-between text-stone-600 text-xs">
-                      <span>Subtotal</span>
-                      <span id="prevReceiptSubtotal">Rp 29.000</span>
-                    </div>
-                    <div class="flex justify-between font-black text-sm text-stone-900">
-                      <span>TOTAL:</span>
-                      <span id="prevReceiptTotal">Rp 29.000</span>
-                    </div>
-                    <div class="flex justify-between text-stone-600 text-xs" id="prevReceiptCashRow">
-                      <span>Cash:</span>
-                      <span id="prevReceiptCash">Rp 50.000</span>
-                    </div>
-                    <div class="flex justify-between text-emerald-700 font-black text-xs" id="prevReceiptChangeRow">
-                      <span>Kembalian:</span>
-                      <span id="prevReceiptChange">Rp 21.000</span>
-                    </div>
-                  </div>
-                  <div class="receipt-divider" aria-hidden="true"></div>
-                  <div class="text-center pt-0.5 flex flex-col gap-0.5">
-                    <p class="text-[9.5px] text-stone-600 font-bold" id="prevReceiptSocial">Semoga Sehat & Sukses Selalu</p>
-                    <p class="text-[10px] text-stone-700 font-bold" id="prevReceiptFooterNote">Terimakasih telah berkunjung.</p>
-                    <p class="text-[8.5px] text-stone-400 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-600">Aristotle POS</strong></p>
-                  </div>
-                  <div id="prevReceiptQueueBottomBox" class="flex flex-col gap-1 text-center">
                     <div class="receipt-divider" aria-hidden="true"></div>
-                    <span class="text-xs font-black tracking-widest text-stone-900 uppercase">NO ANTRIAN 01</span>
+                    <div id="prevReceiptItemList" class="divide-y divide-stone-200 py-1"></div>
+                    <div class="receipt-divider" aria-hidden="true"></div>
+                    <div class="pt-0.5 flex flex-col gap-1 text-xs">
+                      <div class="flex justify-between text-stone-600 text-xs">
+                        <span>Subtotal</span>
+                        <span id="prevReceiptSubtotal" class="tabular-nums">Rp 29.000</span>
+                      </div>
+                      <div class="flex justify-between font-bold text-sm text-stone-900">
+                        <span>TOTAL:</span>
+                        <span id="prevReceiptTotal" class="tabular-nums">Rp 29.000</span>
+                      </div>
+                      <div class="flex justify-between text-stone-600 text-xs" id="prevReceiptCashRow">
+                        <span>Cash:</span>
+                        <span id="prevReceiptCash" class="tabular-nums">Rp 50.000</span>
+                      </div>
+                      <div class="flex justify-between text-emerald-700 font-bold text-xs" id="prevReceiptChangeRow">
+                        <span>Kembalian:</span>
+                        <span id="prevReceiptChange" class="tabular-nums">Rp 21.000</span>
+                      </div>
+                    </div>
+                    <div class="receipt-divider" aria-hidden="true"></div>
+                    <div class="text-center pt-0.5 flex flex-col gap-0.5">
+                      <p class="text-[9.5px] text-stone-600 font-semibold" id="prevReceiptSocial">Semoga Sehat & Sukses Selalu</p>
+                      <p class="text-[10px] text-stone-700 font-semibold" id="prevReceiptFooterNote">Terima kasih telah berkunjung.</p>
+                      <p class="text-[8.5px] text-stone-600 font-sans tracking-tight">Simpan struk ini sebagai bukti bayar • <strong class="text-stone-800">Aristotle POS</strong></p>
+                    </div>
+                    <div id="prevReceiptQueueBottomBox" class="flex flex-col gap-1 text-center">
+                      <div class="receipt-divider" aria-hidden="true"></div>
+                      <span class="text-xs font-bold tracking-widest text-stone-900 uppercase">NO ANTRIAN 01</span>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
+          <!-- End TAB 2 -->
         </div>
-        <!-- End TAB 2 -->
 
-        <!-- Submit & Close Bar -->
-        <div class="flex items-center justify-end gap-2.5 pt-3 mt-4 border-t border-stone-200">
+        <!-- Sticky Footer -->
+        <div class="px-5 py-3.5 bg-white border-t border-stone-200 shrink-0 flex items-center justify-end gap-2.5">
           <button type="button" onclick="window.KasirApp.closePrinterConfigModal()"
-            class="px-5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-bold text-stone-700 text-xs min-h-[44px] transition cursor-pointer">
+            class="px-5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 font-semibold text-stone-700 text-xs min-h-[44px] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-400">
             Tutup
           </button>
           <button type="submit" id="printerModalSubmitBtn"
-            class="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm shadow-sm min-h-[44px] transition active:scale-95 flex items-center gap-1.5 cursor-pointer">
-            <span class="material-symbols-rounded text-base">save</span>
+            class="px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm min-h-[44px] transition-colors active:scale-95 flex items-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">save</span>
             <span>Simpan</span>
           </button>
         </div>
@@ -3892,8 +3948,8 @@ Kopi susu 7k"
             Batal
           </button>
           <button type="submit"
-            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md transition active:scale-95 flex items-center gap-1.5">
-            <span class="material-symbols-rounded text-base">check</span>
+            class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-colors active:scale-95 flex items-center gap-1.5 cursor-pointer min-h-[44px]">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">check</span>
             <span>Simpan</span>
           </button>
         </div>
@@ -3935,21 +3991,21 @@ Kopi susu 7k"
             placeholder="0"
             class="w-28 px-4 py-3 rounded-2xl border-2 border-emerald-500 focus:border-emerald-600 focus:outline-none text-2xl font-black text-center text-stone-900 bg-white shadow-sm transition">
           <button type="button" id="qtyPlusBtn" onclick="KasirApp.changeQtyEditorDelta(1)"
-            class="w-12 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xl flex items-center justify-center transition active:scale-90 touch-target-large cursor-pointer shadow-md shadow-emerald-600/20"
+            class="w-12 h-12 rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xl flex items-center justify-center transition-colors active:scale-90 touch-target-large cursor-pointer"
             data-tooltip="Tambah 1" aria-label="Tambah 1">
-            <span class="material-symbols-rounded text-2xl">add</span>
+            <span class="material-symbols-rounded text-2xl" aria-hidden="true">add</span>
           </button>
         </div>
-        <p class="text-[11px] text-stone-400 font-medium text-center">Ketuk angka lalu ketik jumlah pasti, atau pakai tombol − / +. Isi 0 untuk menghapus dari pesanan.</p>
+        <p class="text-[11px] text-stone-600 font-medium text-center">Ketuk angka lalu ketik jumlah pasti, atau pakai tombol − / +. Isi 0 untuk menghapus dari pesanan.</p>
 
         <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-stone-100">
           <button type="button" onclick="KasirApp.closeQtyEditor()"
-            class="px-4 py-2.5 rounded-xl border border-stone-300 font-bold text-stone-700 hover:bg-stone-100 text-xs sm:text-sm transition">
+            class="px-4 py-2.5 rounded-xl border border-stone-300 font-bold text-stone-700 hover:bg-stone-100 text-xs sm:text-sm transition-colors cursor-pointer min-h-[44px]">
             Batal
           </button>
           <button type="submit"
-            class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md transition active:scale-95 flex items-center gap-1.5">
-            <span class="material-symbols-rounded text-base">check</span>
+            class="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-colors active:scale-95 flex items-center gap-1.5 cursor-pointer min-h-[44px]">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">check</span>
             <span>Simpan Jumlah</span>
           </button>
         </div>
@@ -4066,8 +4122,8 @@ Kopi susu 7k"
               Batal
             </button>
             <button type="submit"
-              class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-md transition active:scale-95 flex items-center gap-1.5 cursor-pointer">
-              <span class="material-symbols-rounded text-base">check</span>
+              class="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm shadow-sm transition-colors active:scale-95 flex items-center gap-1.5 cursor-pointer min-h-[40px]">
+              <span class="material-symbols-rounded text-base" aria-hidden="true">check</span>
               <span>Simpan</span>
             </button>
           </div>
@@ -4565,7 +4621,7 @@ Kopi susu 7k"
                   <span class="truncate">Bel Chime</span>
                 </span>
                 <input type="checkbox" id="notifToggleSound" onchange="window.KasirApp.updateNotificationSetting('sound', this.checked)" class="switch-input sr-only">
-                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition-colors" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
               </label>
               <label class="flex items-center justify-between gap-2 cursor-pointer min-h-[40px] px-1">
                 <span class="text-stone-700 font-semibold flex items-center gap-1.5 text-[11px] min-w-0">
@@ -4573,7 +4629,7 @@ Kopi susu 7k"
                   <span class="truncate">Getar Notifikasi</span>
                 </span>
                 <input type="checkbox" id="notifToggleVibrate" onchange="window.KasirApp.updateNotificationSetting('vibrate', this.checked)" class="switch-input sr-only">
-                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition-colors" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
               </label>
               <label class="flex items-center justify-between gap-2 cursor-pointer min-h-[40px] px-1">
                 <span class="text-stone-700 font-semibold flex items-center gap-1.5 text-[11px] min-w-0">
@@ -4581,7 +4637,7 @@ Kopi susu 7k"
                   <span class="truncate">Pesanan Baru</span>
                 </span>
                 <input type="checkbox" id="notifToggleNewOrder" onchange="window.KasirApp.updateNotificationSetting('notifyNewOrder', this.checked)" class="switch-input sr-only">
-                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition-colors" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
               </label>
               <label class="flex items-center justify-between gap-2 cursor-pointer min-h-[40px] px-1">
                 <span class="text-stone-700 font-semibold flex items-center gap-1.5 text-[11px] min-w-0">
@@ -4589,7 +4645,7 @@ Kopi susu 7k"
                   <span class="truncate">Stok ≤ 3 pcs</span>
                 </span>
                 <input type="checkbox" id="notifToggleLowStock" onchange="window.KasirApp.updateNotificationSetting('notifyLowStock', this.checked)" class="switch-input sr-only">
-                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+                <span class="switch-track w-9 h-5 rounded-full p-0.5 flex shrink-0 transition-colors" aria-hidden="true"><span class="switch-knob w-4 h-4 rounded-full bg-white shadow transition-transform"></span></span>
               </label>
             </div>
           </div>

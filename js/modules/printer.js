@@ -1878,7 +1878,7 @@ export function openNativeBluetoothDevicePickerModal(devices = []) {
       <div ${rowClick}
         class="flex items-center justify-between p-3.5 rounded-2xl border ${isSelected ? 'border-emerald-500 bg-emerald-50/80 shadow-xs ring-2 ring-emerald-500/20' : 'border-stone-200 bg-white hover:bg-stone-50'} cursor-pointer active:scale-[0.98] transition">
         <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-700'} flex items-center justify-center shadow-2xs">
+          <div class="w-10 h-10 rounded-xl ${isSelected ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700'} flex items-center justify-center">
             <span class="material-symbols-rounded text-xl">print</span>
           </div>
           <div>
@@ -2289,8 +2289,10 @@ export function togglePrinterRole(id, role) {
     try { window.AndroidBridge.disconnectBluetooth(); } catch (_) {}
   }
   syncDesktopMethodFromPrinterList();
+  pulseDevicePresence(true);
+  if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
   updatePrinterUIStatus(true);
-  renderPrinterList();
+  renderPrinterList(true);
 }
 
 export function togglePrinterEnabled(id) {
@@ -2305,8 +2307,10 @@ export function togglePrinterEnabled(id) {
     try { window.AndroidBridge.disconnectBluetooth(); } catch (_) {}
   }
   syncDesktopMethodFromPrinterList();
+  pulseDevicePresence(true);
+  if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
   updatePrinterUIStatus(true);
-  renderPrinterList();
+  renderPrinterList(true);
   showToast(
     entry.enabled
       ? `Printer "${entry.name || 'Printer'}" diaktifkan kembali.`
@@ -2329,9 +2333,12 @@ export async function deletePrinterEntry(id) {
   });
   if (!ok) return;
   savePrinterList(list.filter(p => p.id !== id));
+  invalidateLocalHardwareCache();
   syncDesktopMethodFromPrinterList();
+  pulseDevicePresence(true);
+  if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
   updatePrinterUIStatus(true);
-  renderPrinterList();
+  renderPrinterList(true);
   showToast('Printer dihapus dari daftar.', 'info');
 }
 
@@ -2427,7 +2434,7 @@ export function renderPrinterList(force = false) {
   if (!box) return;
   const list = getPrinterList();
   const countEl = document.getElementById('printerListCount');
-  if (countEl) countEl.innerText = list.length > 0 ? `${list.length} printer` : 'Belum ada';
+  if (countEl) countEl.innerText = list.length > 0 ? `${list.length} tersambung` : 'Belum tersambung';
 
   const commitPrinterListHtml = (nextHtml) => {
     if (!force && nextHtml === lastRenderedPrinterListHtml && box.innerHTML.trim() !== '') {
@@ -2444,135 +2451,140 @@ export function renderPrinterList(force = false) {
     const isWinOnline = p.isOnline !== false;
     const portTag = p.portName ? ` • ${escapeHtml(p.portName)}` : '';
     const statusPill = isWinOnline
-      ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0">Online${portTag}</span>`
-      : `<span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[9.5px] font-black shrink-0">Offline${portTag}</span>`;
+      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold shrink-0">Online${portTag}</span>`
+      : `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-semibold shrink-0">Offline${portTag}</span>`;
     const hint = isWinOnline
-      ? (p.isThermalCandidate ? 'Siap cetak langsung tanpa dialog.' : (p.isDefault ? 'Printer default Windows, cetak langsung.' : 'Printer siap digunakan.'))
-      : `${escapeHtml(p.statusText || 'Offline / USB tidak terdeteksi')}. Cek kabel atau port USB.`;
+      ? (p.isThermalCandidate ? 'Siap cetak langsung tanpa dialog.' : (p.isDefault ? 'Printer default Windows.' : 'Siap digunakan.'))
+      : `${escapeHtml(p.statusText || 'Offline / kabel USB belum tersambung')}.`;
     return `
       <button type="button" onclick="KasirApp.selectWindowsSpoolPrinter('${jsSafeName}')"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border ${isWinOnline ? (p.isThermalCandidate ? 'border-emerald-300' : 'border-stone-200') : 'border-rose-200 bg-rose-50/40'} flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg ${isWinOnline ? (p.isThermalCandidate ? 'text-emerald-700' : 'text-stone-600') : 'text-rose-600'} shrink-0">print</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg ${isWinOnline ? 'text-stone-600' : 'text-rose-700'} shrink-0" aria-hidden="true">print</span>
         <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 min-w-0">
-            <p class="text-xs font-black text-stone-900 truncate flex-1">${safeName}</p>
+          <div class="flex items-center gap-2 min-w-0">
+            <p class="text-xs font-bold text-stone-900 truncate flex-1">${safeName}</p>
             ${statusPill}
           </div>
-          <p class="text-[10.5px] ${isWinOnline ? 'text-stone-600' : 'text-rose-700 font-semibold'}">${hint}</p>
+          <p class="text-xs ${isWinOnline ? 'text-stone-600' : 'text-rose-700 font-medium'}">${hint}</p>
         </div>
       </button>`;
   }).join('');
 
   const desktopChooserHtml = (showDesktopAddChooser && !window.AndroidBridge) ? (
     window.WindowsBridge ? `
-    <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
+    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black text-emerald-950">Pilih printer di PC Windows ini:</span>
-        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+        <span class="text-xs font-bold text-stone-900">Pilih printer di PC ini</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer">Tutup</button>
       </div>
       ${winChooserButtons || '<p class="text-xs text-stone-600 py-1">Belum ada printer terpasang di Windows.</p>'}
       <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">bluetooth</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Bluetooth</p>
-          <p class="text-[10.5px] text-stone-600">Pakai bila ingin mencetak lewat Bluetooth nirkabel.</p>
+          <p class="text-xs font-bold text-stone-900">Bluetooth</p>
+          <p class="text-xs text-stone-600">Sambungkan printer nirkabel Bluetooth.</p>
         </div>
       </button>
     </div>` : (isMobileBrowser() ? `
-    <div class="p-3 rounded-2xl bg-blue-50/80 border border-blue-200 flex flex-col gap-2">
+    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black text-blue-950">Pilih sambungan printer di browser HP:</span>
-        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+        <span class="text-xs font-bold text-stone-900">Pilih jenis sambungan printer</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer">Tutup</button>
       </div>
       <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">bluetooth</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Bluetooth</p>
-          <p class="text-[10.5px] text-stone-600">Pasangkan printer Bluetooth langsung dari Chrome di HP.</p>
+          <p class="text-xs font-bold text-stone-900">Bluetooth</p>
+          <p class="text-xs text-stone-600">Sambungkan printer Bluetooth dari browser HP.</p>
         </div>
       </button>
       <button type="button" onclick="window.open('https://github.com/miezlearning/aristotle-pos/releases/latest', '_blank', 'noopener,noreferrer')"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">android</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">android</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Gunakan Aplikasi Android (APK)</p>
-          <p class="text-[10.5px] text-stone-600">Untuk kabel USB OTG dan semua printer Bluetooth tanpa perlu RawBT.</p>
+          <p class="text-xs font-bold text-stone-900">Gunakan Aplikasi Android (APK)</p>
+          <p class="text-xs text-stone-600">Untuk kabel USB OTG dan semua printer Bluetooth.</p>
         </div>
       </button>
     </div>` : `
-    <div class="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200 flex flex-col gap-2">
+    <div class="p-3.5 rounded-xl bg-stone-50 border border-stone-200 flex flex-col gap-2">
       <div class="flex items-center justify-between gap-2">
-        <span class="text-xs font-black text-emerald-950">Pilih cara menyambungkan printer:</span>
-        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-[11px] font-bold text-stone-500 hover:text-stone-800 cursor-pointer">Tutup</button>
+        <span class="text-xs font-bold text-stone-900">Pilih jenis sambungan printer</span>
+        <button type="button" onclick="KasirApp.cancelDesktopAddPrinter()" class="text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer">Tutup</button>
       </div>
       <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-300 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-emerald-700 shrink-0">cable</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">cable</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Kabel USB Port COM (Langsung Cetak)</p>
-          <p class="text-[10.5px] text-stone-600">Pakai opsi ini jika printer terbaca sebagai port COM di PC.</p>
+          <p class="text-xs font-bold text-stone-900">Kabel USB (Port COM)</p>
+          <p class="text-xs text-stone-600">Cetak langsung jika printer terbaca sebagai port COM.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.connectWebUsbPrinter(true, true)"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-sky-700 shrink-0">usb</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">usb</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Kabel USB Langsung (WebUSB)</p>
-          <p class="text-[10.5px] text-stone-600">Sambungkan printer USB langsung di browser tanpa driver Windows.</p>
+          <p class="text-xs font-bold text-stone-900">Kabel USB Langsung</p>
+          <p class="text-xs text-stone-600">Sambungkan printer USB langsung tanpa driver Windows.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.addWindowsUsbPrinter()"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-stone-700 shrink-0">print</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">print</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Printer Driver Windows (RPP02N / POS-58)</p>
-          <p class="text-[10.5px] text-stone-600">Memakai driver printer Windows. Mendukung cetak langsung lewat mode kiosk.</p>
+          <p class="text-xs font-bold text-stone-900">Printer Driver Windows</p>
+          <p class="text-xs text-stone-600">Pakai printer yang sudah terpasang di Windows.</p>
         </div>
       </button>
       <button type="button" onclick="KasirApp.connectBluetoothPrinter(true)"
-        class="w-full text-left p-2.5 rounded-xl bg-white hover:bg-blue-50 border border-blue-200 flex items-center gap-2.5 transition cursor-pointer">
-        <span class="material-symbols-rounded text-lg text-blue-700 shrink-0">bluetooth</span>
+        class="w-full text-left p-3 rounded-xl bg-white hover:bg-stone-100 border border-stone-200 flex items-center gap-3 transition-colors cursor-pointer">
+        <span class="material-symbols-rounded text-lg text-stone-600 shrink-0" aria-hidden="true">bluetooth</span>
         <div class="min-w-0 flex-1">
-          <p class="text-xs font-black text-stone-900">Bluetooth</p>
-          <p class="text-[10.5px] text-stone-600">Langsung mencetak tanpa dialog setelah printer dipasangkan.</p>
+          <p class="text-xs font-bold text-stone-900">Bluetooth</p>
+          <p class="text-xs text-stone-600">Cetak nirkabel setelah printer dipasangkan.</p>
         </div>
       </button>
     </div>`)
   ) : '';
 
-  const curMethodVal = document.getElementById('printerMethodSelect')?.value || state.printerConfig?.printMethod || 'browser';
-  const showDesktopSilentBanner = (!window.AndroidBridge && !window.WindowsBridge && !isMobileBrowser() && (curMethodVal === 'browser' || list.some(p => p && p.enabled && p.transport === 'browser')));
+  const showDesktopSilentBanner = (!window.AndroidBridge && !window.WindowsBridge && !isMobileBrowser() && list.some(p => p && p.enabled && p.transport === 'browser'));
   const desktopSilentBannerHtml = showDesktopSilentBanner ? `
-    <div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col gap-1.5">
-      <div class="flex items-start gap-2">
-        <span class="material-symbols-rounded text-base text-amber-700 shrink-0 mt-0.5">bolt</span>
+    <div class="p-3 rounded-xl bg-stone-50 border border-stone-200 flex flex-col gap-2">
+      <div class="flex items-start gap-2.5">
+        <span class="material-symbols-rounded text-base text-stone-600 shrink-0 mt-0.5" aria-hidden="true">info</span>
         <div class="min-w-0 flex-1">
-          <p class="text-[11px] font-black text-amber-950">Masih muncul jendela cetak Windows saat memakai USB?</p>
-          <p class="text-[10px] text-amber-900/90 leading-relaxed">Coba sambungan Port COM atau buat shortcut kasir otomatis agar cetak USB langsung keluar tanpa dialog.</p>
+          <p class="text-xs font-bold text-stone-900">Ingin cetak USB langsung tanpa jendela cetak Windows?</p>
+          <p class="text-xs text-stone-600 leading-relaxed">Coba sambungan Port COM atau atur shortcut kasir otomatis.</p>
         </div>
       </div>
-      <div class="flex items-center gap-1.5 flex-wrap pl-6">
+      <div class="flex items-center gap-2 flex-wrap pl-6">
         <button type="button" onclick="KasirApp.connectSerialPrinter(true)"
-          class="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-[10.5px] font-black transition cursor-pointer">
+          class="min-h-[34px] px-3 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-semibold transition-colors cursor-pointer">
           Coba Port COM
         </button>
         <button type="button" onclick="KasirApp.openUsbSilentPrintGuide()"
-          class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-black transition cursor-pointer">
-          Setup Mudah PC Windows
+          class="min-h-[34px] px-3 rounded-lg bg-stone-900 hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer">
+          Panduan Cetak Langsung
         </button>
       </div>
     </div>` : '';
 
   if (list.length === 0) {
-    const emptyHint = window.AndroidBridge
-      ? 'Ketuk Tambah di atas untuk memilih printer.'
-      : 'Ketuk Tambah di atas untuk memilih sambungan USB atau Bluetooth.';
+    const isHostRole = getDevicePrinterMode() === 'host';
+    const emptyTitle = isHostRole
+      ? 'Belum ada printer di perangkat ini'
+      : 'Tidak ada printer terpasang di perangkat ini';
+    const emptyHint = isHostRole
+      ? (window.AndroidBridge
+        ? 'Ketuk + Tambah di atas untuk memilih printer Bluetooth atau USB OTG.'
+        : 'Ketuk + Tambah di atas untuk menyambungkan printer USB atau Bluetooth.')
+      : 'Cetakan dari perangkat ini otomatis dikirim ke Printer Utama. Ketuk + Tambah jika ingin menambah printer cadangan.';
     commitPrinterListHtml(desktopChooserHtml + desktopSilentBannerHtml + `
-      <div class="text-center py-4 px-3 rounded-xl bg-stone-50 border border-dashed border-stone-300">
-        <p class="text-xs font-bold text-stone-600">Belum ada printer.</p>
-        <p class="text-[11px] text-stone-500 mt-1 leading-relaxed">${emptyHint}</p>
+      <div class="text-center py-5 px-4 rounded-xl bg-stone-50 border border-dashed border-stone-300">
+        <p class="text-xs font-bold text-stone-800">${emptyTitle}</p>
+        <p class="text-xs text-stone-600 mt-1 leading-relaxed">${emptyHint}</p>
       </div>`);
     return;
   }
@@ -2580,58 +2592,59 @@ export function renderPrinterList(force = false) {
   commitPrinterListHtml(desktopChooserHtml + desktopSilentBannerHtml + list.map(entry => {
     const roles = Array.isArray(entry.roles) ? entry.roles : [];
     const transportBadge = entry.transport === 'winspool'
-      ? 'USB Windows (Langsung)'
+      ? 'USB Windows'
       : (entry.transport === 'browser'
-        ? 'Driver Windows (USB)'
-        : (entry.transport === 'webusb' ? 'WebUSB Direct' : (entry.transport === 'serial' ? 'USB Serial (COM)' : 'Bluetooth')));
+        ? 'Driver Windows'
+        : (entry.transport === 'webusb' ? 'USB Langsung' : (entry.transport === 'serial' ? 'USB Port COM' : 'Bluetooth')));
     const iconName = (entry.transport === 'browser' || entry.transport === 'webusb') ? 'usb' : (entry.transport === 'serial' ? 'cable' : 'print');
-    let statusHtml = '';
+    let statusText = 'Standby';
+    let statusTone = 'text-stone-600';
     let extraControlsHtml = '';
     if (probingPrinterId === entry.id) {
-      statusHtml = `<p class="text-[10.5px] text-sky-700 font-bold flex items-center gap-1 mt-0.5"><span class="material-symbols-rounded text-xs animate-spin">sync</span>Cek sambungan...</p>`;
+      statusText = 'Mengecek sambungan...';
+      statusTone = 'text-stone-700';
     } else if (entry.transport === 'winspool' && window.WindowsBridge) {
       const winInfo = findWindowsSpoolPrinterInfo(entry);
       const isWinOnline = winInfo ? (winInfo.isOnline === true) : (typeof window.WindowsBridge.isPrinterReady === 'function' && window.WindowsBridge.isPrinterReady());
-      const portText = winInfo?.portName ? ` • Port ${escapeHtml(winInfo.portName)}` : '';
       const qCount = Number(winInfo?.queuedJobs || 0);
       const queueTag = qCount > 0 ? ` • ${qCount} antrean tertahan` : '';
       if (isWinOnline) {
-        const okLabel = escapeHtml(winInfo?.statusText || 'Siap (Online)');
-        statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● ${okLabel}${portText}${queueTag}</p>`;
+        statusText = `${winInfo?.statusText || 'Siap dipakai'}${queueTag}`;
+        statusTone = 'text-emerald-800';
       } else {
-        const why = escapeHtml(winInfo?.statusText || 'Kabel USB tercabut / printer mati');
-        statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● ${why}${portText}${queueTag}</p>`;
+        statusText = `${winInfo?.statusText || 'Kabel USB tercabut'}${queueTag}`;
+        statusTone = 'text-rose-700';
       }
       if (!isWinOnline || qCount > 0) {
         const jsSafeAddr = String(entry.address || entry.hardwareName || entry.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         extraControlsHtml = `
-          <div class="flex items-center gap-1.5 flex-wrap pt-1 border-t border-stone-100">
+          <div class="flex items-center gap-2 flex-wrap pt-2 border-t border-stone-200/80">
             <button type="button" onclick="KasirApp.clearWindowsPrinterQueue('${jsSafeAddr}')"
-              class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition">
-              <span class="material-symbols-rounded text-[13px]">cleaning_services</span>Bersihkan Antrean
+              class="min-h-[34px] px-3 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors">
+              <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">cleaning_services</span>Bersihkan Antrean
             </button>
             <button type="button" onclick="window.WindowsBridge?.openPrintersSettings?.()"
-              class="px-2 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-300 text-[10.5px] font-bold flex items-center gap-1 cursor-pointer transition">
-              <span class="material-symbols-rounded text-[13px]">settings</span>Buka Printer Windows
+              class="min-h-[34px] px-3 rounded-lg bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors">
+              <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">settings</span>Pengaturan Windows
             </button>
           </div>`;
       }
     } else if (entry.transport === 'browser') {
-      statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Mode Dialog Browser (status kabel USB tidak terbaca browser)</p>`;
+      statusText = 'Lewat jendela cetak browser';
+      statusTone = 'text-stone-600';
     } else if (entry.transport === 'rawbt') {
-      statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Mode RawBT (status printer dicek di aplikasi RawBT)</p>`;
+      statusText = 'Status dicek di aplikasi RawBT';
+      statusTone = 'text-stone-600';
     } else if (entry.transport === 'webusb') {
       const liveUsb = isWebUsbLive() && (
         !String(entry.address || '').startsWith('webusb:') ||
         String(entry.address || '').toLowerCase() === `webusb:${usbDevice.vendorId}:${usbDevice.productId}`.toLowerCase()
       );
-      statusHtml = liveUsb
-        ? `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terhubung langsung (WebUSB)</p>`
-        : `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● Kabel USB terputus / belum tersambung</p>`;
+      statusText = liveUsb ? 'Siap dipakai' : 'Kabel USB belum tersambung';
+      statusTone = liveUsb ? 'text-emerald-800' : 'text-rose-700';
     } else if (entry.transport === 'serial') {
-      statusHtml = isSerialLive()
-        ? `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terhubung langsung (Port COM)</p>`
-        : `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● Port COM terputus / belum tersambung</p>`;
+      statusText = isSerialLive() ? 'Siap dipakai' : 'Port COM belum tersambung';
+      statusTone = isSerialLive() ? 'text-emerald-800' : 'text-rose-700';
     } else if (entry.transport === 'bluetooth') {
       if (window.AndroidBridge) {
         const btOn = typeof window.AndroidBridge.isBluetoothEnabled === 'function' ? window.AndroidBridge.isBluetoothEnabled() : true;
@@ -2645,83 +2658,93 @@ export function renderPrinterList(force = false) {
         const isThisBt = btLive && (!liveMac || !entryMac || liveMac === entryMac);
         const recentProbe = getRecentBtProbe(entryMac);
         if (!btOn) {
-          statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● Bluetooth HP mati</p>`;
+          statusText = 'Bluetooth HP mati';
+          statusTone = 'text-rose-700';
         } else if (isThisBt || recentProbe?.ok) {
-          statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terhubung (Bluetooth Aktif)</p>`;
+          statusText = 'Siap dipakai';
+          statusTone = 'text-emerald-800';
         } else if (recentProbe && !recentProbe.ok) {
-          const why = recentProbe.reason ? escapeHtml(recentProbe.reason) : 'Tidak merespons (nyalakan printer lalu Cek lagi)';
-          statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● ${why}</p>`;
+          statusText = recentProbe.reason || 'Tidak merespons';
+          statusTone = 'text-rose-700';
         } else {
-          statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Tersimpan (Standby • ketuk Cek untuk uji sambungan)</p>`;
+          statusText = 'Standby • ketuk Cek Sambungan untuk uji';
+          statusTone = 'text-stone-600';
         }
       } else {
         const liveBle = isWebBluetoothLive() && (
           !bluetoothDevice?.id || !entry.address || entry.address === 'web-bluetooth' || entry.address === bluetoothDevice.id
         );
-        statusHtml = liveBle
-          ? `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terhubung (Bluetooth BLE)</p>`
-          : `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Terputus / belum tersambung sesi ini</p>`;
+        statusText = liveBle ? 'Siap dipakai' : 'Belum tersambung sesi ini';
+        statusTone = liveBle ? 'text-emerald-800' : 'text-stone-600';
       }
     } else {
       const st = stats[normPrinterAddr(entry.address)];
       if (st && st.at) {
-        statusHtml = st.ok
-          ? `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terakhir bisa cetak • ${fmtPrintTime(st.at)}</p>`
-          : `<p class="text-[10.5px] text-red-600 font-bold mt-0.5">● Terakhir cetak gagal • ${fmtPrintTime(st.at)}</p>`;
+        statusText = st.ok ? `Berhasil cetak • ${fmtPrintTime(st.at)}` : `Cetak gagal • ${fmtPrintTime(st.at)}`;
+        statusTone = st.ok ? 'text-emerald-800' : 'text-rose-700';
       } else {
-        statusHtml = `<p class="text-[10.5px] text-stone-400 font-bold mt-0.5">○ Belum pernah cetak</p>`;
+        statusText = 'Belum pernah cetak';
+        statusTone = 'text-stone-600';
       }
     }
+    const rawAddr = String(entry.address || '').trim();
+    const shortAddr = (rawAddr && rawAddr !== 'windows-usb-driver' && rawAddr !== 'web-bluetooth' && !rawAddr.startsWith('winspool:'))
+      ? (rawAddr.startsWith('usbdirect:') ? `Port ${rawAddr.slice(10)}` : rawAddr)
+      : '';
+    const sublineText = [transportBadge, shortAddr].filter(Boolean).join(' • ');
     const chips = PRINTER_ROLES.map(r => {
       const on = roles.includes(r.id);
       return `
         <button type="button" onclick="KasirApp.togglePrinterRole('${entry.id}', '${r.id}')"
+          aria-pressed="${on ? 'true' : 'false'}"
           title="${on ? 'Nonaktifkan' : 'Aktifkan'} peran ${r.label}"
-          class="px-2 py-1 rounded-lg text-[10.5px] font-black border flex items-center gap-1 transition active:scale-95 cursor-pointer ${on ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-stone-500 border-stone-200'}">
-          <span class="material-symbols-rounded text-[13px]">${r.icon}</span>${r.label}
+          class="min-h-[36px] px-2.5 rounded-lg text-xs font-semibold border flex items-center gap-1 transition-colors active:scale-95 cursor-pointer ${on ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'}">
+          <span class="material-symbols-rounded text-sm" aria-hidden="true">${r.icon}</span>${r.label}
         </button>`;
     }).join('');
     return `
-      <div class="p-2.5 rounded-2xl border ${entry.enabled ? 'border-stone-200 bg-white' : 'border-stone-200 bg-stone-50 opacity-70'} flex flex-col gap-2">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <div class="w-9 h-9 rounded-xl ${entry.enabled ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-500'} flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-lg">${iconName}</span>
+      <div class="p-3.5 rounded-xl border border-stone-200 bg-stone-50/70 ${entry.enabled ? '' : 'opacity-75'} flex flex-col gap-2.5">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-lg bg-white border border-stone-200 text-stone-600 flex items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-lg" aria-hidden="true">${iconName}</span>
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 min-w-0">
-              <p class="font-extrabold text-stone-900 text-xs truncate">${escapeHtml(entry.name || 'Printer')}</p>
+              <p class="font-bold text-stone-900 text-xs truncate">${escapeHtml(entry.name || 'Printer')}</p>
               <button type="button" onclick="KasirApp.openRenamePrinterModal('${entry.id}')"
                 title="Ubah nama printer" aria-label="Ubah nama printer"
-                class="w-5 h-5 rounded-md hover:bg-stone-100 text-stone-500 hover:text-emerald-700 flex items-center justify-center transition shrink-0 cursor-pointer">
-                <span class="material-symbols-rounded text-[13px]">edit</span>
+                class="w-7 h-7 rounded-lg hover:bg-stone-200/70 text-stone-600 hover:text-stone-900 flex items-center justify-center transition-colors shrink-0 cursor-pointer">
+                <span class="material-symbols-rounded text-sm" aria-hidden="true">edit</span>
               </button>
             </div>
-            <p class="text-[10.5px] text-stone-500 font-mono truncate">${escapeHtml(transportBadge)}${entry.hardwareName && entry.hardwareName !== entry.name ? ' • Model ' + escapeHtml(entry.hardwareName) : ''}${entry.address && entry.address !== 'windows-usb-driver' && !String(entry.address).startsWith('winspool:') ? ' • ' + escapeHtml(entry.address) : ''}</p>
-            ${statusHtml}
+            <p class="text-xs text-stone-600 truncate">${escapeHtml(sublineText)}</p>
+            <p class="text-xs font-medium mt-0.5 ${statusTone}">${escapeHtml(statusText)}</p>
           </div>
           <button type="button" onclick="KasirApp.togglePrinterEnabled('${entry.id}')"
-            title="${entry.enabled ? 'Jeda printer ini' : 'Pakai lagi'}"
-            class="px-2.5 py-1.5 rounded-lg text-[10.5px] font-black border transition active:scale-95 cursor-pointer shrink-0 ${entry.enabled ? 'bg-emerald-50 text-emerald-800 border-emerald-300' : 'bg-white text-stone-500 border-stone-300'}">
-            ${entry.enabled ? 'Dipakai' : 'Jeda'}
+            title="${entry.enabled ? 'Jeda printer ini' : 'Aktifkan kembali'}"
+            class="min-h-[36px] px-3 rounded-lg text-xs font-semibold border transition-colors active:scale-95 cursor-pointer shrink-0 ${entry.enabled ? 'bg-white text-emerald-800 border-emerald-300 hover:bg-emerald-50' : 'bg-white text-stone-700 border-stone-300 hover:bg-stone-100'}">
+            ${entry.enabled ? 'Aktif' : 'Dijeda'}
           </button>
         </div>
-        <div class="flex items-center gap-1.5 flex-wrap">
-          ${chips}
-          <span class="flex-1"></span>
+        <div class="pt-2.5 border-t border-stone-200/80 flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-xs font-medium text-stone-600">Dipakai untuk:</span>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            ${chips}
+          </div>
+        </div>
+        <div class="pt-2.5 border-t border-stone-200/80 flex items-center gap-2 flex-wrap">
           <button type="button" onclick="KasirApp.probePrinterEntry('${entry.id}')"
-            title="Cek sambungan"
-            class="px-2 py-1 rounded-lg text-[10.5px] font-black bg-white text-stone-600 border border-stone-300 flex items-center gap-1 transition active:scale-95 cursor-pointer">
-            <span class="material-symbols-rounded text-[13px]">sync</span>Cek
+            class="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer">
+            <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">sync</span>Cek Sambungan
           </button>
           <button type="button" onclick="KasirApp.testPrinterEntry('${entry.id}')"
-            title="Tes cetak ke printer ini"
-            class="px-2 py-1 rounded-lg text-[10.5px] font-black bg-sky-50 text-sky-800 border border-sky-200 flex items-center gap-1 transition active:scale-95 cursor-pointer">
-            <span class="material-symbols-rounded text-[13px]">print</span>Tes
+            class="min-h-[36px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer">
+            <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">print</span>Tes Cetak
           </button>
           <button type="button" onclick="KasirApp.deletePrinterEntry('${entry.id}')"
             title="Hapus printer ini"
-            class="px-2 py-1 rounded-lg text-[10.5px] font-black bg-red-50 text-red-700 border border-red-200 flex items-center gap-1 transition active:scale-95 cursor-pointer">
-            <span class="material-symbols-rounded text-[13px]">delete</span>
+            class="ml-auto min-h-[36px] px-2.5 rounded-lg text-xs font-semibold bg-white hover:bg-rose-50 text-stone-600 hover:text-rose-700 border border-stone-300 hover:border-rose-200 flex items-center gap-1 transition-colors active:scale-95 cursor-pointer">
+            <span class="material-symbols-rounded text-sm" aria-hidden="true">delete</span>Hapus
           </button>
         </div>
         ${extraControlsHtml}
@@ -3973,7 +3996,8 @@ export async function setDevicePrinterMode(mode, options = {}) {
     const myId = getDeviceId();
 
     if (cleanMode === 'host') {
-      // Kunci ketat: jika Kasir Utama lain sedang online, tolak klaim dari perangkat sekunder.
+      let manualTakeoverConfirmed = false;
+      // Kunci ketat: jika Kasir Utama lain sedang online, tolak klaim otomatis dari perangkat sekunder.
       if (!force && !authorizedTransfer && state.storeId && navigator.onLine) {
         let freshHost = getEffectiveHostRecord();
         try {
@@ -3989,7 +4013,6 @@ export async function setDevicePrinterMode(mode, options = {}) {
         } catch (_) {}
 
         const otherOnline = freshHost && freshHost.deviceId && freshHost.deviceId !== myId && isRecordFreshOnline(freshHost);
-        let manualTakeoverConfirmed = false;
         if (otherOnline) {
           const who = freshHost.deviceName || freshHost.appShortLabel || 'Perangkat lain';
           // Saat login/boot otomatis (fromSetup atau silent), tetap mengalah otomatis sebagai Kasir Sekunder.
@@ -4027,7 +4050,7 @@ export async function setDevicePrinterMode(mode, options = {}) {
       const identity = getCurrentDeviceIdentitySnapshot();
       try {
         const res = await claimMainCashierHost({ ...identity, claimedAt: localHostClaimedAt }, Boolean(force || authorizedTransfer || manualTakeoverConfirmed));
-        if (res && res.conflict && !force && !authorizedTransfer) {
+        if (res && res.conflict && !force && !authorizedTransfer && !manualTakeoverConfirmed) {
           if (res.currentHost) lastKnownHostAuthority = res.currentHost;
           const who = res.currentHost?.deviceName || res.currentHost?.appShortLabel || 'Perangkat lain';
           persistDeviceRoleLocal('pelayan');
@@ -4052,7 +4075,9 @@ export async function setDevicePrinterMode(mode, options = {}) {
           lastKnownHostAuthority = res.host;
           setStoredHostClaimedAt(Number(res.host.claimedAt || localHostClaimedAt));
         }
-      } catch (_) {}
+      } catch (claimErr) {
+        console.warn('claimMainCashierHost error:', claimErr);
+      }
 
       if (!silent) {
         showToast('Perangkat ini sekarang Kasir Utama (Printer Utama).', 'success', 2800);
@@ -5995,49 +6020,50 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
   const isUsb = (localHw.transportLabel || '').includes('USB') || (localHw.transportLabel || '').includes('WebUSB') || (localHw.transportLabel || '').includes('COM');
   const localPaused = isLocalPrinterPaused();
 
+  const neutralCardClass = 'bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3';
+
   if (currentRole === 'host') {
     let displayName = 'Kasir Utama';
-    let badgeHtml = '<span class="text-stone-500 font-bold text-[11px]">Standby</span>';
+    let badgeHtml = '<span class="text-stone-600 font-medium text-xs">Standby</span>';
     let dotClass = 'w-2.5 h-2.5 rounded-full bg-stone-400 shrink-0';
-    let cardClass = 'bg-emerald-50/70 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2';
-    let roleBadgeText = isHotspot ? 'Hotspot' : 'Utama';
+    let roleBadgeText = isHotspot ? 'Hotspot' : 'Standby';
     let roleBadgeClass = isHotspot
-      ? 'px-2 py-0.5 rounded-full bg-amber-200 text-amber-950 font-extrabold text-[10px] shrink-0'
-      : 'px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-950 font-extrabold text-[10px] shrink-0';
+      ? 'px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold text-xs shrink-0'
+      : 'px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 font-semibold text-xs shrink-0';
     let descText = isHotspot
       ? 'Hotspot HP aktif. Perangkat lain dapat tersambung langsung atau via Cloud.'
-      : 'Menjadi pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.';
+      : 'Pusat kasir & Printer Utama. Perangkat lain dapat mencetak ke printer ini.';
     let hardwareLabel = 'Printer Utama: Standby';
 
     if (localPaused) {
       displayName = 'Utama (Jeda)';
-      badgeHtml = '<span class="text-amber-800 font-bold text-[11px]">Dijeda</span>';
+      badgeHtml = '<span class="text-amber-800 font-semibold text-xs">Dijeda</span>';
       dotClass = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
-      cardClass = 'bg-amber-50 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
+      roleBadgeText = 'Dijeda';
+      roleBadgeClass = 'px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold text-xs shrink-0';
       descText = 'Printer lokal sedang dijeda. Perangkat tetap terhubung dan bisa memakai Printer Sekunder yang aktif.';
       hardwareLabel = 'Printer Utama: Dijeda';
     } else if (localHw.isConnected) {
       const uLabel = localHw.displayName || 'Printer';
       displayName = isUsb ? `Utama: ${uLabel}` : `Utama: ${uLabel}`;
-      badgeHtml = `<span class="text-emerald-700 font-bold text-[11px]">Siap (${escapeHtml(uLabel)})</span>`;
+      badgeHtml = `<span class="text-emerald-800 font-semibold text-xs">Siap (${escapeHtml(uLabel)})</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
-      cardClass = 'bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2';
+      roleBadgeText = 'Siap';
+      roleBadgeClass = 'px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs shrink-0';
       descText = `Terhubung ke ${uLabel} (${localHw.transportLabel}).${isHotspot ? ' Hotspot aktif.' : ' Siap terima cetak dari semua perangkat.'}`;
       hardwareLabel = `Printer Utama: ${uLabel}`;
     } else if (localHw.isError) {
       displayName = localHw.displayName || 'Printer Terputus';
-      badgeHtml = `<span class="text-rose-700 font-bold text-[11px]">${escapeHtml(localHw.badgeText || 'Terputus')}</span>`;
+      badgeHtml = `<span class="text-rose-700 font-semibold text-xs">${escapeHtml(localHw.badgeText || 'Terputus')}</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0';
-      cardClass = 'bg-rose-50/70 border border-rose-200 rounded-2xl p-3 flex flex-col gap-2';
       roleBadgeText = 'Terputus';
-      roleBadgeClass = 'px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-extrabold text-[10px] shrink-0';
+      roleBadgeClass = 'px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200 font-semibold text-xs shrink-0';
       descText = `${localHw.displayName}: ${localHw.transportLabel}.`;
       hardwareLabel = `Printer Utama: ${localHw.transportLabel}`;
     } else if (localHw.isPending) {
       displayName = localHw.displayName || 'Kasir Utama';
-      badgeHtml = `<span class="text-amber-800 font-bold text-[11px]">${escapeHtml(localHw.badgeText || 'Standby')}</span>`;
+      badgeHtml = `<span class="text-amber-800 font-semibold text-xs">${escapeHtml(localHw.badgeText || 'Standby')}</span>`;
       dotClass = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
-      cardClass = 'bg-amber-50/80 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
       descText = `${localHw.transportLabel}.`;
       hardwareLabel = `Printer Utama: ${localHw.displayName}`;
     }
@@ -6058,7 +6084,7 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (mobileDot) mobileDot.className = `absolute top-1.5 right-1.5 w-2 h-2 rounded-full border border-white ${indicatorColor}`;
 
     if (modalBadge) modalBadge.innerHTML = badgeHtml;
-    if (roleCard) roleCard.className = cardClass;
+    if (roleCard) roleCard.className = neutralCardClass;
     if (roleDot) roleDot.className = dotClass;
     if (roleTitle) roleTitle.textContent = 'Kasir Utama';
     if (roleBadge) {
@@ -6088,24 +6114,22 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (btnTestRelay) btnTestRelay.classList.add('hidden');
 
   } else {
-    // KASIR SEKUNDER (Tetap terhubung ke Printer Utama & boleh memakai/menjeda printer lokal sendiri!)
+    // KASIR SEKUNDER (Tetap terhubung ke Printer Utama & boleh memakai/menjeda printer lokal sendiri)
     const primaryOnline = Boolean(topo.primary && topo.primary.online);
     const localReady = isLocalPrinterReady();
     if (headerBadge) headerBadge.className = 'hidden';
     if (modalBadge) {
       modalBadge.innerHTML = localPaused
-        ? `<span class="text-amber-800 font-bold text-[11px]">Lokal Dijeda</span>`
+        ? `<span class="text-amber-800 font-semibold text-xs">Lokal Dijeda</span>`
         : (localReady
-          ? `<span class="text-emerald-700 font-bold text-[11px]">Sekunder Siap</span>`
+          ? `<span class="text-emerald-800 font-semibold text-xs">Sekunder Siap</span>`
           : (primaryOnline
-            ? `<span class="text-emerald-700 font-bold text-[11px]">Via Utama</span>`
-            : `<span class="text-amber-800 font-bold text-[11px]">Sekunder</span>`));
+            ? `<span class="text-emerald-800 font-semibold text-xs">Via Utama</span>`
+            : `<span class="text-amber-800 font-semibold text-xs">Sekunder</span>`));
     }
 
     if (roleCard) {
-      roleCard.className = primaryOnline || localReady
-        ? 'bg-emerald-50/60 border border-emerald-200 rounded-2xl p-3 flex flex-col gap-2'
-        : 'bg-amber-50/70 border border-amber-200 rounded-2xl p-3 flex flex-col gap-2';
+      roleCard.className = neutralCardClass;
     }
     if (roleDot) {
       roleDot.className = `w-2.5 h-2.5 rounded-full shrink-0 ${primaryOnline || localReady ? 'bg-emerald-500' : 'bg-amber-500'}`;
@@ -6114,10 +6138,10 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (roleBadge) {
       roleBadge.textContent = localReady ? 'Printer Aktif' : (localPaused ? 'Lokal Jeda' : 'Terhubung');
       roleBadge.className = localReady
-        ? 'px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[10px] shrink-0'
+        ? 'px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs shrink-0'
         : (localPaused
-          ? 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-extrabold text-[10px] shrink-0'
-          : 'px-2 py-0.5 rounded-full bg-stone-200 text-stone-800 font-extrabold text-[10px] shrink-0');
+          ? 'px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 font-semibold text-xs shrink-0'
+          : 'px-2.5 py-0.5 rounded-full bg-stone-100 text-stone-700 border border-stone-200 font-semibold text-xs shrink-0');
     }
     if (roleDesc) {
       roleDesc.textContent = localReady
@@ -6160,16 +6184,17 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     }
   }
 
-  // Update label bagian hardware lokal sesuai peran
+  // Update label bagian hardware lokal dengan bahasa sehari-hari yang jelas
   const localTitle = document.getElementById('localPrinterSectionTitle');
   const localHint = document.getElementById('localPrinterSectionHint');
+  const deviceNoun = (window.AndroidBridge || isMobileBrowser()) ? 'HP Ini' : 'PC Ini';
   if (localTitle) {
-    localTitle.textContent = currentRole === 'host'
-      ? 'Printer Lokal (Menjadi Printer Utama)'
-      : 'Printer Lokal (Menjadi Printer Sekunder)';
+    localTitle.textContent = `Printer di ${deviceNoun}`;
   }
   if (localHint) {
-    localHint.textContent = 'Printer lokal perangkat ini (HP Bluetooth / Desktop USB) otomatis tampil di Semua Printer Toko di atas agar bisa dicetak dari semua perangkat.';
+    localHint.textContent = currentRole === 'host'
+      ? 'Printer USB atau Bluetooth yang tersambung langsung ke perangkat ini (dipakai sebagai Printer Utama toko).'
+      : 'Opsional. Pasang printer di sini hanya jika ingin dipakai sebagai Printer Sekunder (cadangan).';
   }
 
   // Update styling tombol toggle peran (keduanya selalu terbaca & bisa ditekan; pindah manual minta konfirmasi)
@@ -6178,22 +6203,22 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
   const btnPelayan = document.getElementById('btnRolePelayan');
   const otherHost = getActiveOtherHostRecord();
   if (btnHost && btnPelayan) {
-    const base = 'min-h-[44px] px-2.5 rounded-lg text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ';
+    const base = 'min-h-[44px] px-3 rounded-lg text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1 ';
     if (currentRole === 'host') {
-      btnHost.className = base + 'font-black bg-emerald-700 text-white';
+      btnHost.className = base + 'font-semibold bg-emerald-700 text-white';
       btnHost.removeAttribute('data-tooltip');
       if (btnHostIcon) btnHostIcon.textContent = 'print';
-      btnPelayan.className = base + 'font-bold text-stone-700 hover:bg-stone-100';
+      btnPelayan.className = base + 'font-medium text-stone-700 hover:text-stone-900 hover:bg-stone-200/60';
     } else if (otherHost) {
-      btnHost.className = base + 'font-bold text-stone-700 hover:bg-emerald-50 hover:text-emerald-900';
+      btnHost.className = base + 'font-medium text-stone-700 hover:text-stone-900 hover:bg-stone-200/60';
       btnHost.setAttribute('data-tooltip', `Pindahkan Kasir Utama ke perangkat ini`);
       if (btnHostIcon) btnHostIcon.textContent = 'swap_horiz';
-      btnPelayan.className = base + 'font-black bg-emerald-700 text-white';
+      btnPelayan.className = base + 'font-semibold bg-emerald-700 text-white';
     } else {
-      btnHost.className = base + 'font-bold text-stone-700 hover:bg-emerald-50 hover:text-emerald-900';
+      btnHost.className = base + 'font-medium text-stone-700 hover:text-stone-900 hover:bg-stone-200/60';
       btnHost.setAttribute('data-tooltip', 'Jadikan perangkat ini Kasir Utama');
       if (btnHostIcon) btnHostIcon.textContent = 'print';
-      btnPelayan.className = base + 'font-black bg-emerald-700 text-white';
+      btnPelayan.className = base + 'font-semibold bg-emerald-700 text-white';
     }
   }
   renderHostTransferActionBar(topo);
@@ -6660,8 +6685,8 @@ export function switchPrinterConfigTab(tab = 'connection') {
   if (connPanel) connPanel.classList.toggle('hidden', isReceipt);
   if (rcptPanel) rcptPanel.classList.toggle('hidden', !isReceipt);
 
-  const activeCls = 'min-h-[38px] px-3 rounded-lg text-xs font-black bg-white text-emerald-900 shadow-2xs transition cursor-pointer flex items-center justify-center gap-1.5';
-  const idleCls = 'min-h-[38px] px-3 rounded-lg text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer flex items-center justify-center gap-1.5';
+  const activeCls = 'min-h-[40px] px-3 rounded-lg text-xs font-semibold bg-white text-stone-900 shadow-2xs border border-stone-200/80 transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
+  const idleCls = 'min-h-[40px] px-3 rounded-lg text-xs font-medium text-stone-600 hover:text-stone-900 transition-colors cursor-pointer flex items-center justify-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
   if (connBtn) connBtn.className = isReceipt ? idleCls : activeCls;
   if (rcptBtn) rcptBtn.className = isReceipt ? activeCls : idleCls;
 
@@ -8470,13 +8495,13 @@ function renderHostTransferActionBar(topo = null) {
       lastHostTransferBarSig = 'hidden';
       return;
     }
-    const nextText = 'Ingin memindahkan Kasir Utama ke perangkat lain?';
+    const nextText = 'Pindahkan Kasir Utama ke perangkat lain:';
     const nextBtns = onlinePeers.map(n => {
       const jsId = String(n.deviceId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       return `<button type="button" onclick="KasirApp.transferMainCashierRole('${jsId}')"
-        class="min-h-[38px] px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 text-[11px] font-black flex items-center gap-1 transition active:scale-95 cursor-pointer">
-        <span class="material-symbols-rounded text-sm">swap_horiz</span>
-        <span>Pindah ke ${escapeHtml(n.deviceName || 'Perangkat')}</span>
+        class="min-h-[38px] px-3 rounded-lg bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 text-xs font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer">
+        <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">swap_horiz</span>
+        <span>${escapeHtml(n.deviceName || 'Perangkat')}</span>
       </button>`;
     }).join('');
     const sig = `host|${nextText}|${onlinePeers.map(n => `${n.deviceId}:${n.deviceName}`).join(',')}`;
@@ -8490,18 +8515,21 @@ function renderHostTransferActionBar(topo = null) {
   }
 
   const otherHost = getActiveOtherHostRecord();
-  const nextText = otherHost
-    ? `Kasir Utama aktif di ${otherHost.deviceName || 'perangkat lain'}.`
-    : 'Belum ada Kasir Utama aktif di toko ini.';
-  const btnLabel = otherHost ? 'Pindahkan ke Sini' : 'Jadikan Perangkat Ini Utama';
+  if (!otherHost) {
+    bar.classList.add('hidden');
+    lastHostTransferBarSig = 'hidden';
+    return;
+  }
+  const nextText = `Kasir Utama aktif di ${otherHost.deviceName || 'perangkat lain'}.`;
+  const btnLabel = 'Pindahkan ke Sini';
   const sig = `pelayan|${nextText}|${btnLabel}`;
   bar.classList.remove('hidden');
   if (sig !== lastHostTransferBarSig) {
     lastHostTransferBarSig = sig;
     textEl.textContent = nextText;
     btnsEl.innerHTML = `<button type="button" onclick="KasirApp.setDevicePrinterRole('host')"
-      class="min-h-[38px] px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[11px] font-black flex items-center gap-1 transition active:scale-95 cursor-pointer">
-      <span class="material-symbols-rounded text-sm">${otherHost ? 'swap_horiz' : 'print'}</span>
+      class="min-h-[38px] px-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-1">
+      <span class="material-symbols-rounded text-sm" aria-hidden="true">swap_horiz</span>
       <span>${escapeHtml(btnLabel)}</span>
     </button>`;
   }
@@ -8559,82 +8587,95 @@ export function renderStorePrinterNetworkList(force = false) {
       if (nameCmp !== 0) return nameCmp;
       return String(a.deviceId || '').localeCompare(String(b.deviceId || ''));
     });
+  const otherNodes = printableNodes.filter(n => !n.isSelf);
   let nextHtml = '';
-  if (printableNodes.length === 0) {
-    nextHtml = '<p class="text-[11px] text-stone-500 text-center py-2">Belum ada perangkat printer lain terdeteksi di toko ini.</p>';
+  if (otherNodes.length === 0) {
+    nextHtml = '<p class="text-xs text-stone-600 bg-stone-50 border border-stone-200 rounded-xl px-3 py-2.5">Hanya perangkat ini yang sedang aktif. Kelola printernya di bagian atas.</p>';
   } else {
     nextHtml = printableNodes.map(n => {
-      const isSelected = topo.selectedTarget === (n.isPrimary ? 'primary' : `device:${n.deviceId}`);
+      const targetValue = n.isPrimary ? 'primary' : `device:${n.deviceId}`;
+      const isSelected = topo.selectedTarget === targetValue;
+      const isAutoResolved = topo.selectedTarget === 'auto' && Boolean(topo.resolvedTarget && topo.resolvedTarget.deviceId === n.deviceId);
       const dotCls = n.statusKey === 'ready'
         ? 'bg-emerald-500'
-        : (n.statusKey === 'paused' || n.statusKey === 'standby' ? 'bg-amber-500' : (n.statusKey === 'offline' || n.statusKey === 'error' ? 'bg-rose-500' : 'bg-stone-300'));
+        : (n.statusKey === 'paused' || n.statusKey === 'standby' ? 'bg-amber-500' : (n.statusKey === 'offline' || n.statusKey === 'error' ? 'bg-rose-500' : 'bg-stone-400'));
       const tierBadge = n.isPrimary
-        ? '<span class="px-1.5 py-px rounded-full bg-emerald-100 text-emerald-900 text-[9.5px] font-black shrink-0">Utama</span>'
+        ? '<span class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-800 border border-stone-200 text-[11px] font-semibold shrink-0">Utama</span>'
         : (n.hasLocalPrinter || n.printerPaused
-          ? '<span class="px-1.5 py-px rounded-full bg-stone-200 text-stone-800 text-[9.5px] font-black shrink-0">Sekunder</span>'
-          : '<span class="px-1.5 py-px rounded-full bg-stone-100 text-stone-600 text-[9.5px] font-bold shrink-0">Staf</span>');
+          ? '<span class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-700 border border-stone-200 text-[11px] font-semibold shrink-0">Sekunder</span>'
+          : '<span class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 border border-stone-200 text-[11px] font-medium shrink-0">Staf</span>');
       const legacyBadge = n.isLegacyHost
-        ? '<span class="px-1.5 py-px rounded-full bg-amber-100 text-amber-900 text-[9.5px] font-black shrink-0">Versi Lama</span>'
+        ? '<span class="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-semibold shrink-0">Versi Lama</span>'
         : '';
       const stateBadgeCls = n.statusKey === 'ready'
-        ? 'bg-emerald-100 text-emerald-900'
-        : (n.statusKey === 'paused' || n.statusKey === 'standby' ? 'bg-amber-100 text-amber-900' : (n.statusKey === 'offline' || n.statusKey === 'error' ? 'bg-rose-100 text-rose-800' : 'bg-stone-100 text-stone-500'));
+        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+        : (n.statusKey === 'paused' || n.statusKey === 'standby'
+          ? 'bg-amber-50 text-amber-900 border border-amber-200'
+          : (n.statusKey === 'offline' || n.statusKey === 'error'
+            ? 'bg-rose-50 text-rose-800 border border-rose-200'
+            : 'bg-stone-100 text-stone-600 border border-stone-200'));
       const iconName = (n.printerTransport || '').includes('USB') ? 'usb' : ((n.printerTransport || '').includes('Bluetooth') ? 'bluetooth' : 'devices');
-      const targetValue = n.isPrimary ? 'primary' : `device:${n.deviceId}`;
-      const canPick = n.isPrimary || n.hasLocalPrinter || n.printerPaused;
+      const canPick = n.hasLocalPrinter || n.printerPaused;
+      const canRemoteTest = canPick && !n.isSelf;
       const canTransfer = topo.myRole === 'host' && !n.isPrimary && !n.isSelf && n.online && !n.isLegacyHost;
       const canSelfClaim = !n.isPrimary && n.isSelf && topo.myRole === 'pelayan';
       const jsId = String(n.deviceId || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      const pickTargetOnClick = isSelected ? 'auto' : targetValue;
 
       return `
-      <div class="p-3 rounded-xl bg-white border ${isSelected ? 'border-emerald-500 ring-1 ring-emerald-500/30' : 'border-stone-200/90'} flex flex-col gap-2 min-w-0">
+      <div class="p-3 rounded-xl ${isSelected ? 'bg-white border border-emerald-600 ring-1 ring-emerald-600/20' : 'bg-stone-50/70 border border-stone-200'} flex flex-col gap-2.5 min-w-0">
         <div class="flex items-center justify-between gap-2 min-w-0">
-          <div class="flex items-center gap-2.5 min-w-0 flex-1">
-            <div class="w-9 h-9 rounded-lg ${n.statusKey === 'ready' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-stone-100 text-stone-600 border border-stone-200'} flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-lg">${iconName}</span>
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="w-9 h-9 rounded-lg bg-white text-stone-600 border border-stone-200 flex items-center justify-center shrink-0">
+              <span class="material-symbols-rounded text-lg" aria-hidden="true">${iconName}</span>
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                 <span class="w-2 h-2 rounded-full ${dotCls} shrink-0"></span>
-                <p class="text-xs font-extrabold text-stone-900 truncate">${escapeHtml(n.printerName || n.deviceName)}</p>
+                <p class="text-xs font-bold text-stone-900 truncate">${escapeHtml(n.printerName || n.deviceName)}</p>
                 ${tierBadge}
                 ${legacyBadge}
-                ${n.isSelf ? '<span class="text-[9.5px] font-bold text-stone-500">(Ini)</span>' : ''}
+                ${n.isSelf ? '<span class="text-[11px] font-medium text-stone-600">(Perangkat ini)</span>' : ''}
+                ${isAutoResolved ? '<span class="text-[11px] font-medium text-emerald-800">• Tujuan Otomatis</span>' : ''}
               </div>
-              <p class="text-[10.5px] text-stone-500 truncate mt-0.5">${escapeHtml([n.deviceName, n.printerTransport || n.appShortLabel].filter(Boolean).join(' • '))}</p>
+              <p class="text-xs text-stone-600 truncate mt-0.5">${escapeHtml([n.deviceName, n.printerTransport || n.appShortLabel].filter(Boolean).join(' • '))}</p>
             </div>
           </div>
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-black max-w-[110px] truncate shrink-0 ${stateBadgeCls}">${escapeHtml(n.statusLabel)}</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold max-w-[125px] truncate shrink-0 ${stateBadgeCls}">${escapeHtml(n.statusLabel)}</span>
         </div>
         ${(canPick || canTransfer || canSelfClaim) ? `
-        <div class="pt-2 border-t border-stone-100 flex items-center gap-1.5 flex-wrap">
+        <div class="pt-2 border-t border-stone-200/80 flex items-center gap-1.5 flex-wrap">
           ${canPick ? `
-            <button type="button" onclick="KasirApp.setSelectedPrintTarget('${escapeHtml(targetValue)}')"
-              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold border transition active:scale-95 cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-100 hover:bg-stone-200 text-stone-800 border-stone-200'}">
+            <button type="button" onclick="KasirApp.setSelectedPrintTarget('${escapeHtml(pickTargetOnClick)}')"
+              aria-pressed="${isSelected ? 'true' : 'false'}"
+              title="${isSelected ? 'Klik untuk kembali ke mode Otomatis' : 'Jadikan tujuan cetak default'}"
+              class="min-h-[38px] px-3 rounded-lg text-xs font-semibold border transition-colors active:scale-95 cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white hover:bg-stone-100 text-stone-800 border-stone-300'}">
               ${isSelected ? 'Dipilih' : 'Pilih'}
             </button>
+          ` : ''}
+          ${canRemoteTest ? `
             <button type="button" onclick="KasirApp.probeNetworkPrinter('${jsId}')"
               ${probingNetworkDeviceId === n.deviceId ? 'disabled' : ''}
-              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-800 border border-stone-200 transition active:scale-95 cursor-pointer flex items-center gap-1 ${probingNetworkDeviceId === n.deviceId ? 'opacity-70' : ''}">
-              <span class="material-symbols-rounded text-sm ${probingNetworkDeviceId === n.deviceId ? 'animate-spin' : ''}">sync</span>
+              class="min-h-[38px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 transition-colors active:scale-95 cursor-pointer flex items-center gap-1 ${probingNetworkDeviceId === n.deviceId ? 'opacity-70' : ''}">
+              <span class="material-symbols-rounded text-sm text-stone-600 ${probingNetworkDeviceId === n.deviceId ? 'animate-spin' : ''}" aria-hidden="true">sync</span>
               <span>Cek</span>
             </button>
             <button type="button" onclick="KasirApp.testSpecificNetworkPrinter('${jsId}')"
-              class="min-h-[38px] px-3 rounded-lg text-[11px] font-bold bg-stone-100 hover:bg-emerald-50 text-stone-800 hover:text-emerald-900 border border-stone-200 transition active:scale-95 cursor-pointer">
+              class="min-h-[38px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 transition-colors active:scale-95 cursor-pointer">
               Tes
             </button>
           ` : ''}
           ${canTransfer ? `
             <button type="button" onclick="KasirApp.transferMainCashierRole('${jsId}')"
-              class="ml-auto min-h-[38px] px-3 rounded-lg text-[11px] font-black bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-300 transition active:scale-95 cursor-pointer flex items-center gap-1">
-              <span class="material-symbols-rounded text-sm">swap_horiz</span>
+              class="ml-auto min-h-[38px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 transition-colors active:scale-95 cursor-pointer flex items-center gap-1">
+              <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">swap_horiz</span>
               <span>Jadikan Utama</span>
             </button>
           ` : ''}
           ${canSelfClaim ? `
             <button type="button" onclick="KasirApp.setDevicePrinterRole('host')"
-              class="ml-auto min-h-[38px] px-3 rounded-lg text-[11px] font-black bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition active:scale-95 cursor-pointer flex items-center gap-1">
-              <span class="material-symbols-rounded text-sm">swap_horiz</span>
+              class="ml-auto min-h-[38px] px-3 rounded-lg text-xs font-semibold bg-white hover:bg-stone-100 text-stone-800 border border-stone-300 transition-colors active:scale-95 cursor-pointer flex items-center gap-1">
+              <span class="material-symbols-rounded text-sm text-stone-600" aria-hidden="true">swap_horiz</span>
               <span>Jadikan Utama</span>
             </button>
           ` : ''}
@@ -8813,11 +8854,11 @@ export async function openDeviceRolePickerModal(options = {}) {
 
   if (statusBox) {
     if (otherHostOnline) {
-      statusBox.textContent = `Kasir Utama aktif: ${hostName} (${hostInfo.printerName || 'Printer Standby'}). Pengalihan peran hanya bisa dilakukan dari perangkat Kasir Utama.`;
-      statusBox.className = 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-900';
+      statusBox.textContent = `Kasir Utama aktif di ${hostName} (${hostInfo.printerName || 'Printer Standby'}). Perangkat ini berjalan sebagai Kasir Sekunder (peran dapat dipindahkan kapan saja lewat Pengaturan Printer).`;
+      statusBox.className = 'p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900';
     } else {
       statusBox.textContent = 'Belum ada Kasir Utama aktif di toko ini. Jadikan perangkat ini Kasir Utama jika terhubung ke printer utama.';
-      statusBox.className = 'p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700';
+      statusBox.className = 'p-2.5 rounded-xl bg-stone-50 border border-stone-200 text-xs font-medium text-stone-700';
     }
   }
   if (recHost) recHost.classList.toggle('hidden', otherHostOnline);
@@ -8827,13 +8868,13 @@ export async function openDeviceRolePickerModal(options = {}) {
     hostBtn.disabled = otherHostOnline;
     hostBtn.className = otherHostOnline
       ? 'w-full p-3.5 rounded-2xl border border-stone-200 bg-stone-50 text-left flex items-start gap-3 opacity-55 cursor-not-allowed min-h-[68px]'
-      : 'w-full p-3.5 rounded-2xl border border-stone-200/90 hover:border-emerald-600 hover:bg-emerald-50/50 bg-white text-left flex items-start gap-3 transition active:scale-[0.98] cursor-pointer min-h-[68px]';
+      : 'w-full p-3.5 rounded-2xl border border-stone-200 hover:border-emerald-700 hover:bg-emerald-50/50 bg-white text-left flex items-start gap-3 transition-colors active:scale-[0.98] cursor-pointer min-h-[68px]';
   }
   if (hostIcon) hostIcon.textContent = otherHostOnline ? 'lock' : 'print';
   if (hostLockBadge) hostLockBadge.classList.toggle('hidden', !otherHostOnline);
   if (hostDesc) {
     hostDesc.textContent = otherHostOnline
-      ? `Aktif di ${hostName}. Perubahan Kasir Utama hanya bisa dilakukan dari perangkat Kasir Utama.`
+      ? `Aktif di ${hostName}. Peran dapat dipindahkan kapan saja lewat Pengaturan Printer.`
       : 'Pusat kasir & Printer Utama (USB / Bluetooth). Menerima cetakan dari semua perangkat lain.';
   }
   if (secBtn) {
@@ -8912,8 +8953,7 @@ export function renderPelayanConnectionStatus(data = lastKnownHostPresence) {
   const badgeEl = document.getElementById('pelayanLiveHostBadge');
   const lanBadge = document.getElementById('localLanStatusBadge');
 
-  const now = Date.now();
-  const isOnline = Boolean(data && data.updatedAt && (now - data.updatedAt < 90000) && !data.releasedAt);
+  const isOnline = isRecordFreshOnline(data);
 
   if (isOnline) {
     const storeName = state.storeProfile?.name || state.storeId || 'Toko';
@@ -8998,7 +9038,7 @@ export function setupHostPresenceListener() {
       ) {
         persistDeviceRoleLocal('host');
         markDeviceRoleConfirmed(state.storeId);
-        setStoredHostClaimedAt(Number(authData.claimedAt || Date.now()));
+        setStoredHostClaimedAt(Number(authData.claimedAt || getSyncedNowMs()));
         invalidateLocalHardwareCache();
         pulseHostPresence(true);
         pulseDevicePresence(true);
@@ -9039,13 +9079,12 @@ export function setupHostPresenceListener() {
       const effective = getEffectiveHostRecord();
       if (getDevicePrinterMode() === 'pelayan') {
         renderPelayanConnectionStatus(effective);
-      } else {
-        renderActiveHostIdentityUI(effective);
-        syncLivePrinterStatusUI();
-        renderMainPosPrinterStatusStrip();
-        renderStorePrinterNetworkList();
-        renderReceiptPrintTargetBar();
       }
+      renderActiveHostIdentityUI(effective);
+      syncLivePrinterStatusUI();
+      renderMainPosPrinterStatusStrip();
+      renderStorePrinterNetworkList();
+      renderReceiptPrintTargetBar();
     });
 
     // 2. Listener legacy (`host_presence`): hanya untuk menampilkan tablet/HP versi lama.
@@ -9062,13 +9101,12 @@ export function setupHostPresenceListener() {
           state.printerConfig.localHostIp = effective.ip;
         }
         renderPelayanConnectionStatus(effective);
-      } else {
-        renderActiveHostIdentityUI(effective);
-        syncLivePrinterStatusUI();
-        renderMainPosPrinterStatusStrip();
-        renderStorePrinterNetworkList();
-        renderReceiptPrintTargetBar();
       }
+      renderActiveHostIdentityUI(effective);
+      syncLivePrinterStatusUI();
+      renderMainPosPrinterStatusStrip();
+      renderStorePrinterNetworkList();
+      renderReceiptPrintTargetBar();
     });
 
     devicesPresenceUnsub = listenToDevicesPresence((devicesMap) => {
