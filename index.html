@@ -94,7 +94,12 @@
       if (splash) {
         document.documentElement.classList.remove('fonts-loading');
         splash.classList.add('opacity-0', 'pointer-events-none');
-        setTimeout(function() { try { splash.remove(); } catch (_) {} }, 450);
+        setTimeout(function() {
+          try {
+            splash.style.display = 'none';
+            splash.remove();
+          } catch (_) {}
+        }, 450);
       }
     }
     window.addEventListener('error', function(err) {
@@ -102,6 +107,14 @@
       setTimeout(forceDismissSplash, 500);
     });
     setTimeout(forceDismissSplash, 1800);
+    setTimeout(function() {
+      var s = document.getElementById('appSplashScreen');
+      if (s) {
+        document.documentElement.classList.remove('fonts-loading');
+        s.style.display = 'none';
+        try { s.remove(); } catch (_) {}
+      }
+    }, 2800);
   </script>
 
   <!-- Material 3 Pull-to-Refresh Indicator -->
@@ -3330,7 +3343,7 @@ Kopi susu 7k"
               <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-white/90 border border-stone-200/80">
                 <button type="button" id="btnRoleHost" onclick="KasirApp.setDevicePrinterRole('host')"
                   class="h-10 px-2 rounded-lg font-black text-xs flex items-center justify-center gap-1 bg-emerald-700 text-white transition cursor-pointer">
-                  <span class="material-symbols-rounded text-base">print</span>
+                  <span id="btnRoleHostIcon" class="material-symbols-rounded text-base">print</span>
                   <span>Kasir Utama</span>
                 </button>
                 <button type="button" id="btnRolePelayan" onclick="KasirApp.setDevicePrinterRole('pelayan')"
@@ -4887,21 +4900,22 @@ Kopi susu 7k"
           Memeriksa Kasir Utama aktif di toko ini...
         </div>
 
-        <button type="button" onclick="window.KasirApp.confirmInitialDeviceRole('host')"
+        <button id="rolePickerHostBtn" type="button" onclick="window.KasirApp.confirmInitialDeviceRole('host')"
           class="w-full p-3.5 rounded-2xl border border-stone-200/90 hover:border-emerald-600 hover:bg-emerald-50/50 bg-white text-left flex items-start gap-3 transition active:scale-[0.98] cursor-pointer min-h-[68px]">
           <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-xl">print</span>
+            <span id="rolePickerHostIcon" class="material-symbols-rounded text-xl">print</span>
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="text-sm font-black text-stone-900">Kasir Utama</span>
               <span id="rolePickerHostRecBadge" class="hidden px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-black">Disarankan</span>
+              <span id="rolePickerHostLockBadge" class="hidden px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-black">Terkunci</span>
             </div>
-            <p class="text-[11px] text-stone-500 mt-0.5 leading-snug">Pusat kasir & Printer Utama (USB / Bluetooth). Menerima cetakan dari semua perangkat lain.</p>
+            <p id="rolePickerHostDesc" class="text-[11px] text-stone-500 mt-0.5 leading-snug">Pusat kasir & Printer Utama (USB / Bluetooth). Menerima cetakan dari semua perangkat lain.</p>
           </div>
         </button>
 
-        <button type="button" onclick="window.KasirApp.confirmInitialDeviceRole('pelayan')"
+        <button id="rolePickerSecondaryBtn" type="button" onclick="window.KasirApp.confirmInitialDeviceRole('pelayan')"
           class="w-full p-3.5 rounded-2xl border border-stone-200/90 hover:border-emerald-600 hover:bg-emerald-50/50 bg-white text-left flex items-start gap-3 transition active:scale-[0.98] cursor-pointer min-h-[68px]">
           <div class="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
             <span class="material-symbols-rounded text-xl">smartphone</span>
@@ -4993,9 +5007,10 @@ Kopi susu 7k"
             <div class="grid grid-cols-2 gap-2">
               <button type="button" id="loginRoleBtnHost" onclick="window.KasirApp.selectLoginDeviceRole('host')"
                 class="p-2.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]">
-                <span class="text-xs font-black text-stone-900 flex items-center gap-1">
-                  <span class="material-symbols-rounded text-sm text-emerald-700">print</span>
+                <span class="text-xs font-black text-stone-900 flex items-center gap-1 flex-wrap">
+                  <span id="loginRoleHostIcon" class="material-symbols-rounded text-sm text-emerald-700">print</span>
                   <span>Kasir Utama</span>
+                  <span id="loginRoleHostLockBadge" class="hidden px-1.5 py-px rounded-full bg-amber-100 text-amber-900 text-[9px] font-black">Terkunci</span>
                 </span>
                 <span class="text-[10px] text-stone-600 leading-tight">Pusat kasir & printer utama</span>
               </button>
@@ -5003,7 +5018,7 @@ Kopi susu 7k"
                 class="p-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]">
                 <span class="text-xs font-black text-stone-900 flex items-center gap-1">
                   <span class="material-symbols-rounded text-sm text-stone-600">smartphone</span>
-                  <span>Perangkat Tambahan</span>
+                  <span>Kasir Sekunder</span>
                 </span>
                 <span class="text-[10px] text-stone-600 leading-tight">HP staf / printer sekunder</span>
               </button>
