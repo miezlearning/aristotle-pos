@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aristotle-pos-windows"
-version = "1.2.122"
+version = "1.2.123"
 dependencies = [
  "base64",
  "serde",

@@ -3348,6 +3348,8 @@ const KasirApp = {
   disconnectBluetoothPrinter: printer.disconnectBluetoothPrinter,
   openPrinterConfigModal: printer.openPrinterConfigModal,
   closePrinterConfigModal: printer.closePrinterConfigModal,
+  switchPrinterConfigTab: printer.switchPrinterConfigTab,
+  probeNetworkPrinter: printer.probeNetworkPrinter,
   openBluetoothTroubleshootModal: printer.openBluetoothTroubleshootModal,
   closeBluetoothTroubleshootModal: printer.closeBluetoothTroubleshootModal,
   openUsbTroubleshootModal: printer.openUsbTroubleshootModal,

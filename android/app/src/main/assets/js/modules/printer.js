@@ -520,6 +520,74 @@ function fmtPrintTime(iso) {
 
 // ==================== PROBE SAMBUNGAN LIVE ====================
 let probingPrinterId = null;
+let probingNetworkDeviceId = null;
+const recentBtProbeMap = new Map(); // addrLower -> { ok: boolean, at: number }
+const BT_PROBE_CACHE_TTL_MS = 180000;
+
+function getRecentBtProbe(address) {
+  const key = normPrinterAddr(address);
+  if (!key) return null;
+  const entry = recentBtProbeMap.get(key);
+  if (!entry) return null;
+  if (Date.now() - entry.at > BT_PROBE_CACHE_TTL_MS) {
+    recentBtProbeMap.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+export function ensureAndroidBridgePrinterSeeded() {
+  if (!window.AndroidBridge) return false;
+  const currentList = getPrinterList();
+  if (currentList.some(p => p && p.transport === 'bluetooth' && p.address)) {
+    return false;
+  }
+  let paired = [];
+  try {
+    if (typeof window.AndroidBridge.getPairedDevices === 'function') {
+      const parsed = JSON.parse(window.AndroidBridge.getPairedDevices() || '[]');
+      if (Array.isArray(parsed)) paired = parsed.filter(d => d && d.address);
+    }
+  } catch (_) {}
+  if (paired.length === 0) return false;
+
+  let liveMac = '';
+  let prefMac = '';
+  let infoName = '';
+  try {
+    if (typeof window.AndroidBridge.getConnectedBluetoothAddress === 'function') {
+      liveMac = String(window.AndroidBridge.getConnectedBluetoothAddress() || '').trim();
+    }
+    if (typeof window.AndroidBridge.getPreferredPrinter === 'function') {
+      prefMac = String(window.AndroidBridge.getPreferredPrinter() || '').trim();
+    }
+    if (typeof window.AndroidBridge.getConnectedPrinterInfo === 'function') {
+      infoName = String(window.AndroidBridge.getConnectedPrinterInfo() || '').trim();
+    }
+  } catch (_) {}
+  const cfgMac = String(state.printerConfig?.bluetoothAddress || '').trim();
+  const wantMac = (liveMac || prefMac || cfgMac).toLowerCase();
+
+  let matched = wantMac ? paired.find(d => String(d.address || '').toLowerCase() === wantMac) : null;
+  if (!matched && infoName && !/^usb/i.test(infoName)) {
+    matched = paired.find(d => String(d.name || '').trim().toLowerCase() === infoName.toLowerCase());
+  }
+  if (!matched) {
+    const thermalRe = /rpp|pos|mpt|vsc|eppos|kassen|panda|xprinter|printer|thermal|bt|58|80|zj|gprinter|bixolon|epson|star/i;
+    matched = paired.find(d => thermalRe.test(String(d.name || '')));
+  }
+  if (!matched || !matched.address) return false;
+
+  const displayName = String(matched.name || infoName || 'Printer Bluetooth').trim();
+  addPrinterEntry({
+    name: displayName,
+    hardwareName: displayName,
+    address: String(matched.address).trim(),
+    transport: 'bluetooth'
+  });
+  invalidateLocalHardwareCache();
+  return true;
+}
 
 if (typeof window !== 'undefined' && !window.__onNativeProbeResult) {
   window.__onNativeProbeResult = (id, ok) => {
@@ -628,24 +696,39 @@ export async function probePrinterEntry(id) {
       const ok = isSerialLive();
       showToast(ok ? `${entry.name}: port USB Serial terhubung.` : `${entry.name}: port USB Serial terputus atau belum tersambung.`, ok ? 'success' : 'warning', 3000);
     } else {
-      const ok = isWebBluetoothLive();
+      let ok = isWebBluetoothLive();
+      if (!ok && navigator.bluetooth && typeof navigator.bluetooth.getDevices === 'function') {
+        try { ok = await autoReconnectBluetooth(); } catch (_) {}
+      }
       showToast(ok ? `${entry.name}: Bluetooth terhubung.` : `${entry.name}: Bluetooth terputus atau belum tersambung.`, ok ? 'success' : 'warning', 3000);
     }
+    invalidateLocalHardwareCache();
     updatePrinterUIStatus(true);
     renderPrinterList(true);
+    try { pulseDevicePresence(true); } catch (_) {}
     return;
   }
   probingPrinterId = id;
-  renderPrinterList();
+  renderPrinterList(true);
   const ok = await probeAddressOnce(entry.address);
   probingPrinterId = null;
-  renderPrinterList();
+  recentBtProbeMap.set(normPrinterAddr(entry.address), { ok: ok === true, at: Date.now() });
+  if (ok === true && window.AndroidBridge && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
+    try { window.AndroidBridge.setPreferredPrinter(entry.address); } catch (_) {}
+  }
+  invalidateLocalHardwareCache();
+  updatePrinterUIStatus(true);
+  renderPrinterList(true);
+  try { pulseDevicePresence(true); } catch (_) {}
   if (ok === null) {
-    showToast(`${entry.name || 'Printer'}: tidak jawab (20 detik).`, 'warning', 3500);
+    showToast(`${entry.name || 'Printer'} (Bluetooth): tidak jawab (20 detik).`, 'warning', 3500);
   } else {
     showToast(
-      ok ? `${entry.name || 'Printer'}: terhubung.` : `${entry.name || 'Printer'}: tidak ketemu. Nyalakan printer, dekatkan HP.`,
-      ok ? 'success' : 'error', 3500
+      ok
+        ? `${entry.name || 'Printer'} (Bluetooth): terhubung & siap cetak.`
+        : `${entry.name || 'Printer'} (Bluetooth): tidak ketemu. Nyalakan printer, dekatkan HP.`,
+      ok ? 'success' : 'error',
+      3500
     );
   }
 }
@@ -2415,12 +2498,15 @@ export function renderPrinterList(force = false) {
           : '';
         const entryMac = String(entry.address || '').trim().toLowerCase();
         const isThisBt = btLive && (!liveMac || !entryMac || liveMac === entryMac);
+        const recentProbe = getRecentBtProbe(entryMac);
         if (!btOn) {
           statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● Bluetooth HP mati</p>`;
-        } else if (isThisBt) {
+        } else if (isThisBt || recentProbe?.ok) {
           statusHtml = `<p class="text-[10.5px] text-emerald-700 font-bold mt-0.5">● Terhubung (Bluetooth Aktif)</p>`;
+        } else if (recentProbe && !recentProbe.ok) {
+          statusHtml = `<p class="text-[10.5px] text-rose-700 font-bold mt-0.5">● Tidak merespons (nyalakan printer lalu Cek lagi)</p>`;
         } else {
-          statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Tersimpan (Standby • ketuk Cek untuk tes nyala)</p>`;
+          statusHtml = `<p class="text-[10.5px] text-amber-800 font-bold mt-0.5">● Tersimpan (Standby • ketuk Cek untuk uji sambungan)</p>`;
         }
       } else {
         const liveBle = isWebBluetoothLive() && (
@@ -3024,6 +3110,14 @@ if (typeof navigator !== 'undefined') {
         updatePrinterUIStatus(true);
       } catch (_) {}
     }, 100);
+  }
+  if (typeof window !== 'undefined' && window.AndroidBridge) {
+    setTimeout(() => {
+      try {
+        ensureAndroidBridgePrinterSeeded();
+        updatePrinterUIStatus(true);
+      } catch (_) {}
+    }, 150);
   }
 }
 
@@ -4115,6 +4209,12 @@ export function hasLocalPrinterConfigured() {
   const list = getPrinterList();
   if (list.length > 0) return true;
   if (isHardwarePrinterLive()) return true;
+  if (window.AndroidBridge && typeof window.AndroidBridge.getConnectedPrinterInfo === 'function') {
+    try {
+      const info = String(window.AndroidBridge.getConnectedPrinterInfo() || '').trim();
+      if (info && !/perlu izin/i.test(info)) return true;
+    } catch (_) {}
+  }
   return Boolean(state.printerConfig?.bluetoothAddress);
 }
 
@@ -5268,6 +5368,8 @@ export function resolvePrintTargetCandidates(targetPref = 'auto', topo = null) {
 
 function shouldAttemptLanForNode(node) {
   if (!node || !node.ip || node.ip === '127.0.0.1') return false;
+  // Browser/WebView2 HTTPS akan memblokir HTTP LAN :8088 (mixed content) -> langsung pakai Cloud Relay.
+  if (!window.AndroidBridge && typeof window !== 'undefined' && window.location?.protocol === 'https:') return false;
   // Server HTTP lokal port 8088 hanya berjalan di Aplikasi Android (APK).
   // Windows Desktop & Web Browser langsung memakai Cloud Relay Firestore (tanpa buang 6s timeout LAN).
   if (node.appPlatform && node.appPlatform !== 'android-app') return false;
@@ -5588,7 +5690,23 @@ export function setupRemotePrintHostListener() {
         return;
       }
 
-      // 5. Jika printer lokal perangkat ini sedang dijeda, laporkan gagal cepat agar pengirim tahu
+      // 5. Probe jarak jauh (tanpa kertas) diproses lebih dulu termasuk saat dijeda
+      if (job.type === 'probe') {
+        try {
+          const probeRes = await executeDirectLocalHardwareProbe();
+          await updateRemotePrintJobStatus(job.id, probeRes.ok ? 'completed' : 'failed', {
+            probeResult: probeRes,
+            error: probeRes.ok ? '' : (probeRes.detail || 'Printer tidak siap.')
+          });
+        } catch (err) {
+          await updateRemotePrintJobStatus(job.id, 'failed', {
+            error: err?.message || 'Gagal mengecek printer.'
+          });
+        }
+        return;
+      }
+
+      // 6. Jika printer lokal perangkat ini sedang dijeda, laporkan gagal cepat agar pengirim tahu
       if (isLocalPrinterPaused()) {
         await updateRemotePrintJobStatus(job.id, 'failed', {
           error: `Printer di ${getDeviceName()} sedang dijeda.`
@@ -5758,10 +5876,6 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
       if (webHostInfo) webHostInfo.classList.add('hidden');
       const myIp = window.AndroidBridge.getLocalIpAddress();
       if (localIpBadge) localIpBadge.textContent = `${myIp}:8088`;
-      const posToken = getLocalPosToken(state.storeId);
-      if (typeof window.AndroidBridge.setLocalPosToken === 'function') {
-        window.AndroidBridge.setLocalPosToken(posToken);
-      }
     } else {
       if (localOfflineInfo) localOfflineInfo.classList.add('hidden');
       if (webHostInfo) webHostInfo.classList.remove('hidden');
@@ -5823,18 +5937,24 @@ export function updatePrinterUIStatus(skipHeartbeat = false) {
     if (localHostIpContainer) localHostIpContainer.classList.remove('hidden');
   }
 
-  // PENTING: Selalu tampilkan konfigurasi hardware lokal & pratinjau agar Kasir Sekunder
-  // bisa menyambungkan/menjeda printer Bluetooth sendiri sambil tetap terhubung ke Kasir Utama!
-  const hardwareSection = document.getElementById('hostHardwareConfigSection');
-  const previewSection = document.getElementById('printerPreviewSection');
-  const submitBtn = document.getElementById('printerModalSubmitBtn');
-  const leftCol = document.getElementById('printerConfigLeftCol');
-  if (hardwareSection) hardwareSection.classList.remove('hidden');
-  if (previewSection) previewSection.classList.remove('hidden');
-  if (submitBtn) submitBtn.classList.remove('hidden');
-  if (leftCol) {
-    leftCol.classList.remove('md:col-span-12', 'max-w-xl', 'mx-auto', 'w-full');
-    leftCol.classList.add('md:col-span-7');
+  // Pastikan token LAN lokal APK selalu terisi untuk KEDUA peran (Utama & Sekunder)
+  if (window.AndroidBridge && state.storeId && typeof window.AndroidBridge.setLocalPosToken === 'function') {
+    try { window.AndroidBridge.setLocalPosToken(getLocalPosToken(state.storeId)); } catch (_) {}
+  }
+
+  // Atur tombol QR di kartu peran sesuai mode perangkat
+  const qrBtn = document.getElementById('btnHeaderQrPairing');
+  const qrText = document.getElementById('btnHeaderQrPairingText');
+  if (qrBtn) {
+    if (currentRole === 'host') {
+      qrBtn.onclick = () => openHostQrPairingModal();
+      if (qrText) qrText.textContent = 'QR';
+      qrBtn.setAttribute('data-tooltip', 'Tampilkan QR untuk sambungkan perangkat lain');
+    } else {
+      qrBtn.onclick = () => openQrPairingScannerModal();
+      if (qrText) qrText.textContent = 'Scan QR';
+      qrBtn.setAttribute('data-tooltip', 'Scan QR dari Kasir Utama');
+    }
   }
 
   // Update label bagian hardware lokal sesuai peran
@@ -6285,18 +6405,12 @@ export async function testPrintReceipt() {
 
   try {
     const sampleTx = getSampleTxData();
-    const role = getDevicePrinterMode();
     const modalCheckbox = document.getElementById('printerAutoKickDrawer');
     const autoKickFromModal = modalCheckbox ? modalCheckbox.checked : undefined;
     const cfgKick = state.printerConfig?.autoKickDrawer !== false;
     const shouldKick = autoKickFromModal !== undefined ? autoKickFromModal : cfgKick;
 
-  if (role === 'pelayan') {
     await printReceipt(sampleTx, shouldKick, null, null);
-  } else {
-    showToast('Menguji cetak struk lokal...', 'info', 2000);
-    await enqueueLocalHardwareTask(() => executeDirectLocalPrintReceipt(sampleTx, shouldKick));
-  }
   } catch (err) {
     console.error('Test receipt error:', err);
     showToast('Gagal tes struk: ' + (err.message || 'Kesalahan sistem'), 'error');
@@ -6318,23 +6432,37 @@ export async function testPrintKitchenTicket() {
 
   try {
     const sampleTx = getSampleTxData();
-    const role = getDevicePrinterMode();
     const modalCheckbox = document.getElementById('printerAutoKickDrawer');
     const autoKickFromModal = modalCheckbox ? modalCheckbox.checked : undefined;
     const cfgKick = state.printerConfig?.autoKickDrawer !== false;
     const shouldKick = autoKickFromModal !== undefined ? autoKickFromModal : cfgKick;
 
-  if (role === 'pelayan') {
     await printKitchenTicket(sampleTx, shouldKick, null);
-  } else {
-    showToast('Menguji cetak tiket dapur lokal...', 'info', 2000);
-    await enqueueLocalHardwareTask(() => executeDirectLocalKitchenTicket(sampleTx, shouldKick));
-  }
   } catch (err) {
     console.error('Test kitchen ticket error:', err);
     showToast('Gagal tes tiket dapur: ' + (err.message || 'Kesalahan sistem'), 'error');
   } finally {
     isPrinterActionBusy = false;
+  }
+}
+
+export function switchPrinterConfigTab(tab = 'connection') {
+  const isReceipt = tab === 'receipt';
+  const connPanel = document.getElementById('printerTabConnection');
+  const rcptPanel = document.getElementById('printerTabReceipt');
+  const connBtn = document.getElementById('printerTabBtnConnection');
+  const rcptBtn = document.getElementById('printerTabBtnReceipt');
+
+  if (connPanel) connPanel.classList.toggle('hidden', isReceipt);
+  if (rcptPanel) rcptPanel.classList.toggle('hidden', !isReceipt);
+
+  const activeCls = 'min-h-[38px] px-3 rounded-lg text-xs font-black bg-white text-emerald-900 shadow-2xs transition cursor-pointer flex items-center justify-center gap-1.5';
+  const idleCls = 'min-h-[38px] px-3 rounded-lg text-xs font-bold text-stone-600 hover:text-stone-900 transition cursor-pointer flex items-center justify-center gap-1.5';
+  if (connBtn) connBtn.className = isReceipt ? idleCls : activeCls;
+  if (rcptBtn) rcptBtn.className = isReceipt ? activeCls : idleCls;
+
+  if (isReceipt) {
+    updateLiveReceiptPreview(true);
   }
 }
 
@@ -6372,6 +6500,9 @@ export function openPrinterConfigModal() {
   if (paperWidthSelect) paperWidthSelect.value = cfg.paperWidth || '58mm';
   if (window.WindowsBridge) {
     ensureWindowsBridgePrinterSeeded();
+  }
+  if (window.AndroidBridge) {
+    ensureAndroidBridgePrinterSeeded();
   }
   if (printMethodSelect) {
     if (window.AndroidBridge) {
@@ -6422,6 +6553,7 @@ export function openPrinterConfigModal() {
     localHostIpInput.value = cfg.localHostIp || localStorage.getItem('aristotle_local_host_ip') || '';
   }
 
+  switchPrinterConfigTab('connection');
   updateLiveReceiptPreview();
   updatePrinterUIStatus();
   renderPrinterList();
@@ -6747,6 +6879,9 @@ export function stopHostHeartbeatLoop() {
 
 export function startDevicePresenceLifecycle() {
   if (!state.storeId) return;
+  if (window.AndroidBridge) {
+    try { ensureAndroidBridgePrinterSeeded(); } catch (_) {}
+  }
   startHostHeartbeatLoop();
   setupHostPresenceListener();
   setupRemotePrintHostListener();
@@ -6923,22 +7058,38 @@ function computeLocalHardwarePrinterState() {
         entryId: activeReceipt?.id || null
       };
     }
-    if (btPrinter) {
-      const btAddr = btMac || state.printerConfig?.bluetoothAddress || '';
-      const matched = list.find(p => p && p.transport === 'bluetooth' && (!btAddr || String(p.address || '').toLowerCase() === btAddr.toLowerCase())) || activeReceipt;
+    const fallbackBtEntry = list.find(p => p && p.transport === 'bluetooth' && p.address);
+    const btTargetAddr = btMac || state.printerConfig?.bluetoothAddress || fallbackBtEntry?.address || '';
+    const btLabel = btPrinter || fallbackBtEntry?.name || '';
+    if (btLabel) {
+      const matched = list.find(p => p && p.transport === 'bluetooth' && (!btTargetAddr || String(p.address || '').toLowerCase() === btTargetAddr.toLowerCase())) || fallbackBtEntry || activeReceipt;
+      const recentProbe = getRecentBtProbe(btTargetAddr || matched?.address || '');
       const hwDisplay = (matched?.hardwareName && matched.hardwareName !== matched.name)
         ? matched.hardwareName
-        : (matched?.name && matched.name !== btPrinter ? btPrinter : '');
-      if (isBtConn) {
+        : (matched?.name && btPrinter && matched.name !== btPrinter ? btPrinter : '');
+      if (isBtConn || recentProbe?.ok) {
         return {
           status: 'connected',
           badgeText: 'Terhubung',
           isConnected: true,
           isPending: false,
           isError: false,
-          displayName: matched?.name || btPrinter,
+          displayName: matched?.name || btLabel,
           hardwareName: hwDisplay,
           transportLabel: 'Bluetooth Android • Aktif',
+          entryId: matched?.id || null
+        };
+      }
+      if (recentProbe && !recentProbe.ok) {
+        return {
+          status: 'error',
+          badgeText: 'Tidak Terjangkau',
+          isConnected: false,
+          isPending: false,
+          isError: true,
+          displayName: matched?.name || btLabel,
+          hardwareName: hwDisplay,
+          transportLabel: 'Bluetooth tidak merespons • nyalakan printer & dekatkan HP',
           entryId: matched?.id || null
         };
       }
@@ -6948,7 +7099,7 @@ function computeLocalHardwarePrinterState() {
         isConnected: false,
         isPending: true,
         isError: false,
-        displayName: matched?.name || btPrinter,
+        displayName: matched?.name || btLabel,
         hardwareName: hwDisplay,
         transportLabel: 'Bluetooth dipasangkan • nyalakan printer atau ketuk Cek',
         entryId: matched?.id || null
@@ -7222,6 +7373,96 @@ export function syncLivePrinterStatusUI() {
   return live;
 }
 
+async function executeDirectLocalHardwareProbe() {
+  const transport = getLocalHardwareTransportLabel();
+  if (isLocalPrinterPaused()) {
+    const first = getPrinterList()[0];
+    return {
+      ok: false,
+      paused: true,
+      printerName: first?.name || 'Printer Lokal',
+      transport,
+      detail: 'Printer lokal sedang dijeda'
+    };
+  }
+  if (window.WindowsBridge) {
+    await waitForWindowsStateRefresh(1500);
+    invalidateLocalHardwareCache();
+    const hw = getLocalHardwarePrinterState(true);
+    const ok = Boolean(hw.isConnected);
+    try {
+      pulseDevicePresence(true);
+      if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
+    } catch (_) {}
+    return {
+      ok,
+      printerName: hw.displayName || 'Printer Windows',
+      transport: hw.transportLabel || transport,
+      detail: ok ? 'Terhubung & siap cetak' : (hw.transportLabel || 'Printer USB offline')
+    };
+  }
+  if (window.AndroidBridge) {
+    ensureAndroidBridgePrinterSeeded();
+    const isUsbConn = typeof window.AndroidBridge.isUsbPrinterConnected === 'function' && window.AndroidBridge.isUsbPrinterConnected();
+    if (isUsbConn) {
+      invalidateLocalHardwareCache();
+      const hw = getLocalHardwarePrinterState(true);
+      try {
+        pulseDevicePresence(true);
+        if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
+      } catch (_) {}
+      return { ok: true, printerName: hw.displayName || 'USB OTG', transport: 'USB OTG', detail: 'Terhubung & siap cetak' };
+    }
+    const btEntry = getPrinterList().find(p => p && p.enabled && p.transport === 'bluetooth' && p.address);
+    const addr = btEntry?.address || state.printerConfig?.bluetoothAddress || (typeof window.AndroidBridge.getPreferredPrinter === 'function' ? window.AndroidBridge.getPreferredPrinter() : '');
+    if (addr) {
+      const ok = await probeAddressOnce(addr);
+      recentBtProbeMap.set(normPrinterAddr(addr), { ok: ok === true, at: Date.now() });
+      if (ok === true && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
+        try { window.AndroidBridge.setPreferredPrinter(addr); } catch (_) {}
+      }
+      invalidateLocalHardwareCache();
+      const hw = getLocalHardwarePrinterState(true);
+      try {
+        pulseDevicePresence(true);
+        if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
+      } catch (_) {}
+      return {
+        ok: ok === true,
+        printerName: btEntry?.name || hw.displayName || 'Printer Bluetooth',
+        transport: 'Bluetooth',
+        detail: ok === true ? 'Terhubung & siap cetak' : 'Bluetooth tidak merespons (cek daya/jarak printer)'
+      };
+    }
+    invalidateLocalHardwareCache();
+    const hw = getLocalHardwarePrinterState(true);
+    return {
+      ok: Boolean(hw.isConnected),
+      printerName: hw.displayName || 'Belum ada printer',
+      transport,
+      detail: hw.isConnected ? 'Terhubung & siap cetak' : (hw.transportLabel || 'Belum ada printer dipasangkan')
+    };
+  }
+  await verifyLiveBrowserTransports();
+  if (!isHardwarePrinterLive()) {
+    await autoReconnectWebUsb().catch(() => false);
+    if (!isHardwarePrinterLive()) await autoReconnectSerial().catch(() => false);
+    if (!isHardwarePrinterLive()) await autoReconnectBluetooth().catch(() => false);
+  }
+  invalidateLocalHardwareCache();
+  const hw = getLocalHardwarePrinterState(true);
+  try {
+    pulseDevicePresence(true);
+    if (getDevicePrinterMode() === 'host') pulseHostPresence(true);
+  } catch (_) {}
+  return {
+    ok: Boolean(hw.isConnected),
+    printerName: hw.displayName || 'Browser',
+    transport: hw.transportLabel || transport,
+    detail: hw.isConnected ? 'Terhubung & siap cetak' : (hw.transportLabel || 'Belum terhubung di sesi browser ini')
+  };
+}
+
 export async function recheckLivePrinterStatus() {
   if (isRecheckingLivePrinter) return;
   playClick('tap');
@@ -7239,12 +7480,22 @@ export async function recheckLivePrinterStatus() {
     if (window.WindowsBridge) {
       await waitForWindowsStateRefresh(1500);
     } else if (window.AndroidBridge) {
+      ensureAndroidBridgePrinterSeeded();
       if (typeof window.AndroidBridge.hasUsbPrinter === 'function'
         && window.AndroidBridge.hasUsbPrinter()
         && !(typeof window.AndroidBridge.isUsbPrinterConnected === 'function' && window.AndroidBridge.isUsbPrinterConnected())) {
         try { window.AndroidBridge.connectUsbPrinter?.(); } catch (_) {}
       }
-      await new Promise(r => setTimeout(r, 200));
+      const btEntry = getPrinterList().find(p => p && p.enabled && p.transport === 'bluetooth' && p.address);
+      const btAddr = btEntry?.address || state.printerConfig?.bluetoothAddress || '';
+      if (btAddr) {
+        const ok = await probeAddressOnce(btAddr);
+        recentBtProbeMap.set(normPrinterAddr(btAddr), { ok: ok === true, at: Date.now() });
+        if (ok === true && typeof window.AndroidBridge.setPreferredPrinter === 'function') {
+          try { window.AndroidBridge.setPreferredPrinter(btAddr); } catch (_) {}
+        }
+      }
+      await new Promise(r => setTimeout(r, 150));
     } else {
       await verifyLiveBrowserTransports();
       if (!isLocalPrinterReady()) {
@@ -7252,6 +7503,9 @@ export async function recheckLivePrinterStatus() {
         if (!isLocalPrinterReady()) await autoReconnectSerial().catch(() => false);
         if (!isLocalPrinterReady()) await autoReconnectBluetooth().catch(() => false);
       }
+    }
+    if (navigator.onLine && state.storeId) {
+      refreshActiveHostIdentity(true).catch(() => {});
     }
   } finally {
     isRecheckingLivePrinter = false;
@@ -7262,7 +7516,8 @@ export async function recheckLivePrinterStatus() {
   invalidateLocalHardwareCache();
   updatePrinterUIStatus(true);
   renderPrinterList(true);
-  const live = getLivePrinterState();
+  try { pulseDevicePresence(true); } catch (_) {}
+  const live = getLocalHardwarePrinterState(true);
   if (live.isConnected) {
     showToast(`Printer terhubung: ${live.displayName} (${live.transportLabel})`, 'success', 3500);
   } else if (live.isError) {
@@ -7270,7 +7525,7 @@ export async function recheckLivePrinterStatus() {
   } else if (live.isPending) {
     showToast(`${live.displayName}: ${live.transportLabel}`, 'warning', 4000);
   } else {
-    showToast('Belum ada printer terdeteksi. Pastikan kabel USB terpasang dan printer menyala.', 'warning', 4000);
+    showToast('Belum ada printer terdeteksi. Pastikan printer menyala & terhubung USB atau Bluetooth.', 'warning', 4000);
   }
   return live;
 }
@@ -7290,7 +7545,7 @@ function getResolvedHostIpAndPrinter(localHwOverride = null) {
   // KRITIS: Selalu baca hardware lokal (BUKAN getLivePrinterState) agar tidak rekursif
   // dengan getStorePrinterTopology() pada mode Kasir Sekunder!
   const live = localHwOverride || getLocalHardwarePrinterState();
-  let printerName = (live && live.isConnected && live.displayName)
+  let printerName = (live && live.displayName && live.status !== 'disconnected' && !live.isError)
     ? (live.hardwareName ? `${live.displayName} (${live.hardwareName})` : live.displayName)
     : '';
   if (!printerName) {
@@ -7432,7 +7687,42 @@ export function renderActiveHostIdentityUI(cloudData = getEffectiveHostRecord())
     }
   }
 
-  // 2. Update Printer Modal Card (#hostIdentitySummaryCard)
+  // 2. Update compact Identity Chip di header #printerConfigModal (dekat tombol X)
+  const chipEl = document.getElementById('printerHeaderIdentityChip');
+  const chipDot = document.getElementById('printerHeaderIdentityDot');
+  const chipIcon = document.getElementById('printerHeaderIdentityIcon');
+  const chipText = document.getElementById('printerHeaderIdentityText');
+  if (chipEl && chipText) {
+    const roleShort = local.roleMode === 'host' ? 'Utama' : 'Sekunder';
+    const platShort = local.appPlatform === 'windows-app'
+      ? 'Windows'
+      : (local.appPlatform === 'android-app'
+        ? 'Android'
+        : (local.appShortLabel || 'POS'));
+    const localVer = formatHostVersion(local.appVersion);
+    chipText.textContent = `${roleShort} • ${platShort}`;
+    if (chipDot) {
+      chipDot.className = local.roleMode === 'host'
+        ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0'
+        : (cloudIsOnline ? 'w-2 h-2 rounded-full bg-emerald-500 shrink-0' : 'w-2 h-2 rounded-full bg-amber-500 shrink-0');
+    }
+    if (chipIcon) {
+      chipIcon.textContent = local.appPlatform === 'windows-app'
+        ? 'desktop_windows'
+        : (local.appPlatform === 'android-app' ? 'smartphone' : 'devices');
+    }
+    const tipParts = [
+      local.operatorName,
+      [local.appShortLabel, localVer].filter(Boolean).join(' '),
+      local.deviceName
+    ];
+    if (hasCloud && !cloudIsThisDevice && cloudData.deviceName) {
+      tipParts.push(`Kasir Utama: ${cloudData.deviceName}${cloudIsOnline ? '' : ' (Offline)'}`);
+    }
+    chipEl.setAttribute('data-tooltip', tipParts.filter(Boolean).join(' | '));
+  }
+
+  // 3. Update Printer Modal Card legacy (#hostIdentitySummaryCard) jika masih ada di DOM
   const headingEl = document.getElementById('hostIdentityCardHeading');
   const iconEl = document.getElementById('hostIdentityPlatformIcon');
   const badgeEl = document.getElementById('hostIdentityPlatformBadge');
@@ -8015,6 +8305,12 @@ export function renderStorePrinterNetworkList(force = false) {
             </button>
           ` : ''}
           ${canPick ? `
+            <button type="button" onclick="KasirApp.probeNetworkPrinter('${jsId}')"
+              ${probingNetworkDeviceId === n.deviceId ? 'disabled' : ''}
+              class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-200 transition cursor-pointer flex items-center gap-0.5 ${probingNetworkDeviceId === n.deviceId ? 'opacity-70' : ''}">
+              <span class="material-symbols-rounded text-[13px] ${probingNetworkDeviceId === n.deviceId ? 'animate-spin' : ''}">sync</span>
+              <span>Cek</span>
+            </button>
             <button type="button" onclick="KasirApp.setSelectedPrintTarget('${escapeHtml(targetValue)}')"
               class="px-2 py-1 rounded-lg text-[10.5px] font-bold border transition cursor-pointer ${isSelected ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-stone-100 hover:bg-stone-200 text-stone-700 border-stone-200'}">
               ${isSelected ? 'Dipilih' : 'Pilih'}
@@ -8031,6 +8327,64 @@ export function renderStorePrinterNetworkList(force = false) {
   if (force || nextHtml !== lastNetworkListHtml || container.innerHTML.trim() === '') {
     lastNetworkListHtml = nextHtml;
     container.innerHTML = nextHtml;
+  }
+}
+
+export async function probeNetworkPrinter(deviceId) {
+  if (probingNetworkDeviceId) return false;
+  playClick('tap');
+  const topo = getStorePrinterTopology();
+  const node = topo.allNodes.find(n => n.deviceId === deviceId);
+  if (!node) {
+    showToast('Perangkat printer tidak ditemukan.', 'warning');
+    return false;
+  }
+  const tier = node.isPrimary ? 'Utama' : 'Sekunder';
+  probingNetworkDeviceId = deviceId;
+  renderStorePrinterNetworkList(true);
+  try {
+    if (node.isSelf) {
+      const res = await executeDirectLocalHardwareProbe();
+      updatePrinterUIStatus(true);
+      renderPrinterList(true);
+      showToast(
+        `${tier} (${res.printerName} • ${res.transport}): ${res.detail}`,
+        res.ok ? 'success' : (res.paused ? 'warning' : 'error'),
+        3800
+      );
+      return res.ok;
+    }
+    if (!node.online) {
+      showToast(`${node.deviceName} sedang offline. Pastikan aplikasi terbuka dan terhubung internet.`, 'warning', 3800);
+      return false;
+    }
+    if (node.isLegacyHost) {
+      showToast(`${node.deviceName} masih memakai versi lama dan belum mendukung Cek jarak jauh. Gunakan Tes atau perbarui APK.`, 'info', 4200);
+      return false;
+    }
+    const jobId = await dispatchRemotePrintJob({
+      type: 'probe',
+      targetDeviceId: node.deviceId,
+      targetLabel: node.printerName || node.deviceName,
+      targetTier: node.isPrimary ? 'primary' : 'secondary',
+      useLegacyPending: false,
+      ttlMs: 30000
+    });
+    const result = await waitForRemotePrintJob(jobId, 16000);
+    await refreshActiveHostIdentity(true);
+    const pr = result?.probeResult || {};
+    const pName = pr.printerName || node.printerName || node.deviceName;
+    const tr = pr.transport || node.printerTransport || 'Printer';
+    const detail = pr.detail || 'Terhubung & siap cetak';
+    showToast(`${tier} (${pName} • ${tr}): ${detail}`, 'success', 3800);
+    return true;
+  } catch (err) {
+    refreshActiveHostIdentity(true).catch(() => {});
+    showToast(`${tier} (${node.deviceName}): ${err?.message || 'Tidak merespons'}`, 'warning', 4200);
+    return false;
+  } finally {
+    probingNetworkDeviceId = null;
+    renderStorePrinterNetworkList(true);
   }
 }
 
