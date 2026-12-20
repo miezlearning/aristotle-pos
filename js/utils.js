@@ -235,7 +235,7 @@ export function showToast(message, type = 'success', duration = 3000, action = n
     </div>
     <div class="flex items-center gap-2 shrink-0">
       ${action ? `
-        <button type="button" class="toast-action-btn px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-xs transition active:scale-95 shadow">
+        <button type="button" class="toast-action-btn px-2.5 py-1 rounded-lg bg-white hover:bg-stone-100 text-stone-900 font-bold text-xs cursor-pointer transition-colors active:scale-95">
           ${escapeHtml(action.label || 'URUNGKAN')}
         </button>
       ` : ''}
@@ -303,6 +303,7 @@ export function showConfirmDialog({
 
     const titleEl = document.getElementById('customConfirmTitle');
     const msgEl = document.getElementById('customConfirmMessage');
+    const iconBox = document.getElementById('customConfirmIconBox');
     const iconEl = document.getElementById('customConfirmIcon');
     const okBtn = document.getElementById('customConfirmOkBtn');
     const cancelBtn = document.getElementById('customConfirmCancelBtn');
@@ -310,23 +311,43 @@ export function showConfirmDialog({
     if (titleEl) titleEl.innerText = title;
     if (msgEl) msgEl.innerText = message;
     if (iconEl) iconEl.innerText = icon;
-    
+
+    if (iconBox) {
+      if (confirmType === 'danger') {
+        iconBox.className = 'w-11 h-11 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto sm:mx-0 shrink-0';
+      } else if (confirmType === 'warning') {
+        iconBox.className = 'w-11 h-11 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 flex items-center justify-center mx-auto sm:mx-0 shrink-0';
+      } else {
+        iconBox.className = 'w-11 h-11 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center mx-auto sm:mx-0 shrink-0';
+      }
+    }
+
     if (okBtn) {
       okBtn.innerText = confirmText;
       okBtn.className = confirmType === 'danger'
-        ? 'px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-black text-xs sm:text-sm touch-target-large shadow transition active:scale-95'
-        : 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-stone-950 font-black text-xs sm:text-sm touch-target-large shadow transition active:scale-95';
+        ? 'px-5 py-2.5 min-h-[44px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white font-bold text-xs sm:text-sm transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700 focus-visible:ring-offset-2'
+        : 'px-5 py-2.5 min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2';
     }
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup(false);
+      }
+    };
 
     const cleanup = (result) => {
       modal.classList.add('hidden');
       if (okBtn) okBtn.onclick = null;
       if (cancelBtn) cancelBtn.onclick = null;
+      document.removeEventListener('keydown', onKeyDown);
       resolve(result);
     };
 
     if (okBtn) okBtn.onclick = () => cleanup(true);
     if (cancelBtn) cancelBtn.onclick = () => cleanup(false);
+    document.addEventListener('keydown', onKeyDown);
 
     // Instant zero-delay display
     modal.classList.remove('hidden');

@@ -2635,9 +2635,20 @@ export async function init() {
           }
         }
       } else if (e.key === 'Escape') {
+        const confirmModal = document.getElementById('customConfirmModal');
+        if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+        const printerModal = document.getElementById('printerConfigModal');
+        const discModal = document.getElementById('discountSelectionModal');
+        const payModal = document.getElementById('paymentModal');
         const searchInput = document.getElementById('searchInput');
         const adminSearch = document.getElementById('adminProductSearch');
-        if (document.activeElement === searchInput) {
+        if (discModal && !discModal.classList.contains('hidden')) {
+          payment.closeDiscountModal();
+        } else if (payModal && !payModal.classList.contains('hidden')) {
+          payment.closePaymentModal();
+        } else if (printerModal && !printerModal.classList.contains('hidden')) {
+          printer.closePrinterConfigModal();
+        } else if (document.activeElement === searchInput) {
           clearSearch();
           searchInput.blur();
         } else if (document.activeElement === adminSearch) {
@@ -3258,6 +3269,7 @@ const KasirApp = {
   calculateSplitBill: payment.calculateSplitBill,
   resetSplitBill: payment.resetSplitBill,
   selectQuickCash: payment.selectQuickCash,
+  handleAccumulateCashToggle: payment.handleAccumulateCashToggle,
   toggleCustomKeypad: payment.toggleCustomKeypad,
   handleManualCashInput: payment.handleManualCashInput,
   addKeypadDigit: payment.addKeypadDigit,
