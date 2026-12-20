@@ -1,4 +1,4 @@
-const CACHE_NAME = 'aristotle-pos-v170';
+const CACHE_NAME = 'aristotle-pos-v171';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

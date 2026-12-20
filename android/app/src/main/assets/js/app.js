@@ -69,7 +69,8 @@ import {
   linkStoreToOwner,
   verifyAndClaimLicense,
   restoreStoreLicenseFromCloud,
-  fetchHostPresenceDirect
+  fetchHostPresenceDirect,
+  fetchEffectiveMainHostDirect
 } from './firebase.js';
 import { 
   getStoreLicenseStatus, 
@@ -429,7 +430,9 @@ export function openUniversalLoginModal(defaultTab = 'login') {
   if (closeBtn) closeBtn.classList.toggle('hidden', !state.storeId);
   switchAuthTab(defaultTab);
   renderSavedStoresList();
-  selectLoginDeviceRole(selectedLoginDeviceRole || 'host');
+  loginRoleHostLocked = false;
+  loginLockedHostName = '';
+  selectLoginDeviceRole(selectedLoginDeviceRole || 'host', { force: true });
   const loginStoreVal = document.getElementById('loginStoreIdInput')?.value || '';
   if (loginStoreVal.trim()) {
     checkLoginStoreHostStatus(loginStoreVal);
@@ -589,16 +592,40 @@ export function quickDemoStore() {
 }
 
 let selectedLoginDeviceRole = 'host';
+let loginRoleHostLocked = false;
+let loginLockedHostName = '';
 let loginHostLookupTimer = null;
 
-export function selectLoginDeviceRole(mode = 'host') {
+export function selectLoginDeviceRole(mode = 'host', opts = {}) {
+  if (mode === 'host' && loginRoleHostLocked && !opts.force) {
+    showToast(
+      `Kasir Utama aktif di ${loginLockedHostName || 'perangkat lain'}. Perangkat ini otomatis masuk sebagai Kasir Sekunder.`,
+      'info',
+      3500
+    );
+    return;
+  }
   selectedLoginDeviceRole = mode === 'pelayan' ? 'pelayan' : 'host';
   const btnHost = document.getElementById('loginRoleBtnHost');
+  const hostIcon = document.getElementById('loginRoleHostIcon');
+  const hostLockBadge = document.getElementById('loginRoleHostLockBadge');
   const btnSec = document.getElementById('loginRoleBtnSecondary');
   const activeCls = 'p-2.5 rounded-xl border-2 border-emerald-700 bg-emerald-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]';
   const idleCls = 'p-2.5 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-left transition cursor-pointer flex flex-col gap-0.5 min-h-[54px]';
-  if (btnHost) btnHost.className = selectedLoginDeviceRole === 'host' ? activeCls : idleCls;
-  if (btnSec) btnSec.className = selectedLoginDeviceRole === 'pelayan' ? activeCls : idleCls;
+  const lockedCls = 'p-2.5 rounded-xl border border-stone-200 bg-stone-50 text-left transition opacity-55 cursor-not-allowed flex flex-col gap-0.5 min-h-[54px]';
+  if (btnHost) {
+    btnHost.className = loginRoleHostLocked ? lockedCls : (selectedLoginDeviceRole === 'host' ? activeCls : idleCls);
+  }
+  if (hostIcon) {
+    hostIcon.textContent = loginRoleHostLocked ? 'lock' : 'print';
+    hostIcon.className = loginRoleHostLocked ? 'material-symbols-rounded text-sm text-amber-700' : 'material-symbols-rounded text-sm text-emerald-700';
+  }
+  if (hostLockBadge) {
+    hostLockBadge.classList.toggle('hidden', !loginRoleHostLocked);
+  }
+  if (btnSec) {
+    btnSec.className = selectedLoginDeviceRole === 'pelayan' ? activeCls : idleCls;
+  }
 }
 
 export function checkLoginStoreHostStatus(rawStoreId = '') {
@@ -606,23 +633,30 @@ export function checkLoginStoreHostStatus(rawStoreId = '') {
   const cleanId = String(rawStoreId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '');
   const hintEl = document.getElementById('loginStoreHostHint');
   if (!cleanId) {
+    loginRoleHostLocked = false;
+    loginLockedHostName = '';
+    selectLoginDeviceRole('host', { force: true });
     if (hintEl) hintEl.classList.add('hidden');
     return;
   }
   loginHostLookupTimer = setTimeout(async () => {
     if (!navigator.onLine) return;
     try {
-      const host = await fetchHostPresenceDirect(cleanId);
-      const isOnline = Boolean(host && host.updatedAt && (Date.now() - Number(host.updatedAt) < 90000) && !host.releasedAt);
+      const host = await fetchEffectiveMainHostDirect(cleanId);
+      const isOnline = Boolean(host && host.deviceId && host.updatedAt && (Date.now() - Number(host.updatedAt) < 90000) && !host.releasedAt);
       if (hintEl) {
         if (isOnline) {
-          hintEl.textContent = `Kasir Utama aktif: ${host.deviceName || 'Perangkat lain'} (${host.printerName || 'Printer Standby'}). Disarankan pilih Perangkat Tambahan.`;
+          loginRoleHostLocked = true;
+          loginLockedHostName = host.deviceName || host.appShortLabel || 'Perangkat lain';
+          hintEl.textContent = `Kasir Utama aktif: ${loginLockedHostName} (${host.printerName || 'Standby'}). Perangkat ini otomatis masuk sebagai Kasir Sekunder. Perubahan Kasir Utama hanya bisa dilakukan dari perangkat Kasir Utama.`;
           hintEl.className = 'text-[10.5px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 leading-snug';
-          selectLoginDeviceRole('pelayan');
+          selectLoginDeviceRole('pelayan', { force: true });
         } else {
+          loginRoleHostLocked = false;
+          loginLockedHostName = '';
           hintEl.textContent = 'Belum ada Kasir Utama aktif. Pilih Kasir Utama jika perangkat ini terhubung ke printer utama.';
           hintEl.className = 'text-[10.5px] font-semibold text-stone-600 bg-stone-50 border border-stone-200 rounded-xl px-2.5 py-1.5 leading-snug';
-          selectLoginDeviceRole('host');
+          selectLoginDeviceRole('host', { force: true });
         }
       }
     } catch (_) {}
@@ -776,13 +810,15 @@ export async function handleStoreLoginSubmit(e) {
 
     // PIN toko terverifikasi = bukti kepemilikan → peran owner eksplisit
     // (default peran perangkat adalah kasir terkunci).
+    const desiredRole = loginRoleHostLocked ? 'pelayan' : (selectedLoginDeviceRole || 'host');
     setUserRole('owner', null);
     printer.markDeviceRoleConfirmed(cleanId);
     applyRoleUIPermissions();
     quickSelectStore(cleanId, { silent: true });
-    await printer.setDevicePrinterMode(selectedLoginDeviceRole || 'host', { force: false, silent: true, fromSetup: true });
+    await printer.setDevicePrinterMode(desiredRole, { force: false, silent: true, fromSetup: true });
+    const actualRole = printer.getDevicePrinterMode(cleanId);
     if (pinInput) pinInput.value = '';
-    showToast(`Login Berhasil! ${authResult.storeName} (${selectedLoginDeviceRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'}).`, 'success');
+    showToast(`Login Berhasil! ${authResult.storeName} (${actualRole === 'host' ? 'Kasir Utama' : 'Kasir Sekunder'}).`, 'success');
   } catch (err) {
     console.error('Login error:', err);
     showToast('Terjadi kesalahan saat memverifikasi: ' + err.message, 'error');
@@ -2660,6 +2696,7 @@ export async function init() {
           const storeInput = document.getElementById('loginStoreIdInput');
           const pinInput = document.getElementById('loginPinInput');
           if (storeInput) storeInput.value = sanitized;
+          checkLoginStoreHostStatus(sanitized);
           if (pinInput) {
             pinInput.value = '';
             pinInput.focus();
@@ -2694,7 +2731,7 @@ export async function init() {
     // tanyakan sejak awal agar 2-3 perangkat tidak sama-sama mengaku Kasir Utama.
     if (!printer.hasConfirmedDeviceRole(state.storeId)) {
       setTimeout(() => {
-        try { printer.openDeviceRolePickerModal({ required: false }); } catch (_) {}
+        try { printer.openDeviceRolePickerModal({ required: false, autoBoot: true }); } catch (_) {}
       }, 900);
     }
   }
@@ -3335,6 +3372,7 @@ const KasirApp = {
   openDeviceRolePickerModal: printer.openDeviceRolePickerModal,
   closeDeviceRolePickerModal: printer.closeDeviceRolePickerModal,
   confirmInitialDeviceRole: printer.confirmInitialDeviceRole,
+  transferMainCashierRole: printer.transferMainCashierRole,
   selectLoginDeviceRole,
   checkLoginStoreHostStatus,
   setSelectedPrintTarget: printer.setSelectedPrintTarget,

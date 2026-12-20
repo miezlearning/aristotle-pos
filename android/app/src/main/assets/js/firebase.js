@@ -564,15 +564,16 @@ export async function dispatchRemotePrintJob(jobData) {
   const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
   const docRef = doc(db, 'stores', currentStoreId, 'print_jobs', jobId);
 
+  const { useLegacyPending, ...cleanJob } = jobData || {};
   const nowMs = Date.now();
   const payload = {
     id: jobId,
-    ...jobData,
-    targetDeviceId: jobData?.targetDeviceId || '',
-    targetLabel: jobData?.targetLabel || '',
-    targetTier: jobData?.targetTier || (jobData?.targetDeviceId ? 'device' : 'primary'),
-    ttlMs: Number(jobData?.ttlMs) || 90000,
-    status: 'pending',
+    ...cleanJob,
+    targetDeviceId: cleanJob.targetDeviceId || '',
+    targetLabel: cleanJob.targetLabel || '',
+    targetTier: cleanJob.targetTier || (cleanJob.targetDeviceId ? 'device' : 'primary'),
+    ttlMs: Number(cleanJob.ttlMs) || 90000,
+    status: useLegacyPending ? 'pending' : 'queued',
     createdAtMs: nowMs,
     createdAt: new Date(nowMs).toISOString(),
     createdBy: getDeviceId(),
@@ -600,7 +601,7 @@ export async function claimRemotePrintJob(jobId) {
       const snap = await tx.get(docRef);
       if (!snap.exists()) return { claimed: false, reason: 'missing' };
       const data = snap.data() || {};
-      if (data.status !== 'pending') {
+      if (data.status !== 'pending' && data.status !== 'queued') {
         return { claimed: false, reason: 'already_' + (data.status || 'taken'), claimedBy: data.claimedBy };
       }
       if (data.targetDeviceId && data.targetDeviceId !== myId) {
@@ -645,7 +646,7 @@ export async function cancelRemotePrintJob(jobId, reason = 'Dibatalkan pengirim.
       const snap = await tx.get(docRef);
       if (!snap.exists()) return false;
       const data = snap.data() || {};
-      if (data.status !== 'pending') return false;
+      if (data.status !== 'pending' && data.status !== 'queued') return false;
       tx.set(docRef, {
         status: 'cancelled',
         error: reason,
@@ -668,13 +669,13 @@ export function listenToRemotePrintJobs(onJobReceived) {
   if (!currentStoreId) return () => {};
 
   const jobsCol = collection(db, 'stores', currentStoreId, 'print_jobs');
-  const q = query(jobsCol, where('status', '==', 'pending'), limit(20));
+  const q = query(jobsCol, where('status', 'in', ['queued', 'pending']), limit(20));
 
   const unsubscribe = onSnapshot(q, (snapshot) => {
     snapshot.docChanges().forEach((change) => {
       if (change.type === 'added' || change.type === 'modified') {
         const job = change.doc.data();
-        if (job && job.status === 'pending') {
+        if (job && (job.status === 'queued' || job.status === 'pending')) {
           onJobReceived(job);
         }
       }
@@ -1989,8 +1990,19 @@ export async function syncPublishHostPresence(hostIp, hostModel = '', isReady = 
   }
 }
 
+function isHostRecordOnline(rec, now = Date.now()) {
+  return Boolean(
+    rec
+    && rec.deviceId
+    && !rec.releasedAt
+    && rec.updatedAt
+    && (now - Number(rec.updatedAt) < 90000)
+  );
+}
+
 /**
- * Klaim peran Kasir Utama secara atomik via transaksi Firestore (mencegah bentrok multi-device).
+ * Klaim peran Kasir Utama secara atomik pada dokumen otoritatif `host_authority`
+ * (kebal dari heartbeat perangkat versi lama yang masih menulis `host_presence`).
  */
 export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
   const now = Date.now();
@@ -2016,30 +2028,163 @@ export async function claimMainCashierHost(hostMeta, forceTakeover = false) {
     osBrowser: hostMeta?.osBrowser || '',
     claimedAt: now,
     updatedAt: now,
-    releasedAt: 0
+    releasedAt: 0,
+    transferredFromDeviceId: '',
+    transferredFromDeviceName: '',
+    transferredToDeviceId: '',
+    transferredAt: 0
   };
   if (!db) return { ok: true, offline: true, host: payload };
   const storeId = getStoreId();
   if (!storeId) return { ok: true, offline: true, host: payload };
 
-  const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  const authRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+  const legacyRef = doc(db, 'stores', storeId, 'config', 'host_presence');
   try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(docRef);
+    const res = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(authRef);
       if (snap.exists() && !forceTakeover) {
         const existing = snap.data() || {};
         const otherDevice = existing.deviceId && existing.deviceId !== payload.deviceId;
-        const fresh = existing.updatedAt && (now - Number(existing.updatedAt) < 90000) && !existing.releasedAt;
-        if (otherDevice && fresh) {
+        if (otherDevice && isHostRecordOnline(existing, now)) {
           return { ok: false, conflict: true, currentHost: existing };
         }
       }
-      tx.set(docRef, payload, { merge: false });
+      tx.set(authRef, payload, { merge: false });
       return { ok: true, host: payload };
     });
+    if (res && res.ok) {
+      setDoc(legacyRef, payload, { merge: true }).catch(() => {});
+    }
+    return res;
   } catch (err) {
     console.warn('claimMainCashierHost note:', err?.message || err);
     return { ok: true, offline: true, host: payload };
+  }
+}
+
+/**
+ * Heartbeat aman untuk Kasir Utama: hanya memperbarui `host_authority` bila masih dimiliki perangkat ini
+ * (atau sudah kosong/offline > 90 detik). Jika sudah diambil alih perangkat lain, kembalikan `ownedByOther`.
+ */
+export async function syncHeartbeatHostAuthority(hostMeta) {
+  const now = Date.now();
+  const myId = hostMeta?.deviceId || getDeviceId();
+  if (!db) return { ok: true, offline: true, host: hostMeta };
+  const storeId = getStoreId();
+  if (!storeId) return { ok: true, offline: true, host: hostMeta };
+
+  const authRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+  const legacyRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  try {
+    const res = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(authRef);
+      let existing = null;
+      if (snap.exists()) {
+        existing = snap.data() || {};
+        if (existing.deviceId && existing.deviceId !== myId && isHostRecordOnline(existing, now)) {
+          return { ok: false, ownedByOther: true, currentHost: existing };
+        }
+      }
+      const preservedClaimedAt = (existing && existing.deviceId === myId && existing.claimedAt)
+        ? Number(existing.claimedAt)
+        : (Number(hostMeta?.claimedAt) || now);
+      const payload = {
+        ip: hostMeta?.ip || '',
+        port: 8088,
+        model: hostMeta?.printerName || 'Kasir Utama',
+        printerName: hostMeta?.printerName || 'Printer Standby',
+        printerTransport: hostMeta?.printerTransport || '',
+        printerPaused: Boolean(hostMeta?.printerPaused),
+        hasLocalPrinter: Boolean(hostMeta?.hasLocalPrinter),
+        isReady: Boolean(hostMeta?.isReady),
+        deviceId: myId,
+        deviceName: hostMeta?.deviceName || getDeviceName(),
+        operatorRole: hostMeta?.operatorRole || '',
+        operatorName: hostMeta?.operatorName || '',
+        shiftCashier: hostMeta?.shiftCashier || '',
+        googleEmail: hostMeta?.googleEmail || '',
+        appPlatform: hostMeta?.appPlatform || '',
+        appLabel: hostMeta?.appLabel || '',
+        appShortLabel: hostMeta?.appShortLabel || '',
+        appVersion: hostMeta?.appVersion || '',
+        osBrowser: hostMeta?.osBrowser || '',
+        claimedAt: preservedClaimedAt,
+        updatedAt: now,
+        releasedAt: 0
+      };
+      tx.set(authRef, payload, { merge: true });
+      return { ok: true, host: payload };
+    });
+    if (res && res.ok && res.host) {
+      setDoc(legacyRef, res.host, { merge: true }).catch(() => {});
+    }
+    return res;
+  } catch (err) {
+    console.warn('syncHeartbeatHostAuthority note:', err?.message || err);
+    return { ok: true, offline: true, host: hostMeta };
+  }
+}
+
+/**
+ * Alihkan peran Kasir Utama secara eksplisit dari perangkat Kasir Utama saat ini ke perangkat target.
+ */
+export async function transferMainCashierHost(fromDeviceId, targetHostMeta) {
+  if (!db) return { ok: false, reason: 'offline' };
+  const storeId = getStoreId();
+  if (!storeId || !fromDeviceId || !targetHostMeta?.deviceId) {
+    return { ok: false, reason: 'invalid_args' };
+  }
+  const now = Date.now();
+  const authRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+  const legacyRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  try {
+    const res = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(authRef);
+      if (snap.exists()) {
+        const existing = snap.data() || {};
+        if (existing.deviceId && existing.deviceId !== fromDeviceId && isHostRecordOnline(existing, now)) {
+          return { ok: false, reason: 'not_current_host', currentHost: existing };
+        }
+      }
+      const nextPayload = {
+        ip: targetHostMeta.ip || '',
+        port: 8088,
+        model: targetHostMeta.printerName || 'Kasir Utama',
+        printerName: targetHostMeta.printerName || 'Printer Standby',
+        printerTransport: targetHostMeta.printerTransport || '',
+        printerPaused: Boolean(targetHostMeta.printerPaused),
+        hasLocalPrinter: Boolean(targetHostMeta.hasLocalPrinter),
+        isReady: Boolean(targetHostMeta.localPrinterReady ?? targetHostMeta.isReady ?? targetHostMeta.ready),
+        deviceId: targetHostMeta.deviceId,
+        deviceName: targetHostMeta.deviceName || 'Perangkat POS',
+        operatorRole: targetHostMeta.operatorRole || '',
+        operatorName: targetHostMeta.operatorName || '',
+        shiftCashier: targetHostMeta.shiftCashier || '',
+        googleEmail: targetHostMeta.googleEmail || '',
+        appPlatform: targetHostMeta.appPlatform || '',
+        appLabel: targetHostMeta.appLabel || '',
+        appShortLabel: targetHostMeta.appShortLabel || '',
+        appVersion: targetHostMeta.appVersion || '',
+        osBrowser: targetHostMeta.osBrowser || '',
+        claimedAt: now,
+        updatedAt: now,
+        releasedAt: 0,
+        transferredFromDeviceId: fromDeviceId,
+        transferredFromDeviceName: getDeviceName(),
+        transferredToDeviceId: targetHostMeta.deviceId,
+        transferredAt: now
+      };
+      tx.set(authRef, nextPayload, { merge: false });
+      return { ok: true, host: nextPayload };
+    });
+    if (res && res.ok && res.host) {
+      setDoc(legacyRef, res.host, { merge: true }).catch(() => {});
+    }
+    return res;
+  } catch (err) {
+    console.warn('transferMainCashierHost note:', err?.message || err);
+    return { ok: false, reason: 'error', error: err?.message || '' };
   }
 }
 
@@ -2051,20 +2196,36 @@ export async function releaseMainCashierHost(deviceId = null) {
   const storeId = getStoreId();
   if (!storeId) return false;
   const targetId = deviceId || getDeviceId();
-  const docRef = doc(db, 'stores', storeId, 'config', 'host_presence');
+  const authRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+  const legacyRef = doc(db, 'stores', storeId, 'config', 'host_presence');
   try {
-    return await runTransaction(db, async (tx) => {
-      const snap = await tx.get(docRef);
+    const released = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(authRef);
       if (!snap.exists()) return false;
       const existing = snap.data() || {};
       if (existing.deviceId && existing.deviceId !== targetId) return false;
-      tx.set(docRef, {
+      const now = Date.now();
+      tx.set(authRef, {
         isReady: false,
-        releasedAt: Date.now(),
-        updatedAt: Date.now()
+        releasedAt: now,
+        updatedAt: now
       }, { merge: true });
       return true;
     });
+    // Best-effort lepas mirror legacy hanya jika masih dimiliki perangkat ini
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(legacyRef);
+      if (!snap.exists()) return;
+      const existing = snap.data() || {};
+      if (existing.deviceId && existing.deviceId !== targetId) return;
+      const now = Date.now();
+      tx.set(legacyRef, {
+        isReady: false,
+        releasedAt: now,
+        updatedAt: now
+      }, { merge: true });
+    }).catch(() => {});
+    return released;
   } catch (err) {
     console.warn('releaseMainCashierHost note:', err?.message || err);
     return false;
@@ -2159,6 +2320,46 @@ export function listenToHostPresence(callback) {
 }
 
 /**
+ * Dengarkan dokumen otoritatif Kasir Utama (`host_authority`) secara realtime.
+ */
+export function listenToHostAuthority(callback) {
+  if (!db) return null;
+  const storeId = getStoreId();
+  if (!storeId) return null;
+  try {
+    const docRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+    return onSnapshot(docRef, (snap) => {
+      if (typeof callback === 'function') {
+        callback(snap.exists() ? snap.data() : null);
+      }
+    }, (err) => {
+      console.warn('Listen host authority error:', err?.message || err);
+    });
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Ambil dokumen otoritatif Kasir Utama (`host_authority`) secara langsung (one-shot).
+ */
+export async function fetchHostAuthorityDirect(storeIdOverride = null) {
+  if (!db) return null;
+  const storeId = storeIdOverride || getStoreId();
+  if (!storeId) return null;
+  try {
+    const docRef = doc(db, 'stores', storeId, 'config', 'host_authority');
+    const snap = await getDoc(docRef);
+    if (snap && snap.exists()) {
+      return snap.data();
+    }
+  } catch (e) {
+    console.warn('Fetch host authority direct note:', e?.message || e);
+  }
+  return null;
+}
+
+/**
  * Ambil status keberadaan Host Kasir secara langsung (one-shot direct fetch)
  */
 export async function fetchHostPresenceDirect(storeIdOverride = null) {
@@ -2175,6 +2376,25 @@ export async function fetchHostPresenceDirect(storeIdOverride = null) {
     console.warn('Fetch host presence direct note:', e.message);
   }
   return null;
+}
+
+/**
+ * Ambil Kasir Utama efektif: prioritaskan `host_authority` bila fresh online,
+ * lalu fallback ke `host_presence` legacy (perangkat belum update).
+ */
+export async function fetchEffectiveMainHostDirect(storeIdOverride = null) {
+  const [auth, legacy] = await Promise.all([
+    fetchHostAuthorityDirect(storeIdOverride),
+    fetchHostPresenceDirect(storeIdOverride)
+  ]);
+  const now = Date.now();
+  if (isHostRecordOnline(auth, now)) {
+    return { ...auth, source: 'authority' };
+  }
+  if (isHostRecordOnline(legacy, now)) {
+    return { ...legacy, source: 'legacy_presence' };
+  }
+  return auth || legacy || null;
 }
 
 // ==================== SAAS LICENSE MANAGEMENT & VERIFICATION ====================
