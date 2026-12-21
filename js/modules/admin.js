@@ -79,9 +79,9 @@ export function setAdminCategoryFilter(cat) {
   pills.forEach(pill => {
     const isTarget = pill.getAttribute('data-cat') === adminCategoryFilter;
     if (isTarget) {
-      pill.className = 'admin-cat-pill shrink-0 px-3.5 py-2 min-h-[40px] rounded-xl font-bold bg-emerald-700 border border-emerald-700 text-white shadow-2xs transition whitespace-nowrap cursor-pointer active:scale-95';
+      pill.className = 'admin-cat-pill shrink-0 min-h-[44px] px-4 rounded-xl font-semibold text-sm bg-emerald-700 border border-emerald-700 text-white transition-colors whitespace-nowrap cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
     } else {
-      pill.className = 'admin-cat-pill shrink-0 px-3.5 py-2 min-h-[40px] rounded-xl font-bold bg-white text-stone-700 border border-stone-200 hover:bg-stone-100 transition whitespace-nowrap cursor-pointer active:scale-95';
+      pill.className = 'admin-cat-pill shrink-0 min-h-[44px] px-4 rounded-xl font-semibold text-sm bg-stone-50 text-stone-800 border border-stone-300 hover:bg-stone-100 transition-colors whitespace-nowrap cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
     }
   });
   renderAdminTable();
@@ -175,18 +175,18 @@ export function renderAdminTable() {
   if (totalCount === 0) {
     container.innerHTML = `
       <div class="p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3">
-        <div class="w-16 h-16 rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-sm">
-          <span class="material-symbols-rounded text-3xl">restaurant_menu</span>
+        <div class="w-14 h-14 rounded-2xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
+          <span class="material-symbols-rounded text-3xl" aria-hidden="true">restaurant_menu</span>
         </div>
-        <h3 class="text-base sm:text-lg font-black text-stone-900">Belum ada menu</h3>
-        <p class="text-xs sm:text-sm text-stone-500 max-w-sm">
-          Tambah satu-satu atau sekaligus.
+        <h3 class="text-base sm:text-lg font-bold text-stone-900">Belum ada menu</h3>
+        <p class="text-sm text-stone-600 max-w-sm">
+          Tambahkan menu satu per satu atau sekaligus dari daftar teks.
         </p>
-        <div class="flex items-center gap-2 mt-2 flex-wrap justify-center">
-          <button onclick="window.KasirApp.openAddProductModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm shadow-sm transition active:scale-95 touch-target-large">
-            + Tambah Menu
+        <div class="flex items-center gap-2.5 mt-2 flex-wrap justify-center">
+          <button type="button" onclick="window.KasirApp.openAddProductModal()" class="min-h-[44px] px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm transition-colors cursor-pointer">
+            Tambah Menu
           </button>
-          <button onclick="window.KasirApp.openBulkImportModal()" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs sm:text-sm shadow-sm transition active:scale-95 touch-target-large">
+          <button type="button" onclick="window.KasirApp.openBulkImportModal()" class="min-h-[44px] px-4 rounded-xl bg-white hover:bg-stone-50 text-stone-900 border border-stone-300 font-semibold text-sm transition-colors cursor-pointer">
             Tambah Banyak
           </button>
         </div>
@@ -198,76 +198,74 @@ export function renderAdminTable() {
   // Tampilan jika filter atau pencarian tidak menghasilkan menu
   if (filtered.length === 0) {
     container.innerHTML = `
-      <div class="p-8 text-center flex flex-col items-center justify-center gap-2">
-        <span class="material-symbols-rounded text-3xl text-stone-400">search_off</span>
-        <p class="text-xs font-bold text-stone-600">Tidak ada menu yang sesuai dengan pencarian atau filter.</p>
-        <button onclick="window.KasirApp.clearAdminSearch()" class="text-xs font-extrabold text-emerald-700 hover:underline mt-1 cursor-pointer">
-          Reset Filter & Pencarian
+      <div class="p-8 text-center flex flex-col items-center justify-center gap-2.5">
+        <span class="material-symbols-rounded text-3xl text-stone-600" aria-hidden="true">search_off</span>
+        <p class="text-sm font-semibold text-stone-800">Tidak ada menu yang sesuai dengan pencarian atau filter.</p>
+        <button type="button" onclick="window.KasirApp.clearAdminSearch()" class="min-h-[44px] px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 text-sm font-semibold transition-colors cursor-pointer mt-1">
+          Tampilkan Semua Menu
         </button>
       </div>
     `;
     return;
   }
 
-  // Render daftar baris produk dengan checkbox & highlight baris
+  // Render daftar baris produk ramah lansia: nama & harga jelas, aksi utama berlabel penuh, Hapus terpisah aman
   container.innerHTML = filtered.map(p => {
     const isReady = p.isAvailable !== false && (!p.trackStock || (p.stock || 0) > 0);
     const isSelected = selectedAdminProductIds.has(p.id);
+    const statusLabel = p.trackStock ? `Stok: ${p.stock || 0}` : (isReady ? 'Tersedia' : 'Habis');
 
     return `
-      <div class="p-2.5 sm:p-3.5 flex items-center justify-between gap-2 sm:gap-3 hover:bg-stone-50 transition border-b border-stone-100 last:border-0 min-h-[68px] ${isSelected ? 'bg-emerald-50/70 border-l-4 border-l-emerald-600' : (!isReady ? 'bg-stone-50/60' : '')}">
-        <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+      <div class="p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-stone-50/80 transition-colors border-b border-stone-200/80 last:border-0 ${isSelected ? 'bg-emerald-50/60' : (!isReady ? 'bg-stone-50/70' : '')}">
+        <div class="flex items-start sm:items-center gap-3 min-w-0 flex-1">
           <!-- Checkbox seleksi per baris -->
-          <label class="flex items-center justify-center w-9 h-9 cursor-pointer rounded-xl hover:bg-stone-200/60 transition touch-target-large shrink-0" onclick="event.stopPropagation()">
+          <label class="flex items-center justify-center w-11 h-11 min-w-[44px] min-h-[44px] cursor-pointer rounded-xl hover:bg-stone-200/60 transition-colors shrink-0" onclick="event.stopPropagation()">
             <input type="checkbox" ${isSelected ? 'checked' : ''} onchange="window.KasirApp.toggleSelectAdminProduct('${p.id}')"
-              class="w-5 h-5 rounded accent-emerald-700 focus:ring-emerald-500 border-stone-300 cursor-pointer">
+              class="w-5 h-5 rounded accent-emerald-700 focus:ring-emerald-700 border-stone-300 cursor-pointer"
+              aria-label="Pilih ${escapeHtml(p.name)}">
           </label>
 
           ${(() => { const _img = resolveProductImage(p); return _img ? `
-            <img src="${_img}" alt="${escapeHtml(p.name)}" class="w-10 h-10 sm:w-11 sm:h-11 rounded-xl object-cover shrink-0 border border-stone-200 shadow-2xs" loading="lazy">
+            <img src="${_img}" alt="${escapeHtml(p.name)}" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-stone-200 ${!isReady ? 'opacity-60 grayscale' : ''}" loading="lazy">
           ` : `
-            <span class="material-symbols-rounded text-xl sm:text-2xl p-2 sm:p-2.5 w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center shrink-0 rounded-xl border ${isReady ? 'bg-emerald-100/80 text-stone-950 border-emerald-200' : 'bg-stone-200 text-stone-500 border-stone-200'}">${p.icon || 'lunch_dining'}</span>
-          `; })()}
-          
-          <div class="flex-1 min-w-0">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <h4 class="font-black text-stone-900 text-xs sm:text-sm truncate min-w-0 flex-1 ${!isReady ? 'line-through text-stone-500' : ''}">${escapeHtml(p.name)}</h4>
-              ${p.trackStock ? `
-                <span class="shrink-0 px-1.5 py-0.5 rounded-md text-[10.5px] font-black whitespace-nowrap ${(p.stock || 0) > 0 ? 'bg-emerald-100 text-emerald-900 border border-emerald-300' : 'bg-red-100 text-red-700 border border-red-300'}">
-                  Stok: ${p.stock || 0}
-                </span>
-              ` : `
-                <span class="shrink-0 px-1.5 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap bg-stone-100 text-stone-600 border border-stone-200">
-                  Ready
-                </span>
-              `}
+            <div class="w-12 h-12 flex items-center justify-center shrink-0 rounded-xl border border-stone-200 bg-stone-100 ${isReady ? 'text-stone-700' : 'text-stone-600'}">
+              <span class="material-symbols-rounded text-2xl" aria-hidden="true">${p.icon || 'lunch_dining'}</span>
             </div>
-            <p class="font-black text-emerald-800 text-xs mt-0.5 truncate">${formatRp(p.price)} <span class="text-[10.5px] text-stone-400 font-medium">(${escapeHtml(p.category)})</span></p>
+          `; })()}
+
+          <div class="flex-1 min-w-0">
+            <h4 class="font-semibold text-sm sm:text-base leading-snug line-clamp-2 ${!isReady ? 'line-through text-stone-600' : 'text-stone-900'}">${escapeHtml(p.name)}</h4>
+            <div class="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1">
+              <span class="font-bold text-emerald-800 text-sm sm:text-base tabular-nums">${formatRp(p.price)}</span>
+              <span class="text-xs text-stone-600 capitalize">${escapeHtml(p.category || 'menu')}</span>
+              <span class="px-2 py-0.5 rounded-md text-xs font-semibold border whitespace-nowrap ${isReady ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-rose-50 text-rose-800 border-rose-200'}">
+                ${statusLabel}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
-          <!-- 1-Tap Toggle Status Ready / Habis -->
-          <button onclick="window.KasirApp.toggleProductAvailability('${p.id}')" 
-            class="w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-2 sm:min-h-[40px] p-0 rounded-xl font-black text-xs transition touch-target-large flex items-center justify-center gap-1 border cursor-pointer ${isReady ? 'bg-emerald-50 text-emerald-950 border-emerald-300 hover:bg-emerald-100' : 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'}"
-            data-tooltip="Ubah status stok">
-            <span class="material-symbols-rounded text-lg sm:text-base">${isReady ? 'check_circle' : 'cancel'}</span>
-            <span class="hidden sm:inline">${isReady ? 'Ready' : 'Habis'}</span>
+        <div class="flex items-center gap-2 shrink-0 pl-14 md:pl-0">
+          <!-- 1-Tap Toggle Status Tersedia / Habis (label selalu terlihat) -->
+          <button type="button" onclick="window.KasirApp.toggleProductAvailability('${p.id}')"
+            class="min-h-[44px] px-3.5 rounded-xl font-semibold text-xs sm:text-sm transition-colors flex items-center justify-center gap-1.5 border cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${isReady ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100' : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100'}">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">${isReady ? 'check_circle' : 'cancel'}</span>
+            <span>${isReady ? 'Tersedia' : 'Habis'}</span>
           </button>
-          
-          <!-- Tombol Ubah Menu -->
-          <button onclick="window.KasirApp.openEditProductModal('${p.id}')" 
-            class="w-9 h-9 sm:w-auto sm:h-auto sm:px-2.5 sm:py-2 sm:min-h-[40px] p-0 rounded-xl bg-stone-100 text-stone-800 hover:bg-emerald-100 hover:text-emerald-900 border border-stone-200 font-black text-xs flex items-center justify-center gap-1 transition touch-target-large cursor-pointer" 
-            data-tooltip="Edit menu">
-            <span class="material-symbols-rounded text-lg sm:text-base">edit</span>
-            <span class="hidden sm:inline">Ubah</span>
+
+          <!-- Tombol Ubah Menu (label selalu terlihat) -->
+          <button type="button" onclick="window.KasirApp.openEditProductModal('${p.id}')"
+            class="min-h-[44px] px-3.5 rounded-xl bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-base text-stone-700" aria-hidden="true">edit</span>
+            <span>Ubah</span>
           </button>
-          
-          <!-- Hapus Menu Tunggal -->
-          <button onclick="window.KasirApp.deleteProduct('${p.id}')" 
-            class="w-9 h-9 sm:h-auto sm:min-h-[40px] sm:px-2.5 p-0 rounded-xl bg-red-50 text-red-600 hover:bg-red-100 border border-red-200 font-bold touch-target-large cursor-pointer flex items-center justify-center" 
-            data-tooltip="Hapus menu">
-            <span class="material-symbols-rounded text-lg sm:text-base">delete</span>
+
+          <!-- Hapus Menu Tunggal (terpisah di kanan agar aman dari salah ketuk) -->
+          <button type="button" onclick="window.KasirApp.deleteProduct('${p.id}')"
+            aria-label="Hapus ${escapeHtml(p.name)}"
+            class="ml-auto md:ml-1.5 min-h-[44px] px-3 rounded-xl bg-white hover:bg-rose-50 text-stone-700 hover:text-rose-800 border border-stone-200 hover:border-rose-300 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-700">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">delete</span>
+            <span class="hidden sm:inline">Hapus</span>
           </button>
         </div>
       </div>

@@ -148,8 +148,8 @@ export function switchView(viewName) {
   } catch (_) {}
 
   // Reset Mobile Navigation Buttons
-  const navInactiveClass = 'flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl text-stone-500 hover:text-stone-800 font-bold text-xs touch-target-large transition active:scale-95';
-  const navActiveClass = 'flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl text-emerald-800 bg-emerald-50 font-black text-xs touch-target-large transition active:scale-95 shadow-2xs';
+  const navInactiveClass = 'min-h-[48px] px-2 py-1.5 rounded-xl text-stone-700 hover:bg-stone-100 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
+  const navActiveClass = 'min-h-[48px] px-2 py-1.5 rounded-xl text-emerald-900 bg-emerald-50 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
 
   [btnPosM, btnReportM, btnAdminM].forEach(b => {
     if (b) b.className = navInactiveClass;
@@ -260,21 +260,21 @@ export function updateM3NavRailUI(viewName) {
 
   // Reset all rail destinations to unselected
   [pillPos, pillReport, pillAdmin].forEach(p => {
-    if (p) p.className = 'w-12 h-8 rounded-full text-stone-600 group-hover:bg-stone-100 flex items-center justify-center transition';
+    if (p) p.className = 'w-14 h-9 rounded-xl text-stone-700 group-hover:bg-stone-100 flex items-center justify-center transition-colors';
   });
   [labelPos, labelReport, labelAdmin].forEach(l => {
-    if (l) l.className = 'text-[10px] font-bold text-stone-500 group-hover:text-stone-900 tracking-tight mt-1';
+    if (l) l.className = 'text-xs font-medium text-stone-700 group-hover:text-stone-900 mt-1';
   });
 
   if (viewName === 'pos') {
-    if (pillPos) pillPos.className = 'w-12 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center transition shadow-xs';
-    if (labelPos) labelPos.className = 'text-[10px] font-black text-emerald-800 tracking-tight mt-1';
+    if (pillPos) pillPos.className = 'w-14 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center transition-colors';
+    if (labelPos) labelPos.className = 'text-xs font-bold text-emerald-800 mt-1';
   } else if (viewName === 'report') {
-    if (pillReport) pillReport.className = 'w-12 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center transition shadow-xs';
-    if (labelReport) labelReport.className = 'text-[10px] font-black text-emerald-800 tracking-tight mt-1';
+    if (pillReport) pillReport.className = 'w-14 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center transition-colors';
+    if (labelReport) labelReport.className = 'text-xs font-bold text-emerald-800 mt-1';
   } else if (viewName === 'admin') {
-    if (pillAdmin) pillAdmin.className = 'w-12 h-8 rounded-full bg-emerald-700 text-white flex items-center justify-center transition shadow-xs';
-    if (labelAdmin) labelAdmin.className = 'text-[10px] font-black text-emerald-800 tracking-tight mt-1';
+    if (pillAdmin) pillAdmin.className = 'w-14 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center transition-colors';
+    if (labelAdmin) labelAdmin.className = 'text-xs font-bold text-emerald-800 mt-1';
   }
 }
 
@@ -2648,12 +2648,21 @@ export async function init() {
       } else if (e.key === 'Escape') {
         const confirmModal = document.getElementById('customConfirmModal');
         if (confirmModal && !confirmModal.classList.contains('hidden')) return;
+        const noteModal = document.getElementById('itemNoteModal');
+        const qtyModal = document.getElementById('qtyEditModal');
+        const renameQModal = document.getElementById('renameQueueModal');
         const printerModal = document.getElementById('printerConfigModal');
         const discModal = document.getElementById('discountSelectionModal');
         const payModal = document.getElementById('paymentModal');
         const searchInput = document.getElementById('searchInput');
         const adminSearch = document.getElementById('adminProductSearch');
-        if (discModal && !discModal.classList.contains('hidden')) {
+        if (noteModal && !noteModal.classList.contains('hidden')) {
+          pos.closeItemNoteModal();
+        } else if (qtyModal && !qtyModal.classList.contains('hidden')) {
+          pos.closeQtyEditor();
+        } else if (renameQModal && !renameQModal.classList.contains('hidden')) {
+          pos.closeRenameQueueModal();
+        } else if (discModal && !discModal.classList.contains('hidden')) {
           payment.closeDiscountModal();
         } else if (payModal && !payModal.classList.contains('hidden')) {
           payment.closePaymentModal();
