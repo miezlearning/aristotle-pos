@@ -3385,7 +3385,52 @@ Kopi susu 7k"
               <div id="printerListContainer" class="flex flex-col gap-2.5"></div>
             </div>
 
-            <!-- Kartu 2: Peran & Printer Toko (Multi-Device) -->
+            <!-- Kartu 2: Cetak Otomatis saat Transaksi (langsung tersimpan saat diubah) -->
+            <div id="autoPrintSettingsCard" class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3">
+              <div class="flex items-start gap-2.5">
+                <div class="w-9 h-9 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+                  <span class="material-symbols-rounded text-lg" aria-hidden="true">bolt</span>
+                </div>
+                <div class="min-w-0">
+                  <h4 class="text-sm font-bold text-stone-900 leading-tight">Cetak Otomatis saat Transaksi</h4>
+                  <p class="text-xs text-stone-600 mt-0.5 leading-relaxed">Langsung tersimpan saat diubah. Mengikuti fungsi Struk, Dapur, dan Laci pada printer aktif.</p>
+                </div>
+              </div>
+              <div class="flex flex-col divide-y divide-stone-100">
+                <div class="py-2 first:pt-0">
+                  <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
+                    <span class="min-w-0">
+                      <span class="block text-xs font-semibold text-stone-900">Struk Pembayaran</span>
+                      <span class="block text-xs text-stone-600">Cetak otomatis setelah pembayaran sukses</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoPrint" onchange="KasirApp.toggleAutoPrintSetting('autoPrint', this.checked)" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <p id="autoPrintReceiptHint" class="hidden text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                </div>
+                <div class="py-2">
+                  <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
+                    <span class="min-w-0">
+                      <span class="block text-xs font-semibold text-stone-900">Tiket Dapur</span>
+                      <span class="block text-xs text-stone-600">Kirim daftar pesanan ke dapur setelah pembayaran sukses</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoPrintKitchen" onchange="KasirApp.toggleAutoPrintSetting('autoPrintKitchen', this.checked)" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <p id="autoPrintKitchenHint" class="hidden text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                </div>
+                <div class="py-2 last:pb-0">
+                  <label class="flex items-center justify-between gap-3 cursor-pointer min-h-[44px]">
+                    <span class="min-w-0">
+                      <span class="block text-xs font-semibold text-stone-900">Buka Laci Kasir</span>
+                      <span class="block text-xs text-stone-600">Buka laci otomatis pada transaksi tunai</span>
+                    </span>
+                    <input type="checkbox" id="printerAutoKickDrawer" checked onchange="KasirApp.toggleAutoPrintSetting('autoKickDrawer', this.checked)" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
+                  </label>
+                  <p id="autoPrintDrawerHint" class="hidden text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kartu 3: Peran & Printer Toko (Multi-Device) -->
             <div id="multiDeviceRoleCard" class="bg-white border border-stone-200 rounded-2xl p-4 flex flex-col gap-3">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0">
@@ -3649,30 +3694,9 @@ Kopi susu 7k"
                   </select>
                 </div>
 
-                <!-- Toggles Otomatisasi -->
+                <!-- Opsi Tampilan Tambahan -->
                 <div class="pt-3 border-t border-stone-200 flex flex-col gap-2">
                   <label class="flex items-center justify-between cursor-pointer min-h-[44px]">
-                    <span class="min-w-0 pr-3">
-                      <span class="block text-xs font-semibold text-stone-900">Cetak Struk Otomatis</span>
-                      <span class="block text-xs text-stone-600">Cetak otomatis saat pembayaran selesai</span>
-                    </span>
-                    <input type="checkbox" id="printerAutoPrint" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                  </label>
-                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
-                    <span class="min-w-0 pr-3">
-                      <span class="block text-xs font-semibold text-stone-900">Cetak Tiket Dapur Otomatis</span>
-                      <span class="block text-xs text-stone-600">Kirim daftar pesanan ke bagian dapur</span>
-                    </span>
-                    <input type="checkbox" id="printerAutoPrintKitchen" class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                  </label>
-                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
-                    <span class="min-w-0 pr-3">
-                      <span class="block text-xs font-semibold text-stone-900">Buka Laci Otomatis</span>
-                      <span class="block text-xs text-stone-600">Buka laci kasir pada transaksi tunai</span>
-                    </span>
-                    <input type="checkbox" id="printerAutoKickDrawer" checked class="w-5 h-5 accent-emerald-700 cursor-pointer shrink-0">
-                  </label>
-                  <label class="flex items-center justify-between cursor-pointer min-h-[44px] border-t border-stone-100 pt-2">
                     <span class="min-w-0 pr-3">
                       <span class="block text-xs font-semibold text-stone-900">Nomor Antrian Besar</span>
                       <span class="block text-xs text-stone-600">Tampilkan di bagian bawah struk</span>

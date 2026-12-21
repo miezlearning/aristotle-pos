@@ -3350,6 +3350,7 @@ const KasirApp = {
   renderPrinterList: printer.renderPrinterList,
   togglePrinterRole: printer.togglePrinterRole,
   togglePrinterEnabled: printer.togglePrinterEnabled,
+  toggleAutoPrintSetting: printer.toggleAutoPrintSetting,
   deletePrinterEntry: printer.deletePrinterEntry,
   renamePrinterEntry: printer.renamePrinterEntry,
   openRenamePrinterModal: printer.openRenamePrinterModal,
