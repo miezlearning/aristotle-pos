@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aristotle POS</title>
+</head>
+<body style="background:#fafaf9;margin:0;padding:0;">
+  <script>
+    (function () {
+      var targetUrl = 'https://appassets.androidplatform.net/assets/index.html';
+      var isRestore = window.location.search.indexOf('mode=restore') !== -1;
+
+      if (isRestore) {
+        try {
+          if (window.AndroidBridge && typeof window.AndroidBridge.consumeMigratedStorage === 'function') {
+            var raw = window.AndroidBridge.consumeMigratedStorage();
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && typeof parsed === 'object') {
+                var keys = Object.keys(parsed);
+                for (var i = 0; i < keys.length; i++) {
+                  var k = keys[i];
+                  try {
+                    if (window.localStorage.getItem(k) === null && typeof parsed[k] === 'string') {
+                      window.localStorage.setItem(k, parsed[k]);
+                    }
+                  } catch (e) {}
+                }
+              }
+            }
+          }
+        } catch (e) {}
+        window.location.replace(targetUrl);
+        return;
+      }
+
+      var dump = {};
+      try {
+        for (var j = 0; j < window.localStorage.length; j++) {
+          var key = window.localStorage.key(j);
+          if (key !== null) {
+            dump[key] = window.localStorage.getItem(key);
+          }
+        }
+      } catch (e) {}
+
+      try {
+        if (window.AndroidBridge && typeof window.AndroidBridge.completeOriginMigration === 'function') {
+          window.AndroidBridge.completeOriginMigration(JSON.stringify(dump));
+          return;
+        }
+      } catch (e) {}
+
+      window.location.replace(targetUrl);
+    })();
+  </script>
+</body>
+</html>

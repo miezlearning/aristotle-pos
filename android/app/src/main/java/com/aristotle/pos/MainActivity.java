@@ -40,9 +40,13 @@ import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import java.util.HashMap;
 import java.net.InetSocketAddress;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -54,6 +58,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import android.util.Base64;
 import android.util.Log;
@@ -68,9 +73,11 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -78,6 +85,12 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -105,7 +118,17 @@ public class MainActivity extends AppCompatActivity {
     private boolean pendingInstallAfterPermission = false;
 
     private static final String PRODUCTION_URL = "https://miezlearning.github.io/aristotle-pos/";
-    private static final String OFFLINE_FALLBACK_URL = "file:///android_asset/index.html";
+    private static final String APP_ASSETS_ORIGIN = "https://appassets.androidplatform.net";
+    private static final String OFFLINE_FALLBACK_URL = APP_ASSETS_ORIGIN + "/assets/index.html";
+    private static final String LEGACY_MIGRATION_URL = "file:///android_asset/migrate-origin.html";
+    private static final String RESTORE_MIGRATION_URL = APP_ASSETS_ORIGIN + "/assets/migrate-origin.html?mode=restore";
+    private static final String ORIGIN_PREFS_NAME = "AristotleOriginPrefs";
+    private static final String KEY_ORIGIN_MIGRATED_V1 = "migrated_to_appassets_v1";
+
+    private WebViewAssetLoader assetLoader;
+    private volatile boolean isMigratingOrigin = false;
+    private volatile boolean clearHistoryOnNextMainLoad = false;
+    private volatile String pendingMigratedStorageJson = null;
 
     // Kepercayaan unduhan update (anti APK jahat): hanya rilis resmi repo ini.
     private static final String TRUSTED_UPDATE_HOST = "github.com";
@@ -209,10 +232,37 @@ public class MainActivity extends AppCompatActivity {
         setupCrashTelemetry();
 
         webView = new WebView(this);
-        setContentView(webView);
+        FrameLayout rootContainer = new FrameLayout(this);
+        rootContainer.setBackgroundColor(0xFFFAFAF9);
+        rootContainer.addView(webView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+        ));
+        setContentView(rootContainer);
+
+        ViewCompat.setOnApplyWindowInsetsListener(rootContainer, (v, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.systemBars()
+                            | WindowInsetsCompat.Type.displayCutout()
+                            | WindowInsetsCompat.Type.ime()
+            );
+            v.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
+
+        WindowInsetsControllerCompat insetsController = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsController != null) {
+            insetsController.setAppearanceLightStatusBars(true);
+            insetsController.setAppearanceLightNavigationBars(true);
+        }
+
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         // Pastikan layar mesin kasir tetap menyala (tidak sleep/doze) saat bertugas
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
 
         bluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         try {
@@ -227,27 +277,49 @@ public class MainActivity extends AppCompatActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
-        settings.setAllowFileAccessFromFileURLs(true);
-        settings.setAllowUniversalAccessFromFileURLs(true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
 
-        // Cache-First with ServiceWorker support
+        // Cache-First with HTTPS WebViewAssetLoader origin
         settings.setCacheMode(WebSettings.LOAD_DEFAULT);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         }
 
         webView.setWebViewClient(new WebViewClient() {
+            @Nullable
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (assetLoader != null && request != null && request.getUrl() != null) {
+                    WebResourceResponse res = assetLoader.shouldInterceptRequest(request.getUrl());
+                    if (res != null) {
+                        return ensureAssetMimeType(request.getUrl().getPath(), res);
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (url != null) {
+                    currentPageUrl = url;
+                }
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
                 if (url != null) {
                     currentPageUrl = url;
+                }
+                if (clearHistoryOnNextMainLoad && url != null && url.startsWith(OFFLINE_FALLBACK_URL)) {
+                    clearHistoryOnNextMainLoad = false;
+                    view.clearHistory();
                 }
             }
 
@@ -267,9 +339,10 @@ public class MainActivity extends AppCompatActivity {
             private boolean handleExternalUrl(String url) {
                 if (url == null) return false;
 
-                // 1. Biarkan WebView menangani halaman aplikasi sendiri (URL Cloud & Offline Fallback)
-                if (url.startsWith("https://miezlearning.github.io/aristotle-pos") || 
-                    url.startsWith("file:///android_asset/")) {
+                // 1. Biarkan WebView menangani halaman aplikasi sendiri (URL Cloud & HTTPS WebViewAssetLoader)
+                if (url.startsWith("https://miezlearning.github.io/aristotle-pos") ||
+                    url.startsWith(APP_ASSETS_ORIGIN + "/") ||
+                    (isMigratingOrigin && url.equals(LEGACY_MIGRATION_URL))) {
                     return false;
                 }
 
@@ -386,7 +459,7 @@ public class MainActivity extends AppCompatActivity {
                         view.loadUrl(OFFLINE_FALLBACK_URL);
                         return;
                     }
-                    if (reqUrl.startsWith("http") && !reqUrl.contains("android_asset")) {
+                    if (reqUrl.startsWith("http") && !reqUrl.startsWith(APP_ASSETS_ORIGIN + "/")) {
                         Log.w(TAG, "Gagal memuat URL cloud utama, beralih ke aset offline internal...");
                         view.loadUrl(OFFLINE_FALLBACK_URL);
                     }
@@ -512,12 +585,34 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {}
 
-        // Standar Industri POS: Selalu jalankan UI dari aset internal berkecepatan tinggi (0ms startup),
-        // menjaga konsistensi satu database localStorage, bebas pemblokiran mixed-content LAN printer,
-        // dan 100% tahan offline di segala kondisi hotspot/Wi-Fi toko!
-        Log.i(TAG, "Memuat UI POS langsung dari aset internal berkecepatan tinggi...");
-        currentPageUrl = OFFLINE_FALLBACK_URL;
-        webView.loadUrl(OFFLINE_FALLBACK_URL);
+        // Standar Industri POS: Jalankan UI dari aset internal melalui origin HTTPS resmi
+        // WebViewAssetLoader (tanpa izin file:// berbahaya). Pada upgrade pertama dari
+        // versi lama, lakukan migrasi satu kali localStorage secara aman.
+        SharedPreferences originPrefs = getSharedPreferences(ORIGIN_PREFS_NAME, MODE_PRIVATE);
+        if (originPrefs.getBoolean(KEY_ORIGIN_MIGRATED_V1, false)) {
+            Log.i(TAG, "Memuat UI POS langsung dari aset internal HTTPS (0ms startup)...");
+            currentPageUrl = OFFLINE_FALLBACK_URL;
+            webView.loadUrl(OFFLINE_FALLBACK_URL);
+        } else {
+            Log.i(TAG, "Menjalankan migrasi satu kali localStorage ke origin HTTPS baru...");
+            isMigratingOrigin = true;
+            clearHistoryOnNextMainLoad = true;
+            currentPageUrl = LEGACY_MIGRATION_URL;
+            webView.loadUrl(LEGACY_MIGRATION_URL);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (isMigratingOrigin) {
+                    isMigratingOrigin = false;
+                    getSharedPreferences(ORIGIN_PREFS_NAME, MODE_PRIVATE)
+                            .edit()
+                            .putBoolean(KEY_ORIGIN_MIGRATED_V1, true)
+                            .apply();
+                    currentPageUrl = OFFLINE_FALLBACK_URL;
+                    if (webView != null) {
+                        webView.loadUrl(OFFLINE_FALLBACK_URL);
+                    }
+                }
+            }, 2500);
+        }
     }
 
     /**
@@ -703,6 +798,57 @@ public class MainActivity extends AppCompatActivity {
         @JavascriptInterface
         public boolean isNativeApp() {
             return true;
+        }
+
+        @JavascriptInterface
+        public void completeOriginMigration(String jsonDump) {
+            if (!isMigratingOrigin) {
+                return;
+            }
+            isMigratingOrigin = false;
+            boolean hasEntries = false;
+            if (jsonDump != null && !jsonDump.isEmpty()) {
+                try {
+                    JSONObject parsed = new JSONObject(jsonDump);
+                    hasEntries = parsed.length() > 0;
+                } catch (Exception ignored) {
+                    hasEntries = false;
+                }
+            }
+            if (hasEntries) {
+                pendingMigratedStorageJson = jsonDump;
+                runOnUiThread(() -> {
+                    currentPageUrl = RESTORE_MIGRATION_URL;
+                    if (webView != null) {
+                        webView.loadUrl(RESTORE_MIGRATION_URL);
+                    }
+                });
+            } else {
+                getSharedPreferences(ORIGIN_PREFS_NAME, MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(KEY_ORIGIN_MIGRATED_V1, true)
+                        .apply();
+                runOnUiThread(() -> {
+                    currentPageUrl = OFFLINE_FALLBACK_URL;
+                    if (webView != null) {
+                        webView.loadUrl(OFFLINE_FALLBACK_URL);
+                    }
+                });
+            }
+        }
+
+        @JavascriptInterface
+        public String consumeMigratedStorage() {
+            if (!MainActivity.this.isFirstPartyPage() || pendingMigratedStorageJson == null) {
+                return "";
+            }
+            String data = pendingMigratedStorageJson;
+            pendingMigratedStorageJson = null;
+            getSharedPreferences(ORIGIN_PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_ORIGIN_MIGRATED_V1, true)
+                    .apply();
+            return data;
         }
 
         @JavascriptInterface
@@ -1879,14 +2025,38 @@ public class MainActivity extends AppCompatActivity {
         out.flush();
     }
 
-    // Halaman WebView saat ini wajib first-party (anti penyalahgunaan bridge dari konten asing).
+    // Halaman WebView saat ini wajib first-party HTTPS (anti penyalahgunaan bridge dari konten asing).
     private boolean isFirstPartyPage() {
         try {
             String u = (currentPageUrl != null) ? currentPageUrl : "";
-            return u.startsWith(PRODUCTION_URL) || u.startsWith(OFFLINE_FALLBACK_URL);
+            return u.startsWith(PRODUCTION_URL) || u.startsWith(APP_ASSETS_ORIGIN + "/");
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private WebResourceResponse ensureAssetMimeType(String path, WebResourceResponse response) {
+        if (response == null || path == null) return response;
+        String mime = response.getMimeType();
+        if (mime != null && !mime.isEmpty()
+                && !"application/octet-stream".equalsIgnoreCase(mime)
+                && !"text/plain".equalsIgnoreCase(mime)) {
+            return response;
+        }
+        String lower = path.toLowerCase();
+        String detected = null;
+        if (lower.endsWith(".js") || lower.endsWith(".mjs")) detected = "text/javascript";
+        else if (lower.endsWith(".css")) detected = "text/css";
+        else if (lower.endsWith(".html") || lower.endsWith(".htm")) detected = "text/html";
+        else if (lower.endsWith(".json")) detected = "application/json";
+        else if (lower.endsWith(".svg")) detected = "image/svg+xml";
+        else if (lower.endsWith(".woff2")) detected = "font/woff2";
+        else if (lower.endsWith(".png")) detected = "image/png";
+        else if (lower.endsWith(".ico")) detected = "image/x-icon";
+        if (detected != null) {
+            response.setMimeType(detected);
+        }
+        return response;
     }
 
     private static boolean isTrustedRedirectHost(String host) {
@@ -1919,6 +2089,7 @@ public class MainActivity extends AppCompatActivity {
                 c.setConnectTimeout(15000);
                 c.setReadTimeout(15000);
                 c.setInstanceFollowRedirects(true);
+                c.setRequestProperty("User-Agent", "AristotlePOS/" + BuildConfig.VERSION_NAME + " (Android)");
                 c.connect();
                 int status = c.getResponseCode();
                 if (status == HttpURLConnection.HTTP_MOVED_TEMP || status == HttpURLConnection.HTTP_MOVED_PERM
@@ -2013,7 +2184,7 @@ public class MainActivity extends AppCompatActivity {
                         connection.setConnectTimeout(20000);
                         connection.setReadTimeout(60000);
                         connection.setInstanceFollowRedirects(true);
-                        connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Mobile Safari/537.36 AristotlePOS");
+                        connection.setRequestProperty("User-Agent", "AristotlePOS/" + BuildConfig.VERSION_NAME + " (Android)");
                         connection.setRequestProperty("Accept", "*/*");
                         connection.connect();
 
@@ -2632,51 +2803,156 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    public String sendLocalHttpRequest(String urlStr, String method, String jsonPayload, String posToken, int timeoutMs) {
-        HttpURLConnection conn = null;
+    private static boolean isPrivateLanIpv4(String host) {
+        if (host == null || host.isEmpty()) return false;
+        String[] parts = host.trim().split("\\.");
+        if (parts.length != 4) return false;
+        int[] octets = new int[4];
         try {
-            URL url = new URL(urlStr);
-            Network wifiNet = getWifiNetwork();
-            if (wifiNet != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                conn = (HttpURLConnection) wifiNet.openConnection(url);
-            } else {
-                conn = (HttpURLConnection) url.openConnection();
+            for (int i = 0; i < 4; i++) {
+                if (parts[i].isEmpty() || parts[i].length() > 3) return false;
+                octets[i] = Integer.parseInt(parts[i]);
+                if (octets[i] < 0 || octets[i] > 255) return false;
             }
-            conn.setRequestMethod(method != null ? method.toUpperCase() : "GET");
-            conn.setConnectTimeout(Math.max(1000, Math.min(timeoutMs, 8000)));
-            conn.setReadTimeout(Math.max(1000, Math.min(timeoutMs, 8000)));
-            if (posToken != null && !posToken.isEmpty()) {
-                conn.setRequestProperty("X-POS-Token", posToken);
-            }
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            conn.setRequestProperty("Accept", "application/json");
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        int a = octets[0];
+        int b = octets[1];
+        if (a == 10) return true;
+        if (a == 172 && b >= 16 && b <= 31) return true;
+        if (a == 192 && b == 168) return true;
+        return a == 127 && b == 0 && octets[2] == 0 && octets[3] == 1;
+    }
 
-            if ("POST".equalsIgnoreCase(method) && jsonPayload != null) {
-                conn.setDoOutput(true);
-                byte[] bytes = jsonPayload.getBytes("UTF-8");
-                conn.setFixedLengthStreamingMode(bytes.length);
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(bytes);
-                    os.flush();
+    private static byte[] decodeChunkedBody(byte[] chunked) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        int idx = 0;
+        while (idx < chunked.length) {
+            int lineEnd = -1;
+            for (int i = idx; i < chunked.length - 1; i++) {
+                if (chunked[i] == '\r' && chunked[i + 1] == '\n') {
+                    lineEnd = i;
+                    break;
                 }
             }
+            if (lineEnd == -1) break;
+            String sizeLine = new String(chunked, idx, lineEnd - idx, StandardCharsets.US_ASCII).trim();
+            int semi = sizeLine.indexOf(';');
+            if (semi != -1) sizeLine = sizeLine.substring(0, semi).trim();
+            int chunkSize;
+            try {
+                chunkSize = Integer.parseInt(sizeLine, 16);
+            } catch (NumberFormatException e) {
+                break;
+            }
+            if (chunkSize <= 0) break;
+            int dataStart = lineEnd + 2;
+            int dataEnd = Math.min(dataStart + chunkSize, chunked.length);
+            out.write(chunked, dataStart, dataEnd - dataStart);
+            idx = dataEnd + 2;
+        }
+        return out.toByteArray();
+    }
 
-            int code = conn.getResponseCode();
-            InputStream is = (code >= 200 && code < 400) ? conn.getInputStream() : conn.getErrorStream();
-            if (is == null) return "{\"status\":\"error\",\"code\":" + code + "}";
-            BufferedReader reader = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            String line;
-            while ((line = reader.readLine()) != null) {
-                sb.append(line);
+    private static String escapeJsonString(String raw) {
+        if (raw == null) return "";
+        return raw.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", " ")
+                .replace("\r", " ");
+    }
+
+    public String sendLocalHttpRequest(String urlStr, String method, String jsonPayload, String posToken, int timeoutMs) {
+        try {
+            URL url = new URL(urlStr);
+            String host = url.getHost();
+            int port = url.getPort();
+            if (!"http".equalsIgnoreCase(url.getProtocol()) || !isPrivateLanIpv4(host) || port != LOCAL_SERVER_PORT) {
+                return "{\"status\":\"error\",\"message\":\"Target LAN printer tidak valid\"}";
             }
-            return sb.toString();
+
+            String safeMethod = "POST".equalsIgnoreCase(method) ? "POST" : "GET";
+            String rawPath = url.getFile();
+            if (rawPath == null || rawPath.isEmpty()) rawPath = "/";
+            String safePath = rawPath.replace("\r", "").replace("\n", "");
+            if (!safePath.startsWith("/")) safePath = "/" + safePath;
+            String safeToken = (posToken != null) ? posToken.replace("\r", "").replace("\n", "") : "";
+            int safeTimeout = Math.max(1000, Math.min(timeoutMs, 8000));
+
+            byte[] bodyBytes = ("POST".equals(safeMethod) && jsonPayload != null)
+                    ? jsonPayload.getBytes(StandardCharsets.UTF_8)
+                    : new byte[0];
+
+            try (Socket socket = new Socket()) {
+                Network wifiNet = getWifiNetwork();
+                if (wifiNet != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    try { wifiNet.bindSocket(socket); } catch (Exception ignored) {}
+                }
+                socket.connect(new InetSocketAddress(host.trim(), port), safeTimeout);
+                socket.setSoTimeout(safeTimeout);
+
+                StringBuilder req = new StringBuilder();
+                req.append(safeMethod).append(' ').append(safePath).append(" HTTP/1.1\r\n");
+                req.append("Host: ").append(host.trim()).append(':').append(port).append("\r\n");
+                req.append("Connection: close\r\n");
+                req.append("Content-Type: application/json; charset=UTF-8\r\n");
+                req.append("Accept: application/json\r\n");
+                if (!safeToken.isEmpty()) {
+                    req.append("X-POS-Token: ").append(safeToken).append("\r\n");
+                }
+                if ("POST".equals(safeMethod)) {
+                    req.append("Content-Length: ").append(bodyBytes.length).append("\r\n");
+                }
+                req.append("\r\n");
+
+                OutputStream os = socket.getOutputStream();
+                os.write(req.toString().getBytes(StandardCharsets.UTF_8));
+                if (bodyBytes.length > 0) {
+                    os.write(bodyBytes);
+                }
+                os.flush();
+
+                InputStream is = socket.getInputStream();
+                ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+                byte[] chunk = new byte[4096];
+                int totalRead = 0;
+                int maxBytes = 256 * 1024;
+                int n;
+                while ((n = is.read(chunk)) != -1) {
+                    int allowed = Math.min(n, maxBytes - totalRead);
+                    if (allowed > 0) {
+                        buffer.write(chunk, 0, allowed);
+                        totalRead += allowed;
+                    }
+                    if (totalRead >= maxBytes) break;
+                }
+
+                byte[] rawResp = buffer.toByteArray();
+                int headerEnd = -1;
+                for (int i = 0; i <= rawResp.length - 4; i++) {
+                    if (rawResp[i] == '\r' && rawResp[i + 1] == '\n' && rawResp[i + 2] == '\r' && rawResp[i + 3] == '\n') {
+                        headerEnd = i;
+                        break;
+                    }
+                }
+                if (headerEnd == -1) {
+                    return "{\"status\":\"error\",\"message\":\"Respons LAN tidak valid\"}";
+                }
+
+                String headerBlock = new String(rawResp, 0, headerEnd, StandardCharsets.US_ASCII);
+                int bodyStart = headerEnd + 4;
+                int bodyLen = rawResp.length - bodyStart;
+                byte[] respBody = new byte[bodyLen];
+                System.arraycopy(rawResp, bodyStart, respBody, 0, bodyLen);
+
+                if (headerBlock.toLowerCase().contains("transfer-encoding: chunked")) {
+                    respBody = decodeChunkedBody(respBody);
+                }
+                return new String(respBody, StandardCharsets.UTF_8);
+            }
         } catch (Exception e) {
-            return "{\"status\":\"error\",\"message\":\"" + e.getMessage() + "\"}";
-        } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
+            return "{\"status\":\"error\",\"message\":\"" + escapeJsonString(e.getMessage()) + "\"}";
         }
     }
 
