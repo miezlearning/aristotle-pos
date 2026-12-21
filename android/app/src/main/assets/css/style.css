@@ -639,67 +639,37 @@ div[id$="Modal"]:not(.hidden) > div,
 
 /* ==================== EXECUTIVE POS DESIGN SYSTEM (v1.2.32) ==================== */
 
-/* Category Thematic Visual Gradients for Menu Cards without Images */
-.card-grad-makanan {
-  background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 60%, #fed7aa 100%);
-  color: #9a3412;
-}
-
-.card-grad-minuman {
-  background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 60%, #99f6e4 100%);
-  color: #115e59;
-}
-
-.card-grad-camilan {
-  background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 60%, #fecdd3 100%);
-  color: #9f1239;
-}
-
-.card-grad-topping {
-  background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 60%, #e9d5ff 100%);
-  color: #6b21a8;
-}
-
+/* Calm neutral fallback surfaces for menu cards without photos */
+.card-grad-makanan,
+.card-grad-minuman,
+.card-grad-camilan,
+.card-grad-topping,
 .card-grad-default {
-  background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 60%, #e2e8f0 100%);
-  color: #334155;
+  background: #f5f5f4;
+  color: #44403c;
 }
 
-/* POS Product Card: Modern Tactile Micro-Interactions without Hover/Click Collisions */
+/* POS Product Card: calm, steady, crisp tactile feedback */
 .pos-product-card {
   position: relative;
-  overflow: visible !important;
-  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
-  will-change: transform;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
   -webkit-tap-highlight-color: transparent;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .pos-product-card:hover:not(:active):not(.card-press-hold) {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px -4px rgba(0, 0, 0, 0.08), 0 4px 6px -2px rgba(0, 0, 0, 0.03);
-    border-color: #6ee7b7;
-  }
-
-  .pos-product-card:hover:not(:active):not(.card-press-hold) .pos-card-img {
-    transform: scale(1.035);
-  }
-
-  .pos-product-card:hover:not(:active):not(.card-press-hold) .pos-card-icon {
-    transform: scale(1.08);
+    border-color: #a8a29e;
   }
 }
 
 .pos-product-card:active {
-  transform: scale(0.982);
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  transition: transform 0.06s ease-out, box-shadow 0.06s ease-out;
+  background-color: #fafaf9;
 }
 
 .pos-card-img,
 .pos-card-icon {
-  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.15s ease;
 }
 
 .m3-ripple-container {
@@ -711,9 +681,9 @@ div[id$="Modal"]:not(.hidden) > div,
 }
 
 .pos-product-card-active {
-  border-color: #059669 !important;
-  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.25), 0 8px 16px -2px rgba(5, 150, 105, 0.15) !important;
-  background-color: rgba(236, 253, 245, 0.4) !important;
+  border-color: #047857 !important;
+  box-shadow: inset 0 0 0 1px #047857 !important;
+  background-color: #f0fdf4 !important;
 }
 
 /* Floating Quick-Checkout Bar on Mobile */

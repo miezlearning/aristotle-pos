@@ -915,11 +915,11 @@ export function deleteOrderQueue(queueId, event) {
 export function syncCategoryPillsUI() {
   const current = state.currentCategory || 'all';
   document.querySelectorAll('.cat-pill').forEach(btn => {
-    btn.className = 'cat-pill py-2 px-3.5 sm:px-4 rounded-xl font-bold text-xs sm:text-sm text-center bg-white hover:bg-stone-50 text-stone-700 transition flex items-center justify-center lg:justify-start gap-1.5 touch-target-large border border-stone-200/90 shadow-2xs shrink-0 whitespace-nowrap active:scale-95 lg:w-full';
+    btn.className = 'cat-pill shrink-0 min-h-[44px] px-4 rounded-xl font-semibold text-sm text-center bg-stone-50 hover:bg-stone-100 text-stone-800 border border-stone-300 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
   });
   const activeBtn = document.getElementById(`cat-${current}`);
   if (activeBtn) {
-    activeBtn.className = 'cat-pill py-2 px-4 sm:px-4.5 rounded-xl font-black text-xs sm:text-sm text-center bg-stone-900 text-white shadow-md transition flex items-center justify-center lg:justify-start gap-1.5 touch-target-large ring-2 ring-stone-900/20 border border-stone-900 shrink-0 whitespace-nowrap lg:w-full';
+    activeBtn.className = 'cat-pill shrink-0 min-h-[44px] px-4 rounded-xl font-semibold text-sm text-center bg-stone-900 text-white border border-stone-900 transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700';
   }
 }
 
@@ -948,76 +948,60 @@ export function renderProductSkeletons(count = 8) {
 function getCategoryVisualConfig(category, icon) {
   const cat = (category || '').toLowerCase().trim();
   if (cat.includes('makan')) {
-    return {
-      gradClass: 'card-grad-makanan',
-      icon: icon || 'lunch_dining',
-      accentColor: 'text-amber-800'
-    };
+    return { gradClass: 'card-grad-makanan', icon: icon || 'lunch_dining', accentColor: 'text-stone-700' };
   } else if (cat.includes('minum')) {
-    return {
-      gradClass: 'card-grad-minuman',
-      icon: icon || 'local_cafe',
-      accentColor: 'text-teal-800'
-    };
+    return { gradClass: 'card-grad-minuman', icon: icon || 'local_cafe', accentColor: 'text-stone-700' };
   } else if (cat.includes('camil') || cat.includes('snack') || cat.includes('kue')) {
-    return {
-      gradClass: 'card-grad-camilan',
-      icon: icon || 'bakery_dining',
-      accentColor: 'text-rose-800'
-    };
+    return { gradClass: 'card-grad-camilan', icon: icon || 'bakery_dining', accentColor: 'text-stone-700' };
   } else if (cat.includes('top') || cat.includes('ekstra') || cat.includes('tambah')) {
-    return {
-      gradClass: 'card-grad-topping',
-      icon: icon || 'add_circle',
-      accentColor: 'text-purple-800'
-    };
+    return { gradClass: 'card-grad-topping', icon: icon || 'add_circle', accentColor: 'text-stone-700' };
   }
-  return {
-    gradClass: 'card-grad-default',
-    icon: icon || 'restaurant',
-    accentColor: 'text-stone-700'
-  };
+  return { gradClass: 'card-grad-default', icon: icon || 'restaurant', accentColor: 'text-stone-700' };
 }
 
-export function renderProductCardActionHTML(product, qty, isReady) {
+export function renderProductCardActionHTML(product, qty, isReady, hasNoteOrAddOn = false) {
   if (!isReady) {
     return `
-      <div class="flex items-center justify-between text-[11px] font-extrabold text-rose-500 py-1">
-        <span class="font-black text-rose-600">Stok Kosong</span>
-        <span class="material-symbols-rounded text-base text-rose-500">block</span>
+      <div class="min-h-[44px] flex items-center justify-between px-2 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm font-semibold text-rose-800">
+        <span>Stok habis</span>
+        <span class="material-symbols-rounded text-base text-rose-700" aria-hidden="true">block</span>
       </div>
     `;
   }
   if (qty > 0) {
     return `
-      <div class="flex items-center gap-1.5 pt-0.5" onclick="event.stopPropagation()">
-        <div class="flex-1 bg-white rounded-xl p-1 flex items-center justify-between gap-1 border-2 border-emerald-400 shadow-sm">
-          <button data-repeat-target="${product.id}" data-repeat-delta="-1" onclick="window.KasirApp.updateCartQty('${product.id}', -1)"
-            class="w-8 h-9 rounded-lg ${qty === 1 ? 'bg-rose-50 text-rose-600 hover:bg-rose-100' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'} font-black flex items-center justify-center transition active:scale-90 cursor-pointer shrink-0"
-            data-tooltip="${qty === 1 ? 'Hapus item' : 'Kurangi 1'}">
-            ${qty === 1 ? '<span class="material-symbols-rounded text-base">delete</span>' : '<span class="material-symbols-rounded text-base">remove</span>'}
+      <div class="flex flex-col gap-1.5" onclick="event.stopPropagation()">
+        <div class="flex items-center justify-between gap-1 bg-white rounded-xl p-1 border border-emerald-700">
+          <button type="button" data-repeat-target="${product.id}" data-repeat-delta="-1" onclick="window.KasirApp.updateCartQty('${product.id}', -1)"
+            class="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg ${qty === 1 ? 'bg-rose-50 text-rose-700 hover:bg-rose-100' : 'bg-stone-100 text-stone-900 hover:bg-stone-200'} font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            aria-label="${qty === 1 ? 'Hapus item' : 'Kurangi 1'}">
+            ${qty === 1 ? '<span class="material-symbols-rounded text-lg" aria-hidden="true">delete</span>' : '<span class="material-symbols-rounded text-lg" aria-hidden="true">remove</span>'}
           </button>
           <button type="button" onclick="event.stopPropagation(); window.KasirApp.openQtyEditor('${product.id}')"
-            class="flex-1 flex flex-col items-center justify-center leading-none px-1 py-0.5 rounded-lg hover:bg-emerald-50 transition active:scale-95 cursor-pointer select-none min-w-0"
-            data-tooltip="Ubah jumlah">
-            <span class="font-black text-stone-950 text-[15px] flex items-center gap-1">${qty} <span class="material-symbols-rounded text-sm text-emerald-600">edit</span></span>
-            <span class="text-[8px] font-extrabold text-stone-500 uppercase tracking-tighter">porsi</span>
+            class="flex-1 min-h-[44px] px-1 rounded-lg hover:bg-emerald-50 flex items-center justify-center gap-1 text-base font-bold text-stone-900 tabular-nums transition-colors cursor-pointer select-none min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            aria-label="Ubah jumlah">
+            <span>${qty}</span>
           </button>
-          <button data-repeat-target="${product.id}" data-repeat-delta="1" onclick="window.KasirApp.updateCartQty('${product.id}', 1)"
-            class="w-8 h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm font-black flex items-center justify-center transition active:scale-90 cursor-pointer shrink-0"
-            data-tooltip="Tambah 1">
-            <span class="material-symbols-rounded text-lg">add</span>
+          <button type="button" data-repeat-target="${product.id}" data-repeat-delta="1" onclick="window.KasirApp.updateCartQty('${product.id}', 1)"
+            class="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            aria-label="Tambah 1">
+            <span class="material-symbols-rounded text-lg" aria-hidden="true">add</span>
           </button>
         </div>
+        <button type="button" onclick="event.stopPropagation(); window.KasirApp.openItemNoteModal('${product.id}')"
+          data-no-auto-tooltip
+          class="w-full min-h-[38px] px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 border whitespace-nowrap transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 ${hasNoteOrAddOn ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100' : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'}">
+          <span class="material-symbols-rounded text-base shrink-0" aria-hidden="true">edit_note</span>
+          <span>${hasNoteOrAddOn ? 'Ubah catatan' : 'Catatan'}</span>
+        </button>
       </div>
     `;
   }
   return `
     <button type="button"
-      data-tooltip="Tambah ke pesanan"
-      class="w-full py-1 lg:py-2 px-2.5 rounded-xl bg-stone-100/80 hover:bg-emerald-50 active:bg-emerald-100 text-stone-700 hover:text-emerald-800 border border-stone-200/80 hover:border-emerald-300 flex items-center justify-between text-xs lg:text-sm font-bold transition-colors shadow-2xs">
-      <span>+ Tambah</span>
-      <span class="material-symbols-rounded text-base text-emerald-600">add</span>
+      class="w-full min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-emerald-50 active:bg-emerald-100 text-stone-900 hover:text-emerald-900 border border-stone-300 hover:border-emerald-700 flex items-center justify-center gap-1.5 text-sm font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+      <span class="material-symbols-rounded text-lg text-emerald-700" aria-hidden="true">add</span>
+      <span>Tambah</span>
     </button>
   `;
 }
@@ -1031,91 +1015,47 @@ export function renderSingleProductCardHTML(product, qty) {
   const hasNoteOrAddOn = qLineItems.some(it => it.productId === product.id && ((it.note && it.note.trim() !== '') || (Array.isArray(it.addOns) && it.addOns.length > 0)));
   const imgSrc = resolveProductImage(product);
 
-  return `
-    <div id="posProductCard_${product.id}" data-product-card="${product.id}" onclick="window.KasirApp.addToCart('${product.id}')" 
-      data-tooltip="${isReady ? 'Tambah ke pesanan' : 'Stok habis'}"
-      class="pos-product-card group relative bg-white rounded-2xl sm:rounded-3xl p-2 sm:p-2.5 lg:p-3 flex flex-col justify-between border ${hasQty ? 'pos-product-card-active' : 'border-stone-200/85'} ${!isReady ? 'opacity-65 bg-stone-50/90 cursor-not-allowed' : 'cursor-pointer'} touch-target-large select-none">
+  const metaParts = [String(product.category || 'menu').trim()];
+  if (product.trackStock && isReady) metaParts.push(`Sisa ${product.stock}`);
+  if (Array.isArray(product.addOns) && product.addOns.length > 0) metaParts.push('Ada tambahan');
+  const metaLine = metaParts.filter(Boolean).join(' • ');
 
-      <div id="posBadgeSlot_${product.id}">
+  return `
+    <div id="posProductCard_${product.id}" data-product-card="${product.id}" onclick="window.KasirApp.addToCart('${product.id}')"
+      class="pos-product-card relative bg-white rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between border ${hasQty ? 'pos-product-card-active' : 'border-stone-200'} ${!isReady ? 'bg-stone-50 cursor-not-allowed' : 'cursor-pointer'} select-none">
+
+      <div id="posBadgeSlot_${product.id}" class="absolute top-2 right-2 z-10 pointer-events-none">
         ${hasQty ? `
-          <span class="absolute -top-2 -right-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-black text-xs px-2.5 py-0.5 rounded-full shadow-md z-20 border-2 border-white">
+          <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-700 text-white font-bold text-xs tabular-nums">
             ${qty}x
           </span>
-        ` : ''}
+        ` : (!isReady ? `
+          <span class="inline-flex items-center px-2.5 py-1 rounded-lg bg-rose-700 text-white font-semibold text-xs">
+            Habis
+          </span>
+        ` : '')}
       </div>
 
-      ${!isReady ? `
-        <span class="absolute top-2.5 right-2.5 bg-rose-600 text-white font-black text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full shadow-md z-20 border border-white">
-          HABIS
-        </span>
-      ` : ''}
-
       ${imgSrc ? `
-        <div class="relative w-full h-24 sm:h-28 lg:h-32 rounded-xl sm:rounded-2xl overflow-hidden mb-2 shrink-0 bg-stone-100 shadow-2xs">
-          <img src="${imgSrc}" alt="${escapeHtml(product.name)}" class="pos-card-img w-full h-full object-cover" loading="lazy" onerror="this.parentElement.style.display='none'">
-          <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent pointer-events-none"></div>
-          <div class="absolute top-1.5 left-1.5 flex flex-col gap-1 items-start">
-            <span class="text-[9px] sm:text-[10px] font-extrabold text-white capitalize px-2 py-0.5 rounded-md bg-stone-900/80 shadow-xs">${escapeHtml(product.category)}</span>
-          </div>
-          <div class="absolute bottom-1.5 right-1.5 flex flex-col gap-1 items-end">
-            ${Array.isArray(product.addOns) && product.addOns.length > 0 ? `
-              <span class="text-[9px] font-extrabold text-amber-950 bg-amber-300 px-1.5 py-0.5 rounded-md shadow-xs flex items-center gap-0.5 border border-amber-400/50">
-                <span class="material-symbols-rounded text-[11px] text-amber-800">add_circle</span>
-                <span>Add-on</span>
-              </span>
-            ` : ''}
-            ${product.trackStock && isReady ? `
-              <span class="text-[9px] font-extrabold text-white bg-stone-900/90 px-1.5 py-0.5 rounded-md border border-stone-700 shadow-xs">
-                Sisa ${product.stock}
-              </span>
-            ` : ''}
-          </div>
-          ${hasQty ? `
-            <button type="button" onclick="event.stopPropagation(); window.KasirApp.openItemNoteModal('${product.id}')"
-              data-tooltip="Catatan & Add-on"
-              class="absolute bottom-1.5 left-1.5 z-10 h-7 min-w-[28px] px-1 rounded-full ${hasNoteOrAddOn ? 'bg-amber-400 text-white border-amber-500' : 'bg-white/95 text-amber-700 border-amber-200'} border shadow-md flex items-center justify-center transition active:scale-90 cursor-pointer">
-              <span class="material-symbols-rounded text-[15px]">edit_note</span>
-            </button>
-          ` : ''}
+        <div class="relative w-full h-28 sm:h-32 rounded-xl overflow-hidden mb-2.5 shrink-0 bg-stone-100 border border-stone-200/80">
+          <img src="${imgSrc}" alt="${escapeHtml(product.name)}" class="pos-card-img w-full h-full object-cover ${!isReady ? 'opacity-60 grayscale' : ''}" loading="lazy" onerror="this.parentElement.style.display='none'">
         </div>
       ` : `
-        <div class="relative w-full h-24 sm:h-28 lg:h-32 rounded-xl sm:rounded-2xl overflow-hidden mb-2 shrink-0 ${vis.gradClass} border border-black/[0.04] flex items-center justify-center shadow-2xs">
-          <div class="pos-card-icon w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white shadow-xs flex items-center justify-center ${vis.accentColor} border border-white/60">
-            <span class="material-symbols-rounded text-2xl sm:text-3xl">${vis.icon}</span>
+        <div class="relative w-full h-24 sm:h-28 rounded-xl overflow-hidden mb-2.5 shrink-0 ${vis.gradClass} border border-stone-200/80 flex items-center justify-center">
+          <div class="pos-card-icon w-12 h-12 rounded-xl bg-white border border-stone-200 flex items-center justify-center ${vis.accentColor}">
+            <span class="material-symbols-rounded text-2xl" aria-hidden="true">${vis.icon}</span>
           </div>
-          <div class="absolute top-1.5 left-1.5 flex flex-col gap-1 items-start">
-            <span class="text-[9px] sm:text-[10px] font-bold capitalize px-2 py-0.5 rounded-md bg-white text-stone-700 shadow-2xs border border-stone-200/80">${escapeHtml(product.category)}</span>
-          </div>
-          <div class="absolute bottom-1.5 right-1.5 flex flex-col gap-1 items-end">
-            ${Array.isArray(product.addOns) && product.addOns.length > 0 ? `
-              <span class="text-[9px] font-extrabold text-amber-950 bg-amber-100 px-1.5 py-0.5 rounded-md shadow-2xs flex items-center gap-0.5 border border-amber-300">
-                <span class="material-symbols-rounded text-[11px] text-amber-800">add_circle</span>
-                <span>Add-on</span>
-              </span>
-            ` : ''}
-            ${product.trackStock && isReady ? `
-              <span class="text-[9px] font-extrabold text-emerald-900 bg-white px-1.5 py-0.5 rounded-md shadow-2xs border border-stone-200">
-                Sisa ${product.stock}
-              </span>
-            ` : ''}
-          </div>
-          ${hasQty ? `
-            <button type="button" onclick="event.stopPropagation(); window.KasirApp.openItemNoteModal('${product.id}')"
-              data-tooltip="Catatan & Add-on"
-              class="absolute bottom-1.5 left-1.5 z-10 h-7 min-w-[28px] px-1 rounded-full ${hasNoteOrAddOn ? 'bg-amber-400 text-white border-amber-500' : 'bg-white/95 text-amber-700 border-amber-200'} border shadow-md flex items-center justify-center transition active:scale-90 cursor-pointer">
-              <span class="material-symbols-rounded text-[15px]">edit_note</span>
-            </button>
-          ` : ''}
         </div>
       `}
 
-      <div class="flex-1 flex flex-col justify-start">
-        <h3 class="font-extrabold text-stone-900 text-xs sm:text-sm lg:text-[14.5px] leading-snug line-clamp-2 min-h-[2.4rem] ${!isReady ? 'text-stone-400 line-through' : ''}">${escapeHtml(product.name)}</h3>
-        <p class="font-black ${isReady ? 'text-emerald-700' : 'text-stone-400'} text-sm sm:text-base lg:text-[17px] mt-0.5 tracking-tight">${formatRp(product.price)}</p>
+      <div class="flex-1 flex flex-col justify-start min-w-0">
+        <h3 class="font-semibold text-sm sm:text-[15px] leading-snug line-clamp-2 min-h-[2.6rem] ${!isReady ? 'text-stone-600 line-through' : 'text-stone-900'}">${escapeHtml(product.name)}</h3>
+        <p class="font-bold text-base sm:text-lg tabular-nums mt-1 ${isReady ? 'text-emerald-800' : 'text-stone-600'}">${formatRp(product.price)}</p>
+        <p class="text-xs text-stone-600 capitalize truncate mt-0.5">${escapeHtml(metaLine)}</p>
       </div>
 
-      <div id="posActionSlot_${product.id}" class="mt-2 pt-1.5 border-t ${hasQty ? 'border-emerald-200/80' : 'border-stone-100'}">
-        ${renderProductCardActionHTML(product, qty, isReady)}
+      <div id="posActionSlot_${product.id}" class="mt-2.5 pt-2.5 border-t ${hasQty ? 'border-emerald-200' : 'border-stone-200/80'}">
+        ${renderProductCardActionHTML(product, qty, isReady, hasNoteOrAddOn)}
       </div>
     </div>
   `;
@@ -1205,16 +1145,16 @@ export function renderProducts() {
 
   if (filtered.length === 0) {
     grid.innerHTML = `
-      <div class="col-span-full py-12 text-center text-stone-400 flex flex-col items-center justify-center gap-2.5 bg-white rounded-3xl border border-stone-200/80 shadow-2xs p-6">
-        <div class="w-12 h-12 rounded-2xl bg-stone-100 flex items-center justify-center text-stone-400 mb-0.5">
-          <span class="material-symbols-rounded text-3xl">search_off</span>
+      <div class="col-span-full py-12 text-center text-stone-600 flex flex-col items-center justify-center gap-3 bg-white rounded-2xl border border-stone-200 p-6">
+        <div class="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 flex items-center justify-center text-stone-700">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">search_off</span>
         </div>
-        <p class="font-extrabold text-stone-700 text-sm">Menu tidak ditemukan</p>
-        <p class="text-xs text-stone-400 max-w-xs">Tidak ada menu yang cocok dengan kata kunci "${escapeHtml(search || state.currentCategory)}".</p>
+        <p class="font-bold text-stone-900 text-base">Menu tidak ditemukan</p>
+        <p class="text-sm text-stone-600 max-w-xs">Tidak ada menu yang cocok dengan "${escapeHtml(search || state.currentCategory)}".</p>
         <button type="button" onclick="window.KasirApp.clearSearch(); window.KasirApp.setCategory('all');"
-          class="mt-2 px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-800 font-bold text-xs transition active:scale-95 touch-target-large flex items-center gap-1.5">
-          <span class="material-symbols-rounded text-sm">refresh</span>
-          <span>Reset Pencarian & Kategori</span>
+          class="mt-1 min-h-[44px] px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-300 font-semibold text-sm transition-colors flex items-center gap-1.5 cursor-pointer">
+          <span class="material-symbols-rounded text-base" aria-hidden="true">refresh</span>
+          <span>Tampilkan Semua Menu</span>
         </button>
       </div>
     `;
@@ -2005,7 +1945,7 @@ export function renderCart() {
     const hasNote = Boolean(item.note && item.note.trim());
 
     return `
-      <div class="cart-line-swipe relative overflow-hidden border-b border-stone-100 last:border-0" data-cart-line="${item.lineId}">
+      <div class="cart-line-swipe relative shrink-0 overflow-hidden border-b border-stone-100 last:border-0" data-cart-line="${item.lineId}">
         <div class="absolute inset-y-0 right-0 w-[92px] bg-rose-600 text-white" aria-hidden="true">
           <button type="button" data-swipe-delete="${item.lineId}" data-tooltip="Hapus item" aria-label="Hapus ${escapeHtml(p.name)}"
             class="absolute inset-0 flex flex-col items-center justify-center gap-0.5 cursor-pointer">
@@ -2013,62 +1953,42 @@ export function renderCart() {
             <span class="text-[10px] font-black leading-none">Hapus</span>
           </button>
         </div>
-        <div class="cart-swipe-fg relative bg-white py-2.5 flex items-start justify-between gap-1.5">
-        <div class="flex-1 min-w-0">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <h4 class="font-extrabold text-stone-900 text-xs sm:text-sm leading-tight">${escapeHtml(p.name)}</h4>
-            ${hasAddOns ? `<span class="text-[9.5px] font-black text-amber-800 bg-amber-100 px-1.5 py-0.2 rounded">+Add-on</span>` : ''}
-          </div>
+        <div class="cart-swipe-fg relative bg-white py-3 flex flex-col gap-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex-1 min-w-0">
+              <h4 class="font-semibold text-stone-900 text-sm leading-snug">${escapeHtml(p.name)}</h4>
+              <p class="text-xs font-medium text-stone-600 tabular-nums mt-0.5">
+                ${hasAddOns ? `${formatRp(p.price)} + ${formatRp(addOnTotal)} = ` : ''}${formatRp(unitPrice)} &times; ${item.qty} = <span class="text-emerald-800 font-bold">${formatRp(subtotal)}</span>
+              </p>
 
-          <p class="text-[11px] font-bold text-stone-500 mt-0.5">
-            ${hasAddOns ? `
-              <span class="text-stone-700 font-medium">${formatRp(p.price)}</span> + <span class="text-amber-800 font-black">Add-on ${formatRp(addOnTotal)}</span> = 
-            ` : ''}
-            <span class="text-stone-800 font-extrabold">${formatRp(unitPrice)}</span> &times; ${item.qty} = <span class="text-emerald-800 font-black text-xs sm:text-sm">${formatRp(subtotal)}</span>
-          </p>
-
-          ${hasAddOns ? `
-            <div class="flex flex-wrap gap-1 mt-1">
-              ${addOns.map(ao => `
-                <span class="text-[10px] font-bold text-amber-950 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
-                  <span class="material-symbols-rounded text-[11px] text-amber-600">check_circle</span>
-                  <span>${escapeHtml(ao.name)}</span>
-                  ${Number(ao.price) > 0 ? `<span class="text-amber-800 font-black">(+${formatRp(ao.price)})</span>` : ''}
-                </span>
-              `).join('')}
+              ${hasAddOns ? `
+                <div class="flex flex-wrap gap-1 mt-1.5">
+                  ${addOns.map(ao => `
+                    <span class="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                      ${escapeHtml(ao.name)}${Number(ao.price) > 0 ? ` (+${formatRp(ao.price)})` : ''}
+                    </span>
+                  `).join('')}
+                </div>
+              ` : ''}
             </div>
-          ` : ''}
-
-          <div class="mt-1 flex items-center gap-1.5 flex-wrap">
-            ${hasNote ? `
-              <button type="button" onclick="window.KasirApp.openItemNoteModal('${item.lineId}')" 
-                data-tooltip="Ubah catatan"
-                class="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded-lg border border-amber-200 transition text-left cursor-pointer shadow-2xs">
-                <span class="material-symbols-rounded text-sm text-amber-700">edit_note</span>
-                <span class="truncate max-w-[140px] sm:max-w-[200px]">${escapeHtml(item.note)}</span>
-              </button>
-            ` : `
-              <button type="button" onclick="window.KasirApp.openItemNoteModal('${item.lineId}')"
-                data-tooltip="Tambah catatan"
-                class="inline-flex items-center gap-1 text-[10.5px] font-bold text-stone-500 hover:text-amber-900 bg-stone-50 hover:bg-amber-50 px-2 py-0.5 rounded-lg border border-stone-200 hover:border-amber-300 transition cursor-pointer">
-                <span class="material-symbols-rounded text-sm text-amber-600">note_add</span>
-                <span>Catatan / Add-on</span>
-              </button>
-            `}
           </div>
-        </div>
 
-        <div class="flex items-center gap-1 shrink-0 mt-0.5">
-          <button type="button" onclick="window.KasirApp.openItemNoteModal('${item.lineId}')"
-            class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg ${hasNote || hasAddOns ? 'bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 ring-1 ring-amber-400/40' : 'bg-stone-100 hover:bg-amber-50 hover:text-amber-700 text-stone-500 border border-stone-200'} flex items-center justify-center touch-target-large transition cursor-pointer active:scale-95 shadow-2xs"
-            data-tooltip="${hasNote ? `Catatan: ${escapeHtml(item.note)}` : 'Catatan & Add-on'}">
-            <span class="material-symbols-rounded text-base sm:text-lg ${hasNote || hasAddOns ? 'text-amber-700' : 'text-stone-500'}">edit_note</span>
-          </button>
-          <button data-repeat-target="${item.lineId}" data-repeat-delta="-1" onclick="window.KasirApp.updateCartQty('${item.lineId}', -1)" data-tooltip="Kurangi 1" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-800 font-black text-sm flex items-center justify-center touch-target-large transition cursor-pointer">-</button>
-          <button type="button" onclick="window.KasirApp.openQtyEditor('${item.lineId}')" data-tooltip="Ubah jumlah"
-            class="w-8 min-w-[2rem] h-7 sm:h-8 px-1 rounded-lg hover:bg-emerald-50 border border-transparent hover:border-emerald-300 text-center font-black text-xs sm:text-sm text-stone-800 hover:text-emerald-800 transition active:scale-95 cursor-pointer touch-target-large">${item.qty}</button>
-          <button data-repeat-target="${item.lineId}" data-repeat-delta="1" onclick="window.KasirApp.updateCartQty('${item.lineId}', 1)" data-tooltip="Tambah 1" class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm flex items-center justify-center touch-target-large shadow-sm transition cursor-pointer">+</button>
-        </div>
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" onclick="window.KasirApp.openItemNoteModal('${item.lineId}')"
+              class="min-h-[38px] px-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors cursor-pointer min-w-0 max-w-[56%] ${hasNote || hasAddOns ? 'bg-amber-50 text-amber-900 border-amber-300 hover:bg-amber-100' : 'bg-stone-50 text-stone-700 border-stone-200 hover:bg-stone-100'}">
+              <span class="material-symbols-rounded text-base shrink-0" aria-hidden="true">edit_note</span>
+              <span class="truncate">${hasNote ? escapeHtml(item.note) : 'Catatan'}</span>
+            </button>
+
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-repeat-target="${item.lineId}" data-repeat-delta="-1" onclick="window.KasirApp.updateCartQty('${item.lineId}', -1)" aria-label="Kurangi 1"
+                class="w-10 h-11 min-w-[40px] min-h-[44px] rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-900 font-bold text-base flex items-center justify-center transition-colors cursor-pointer">-</button>
+              <button type="button" onclick="window.KasirApp.openQtyEditor('${item.lineId}')" aria-label="Ubah jumlah"
+                class="w-10 h-11 min-w-[40px] min-h-[44px] px-1 rounded-xl hover:bg-emerald-50 border border-stone-200 text-center font-bold text-sm text-stone-900 tabular-nums transition-colors cursor-pointer">${item.qty}</button>
+              <button type="button" data-repeat-target="${item.lineId}" data-repeat-delta="1" onclick="window.KasirApp.updateCartQty('${item.lineId}', 1)" aria-label="Tambah 1"
+                class="w-10 h-11 min-w-[40px] min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-base flex items-center justify-center transition-colors cursor-pointer">+</button>
+            </div>
+          </div>
         </div>
       </div>
     `;
