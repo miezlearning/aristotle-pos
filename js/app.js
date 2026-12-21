@@ -365,7 +365,17 @@ export function updateStoreLicenseUI() {
 }
 
 export function copyStoreShareLink() {
-  const baseUrl = window.location.origin + window.location.pathname;
+  let baseUrl = window.location.origin + window.location.pathname;
+  if (
+    window.AndroidBridge ||
+    !baseUrl ||
+    baseUrl.startsWith('file:') ||
+    baseUrl.startsWith('null') ||
+    baseUrl.includes('/android_asset/') ||
+    window.location.hostname === 'appassets.androidplatform.net'
+  ) {
+    baseUrl = 'https://miezlearning.github.io/aristotle-pos/';
+  }
   let hostIp = '';
   if (window.AndroidBridge && typeof window.AndroidBridge.getLocalIpAddress === 'function') {
     try {
@@ -2412,8 +2422,9 @@ export function forceSyncCloud() {
 
 // ================= SERVICE WORKER REGISTRATION =================
 function registerSW() {
-  // Hanya daftarkan Service Worker jika didukung dan berjalan di protokol HTTP/HTTPS
-  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+  // Hanya daftarkan Service Worker jika didukung dan berjalan di protokol HTTP/HTTPS (bukan origin aset Android)
+  const isAndroidAssetOrigin = window.location.hostname === 'appassets.androidplatform.net' || Boolean(window.AndroidBridge);
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http') && !isAndroidAssetOrigin) {
     navigator.serviceWorker.register('./sw.js').then(reg => {
       // Selalu cek pembaruan sw.js seketika saat halaman dibuka
       reg.update().catch(() => {});

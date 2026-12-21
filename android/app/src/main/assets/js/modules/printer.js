@@ -3542,7 +3542,11 @@ export async function copyKioskPrintingFlag() {
 }
 
 export async function copyWindowsShortcutSetupCommand() {
-  const baseUrl = (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin))
+  const isAndroidOrigin = typeof window !== 'undefined' && (
+    Boolean(window.AndroidBridge) ||
+    window.location?.hostname === 'appassets.androidplatform.net'
+  );
+  const baseUrl = (!isAndroidOrigin && typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin))
     ? `${window.location.origin}${window.location.pathname}`
     : 'https://miezlearning.github.io/aristotle-pos/';
   const safeUrl = String(baseUrl).replace(/'/g, '');
@@ -5317,6 +5321,9 @@ async function tryPrintViaLocalLan(bytes, overrideIp = null) {
     } catch (err) {
       console.log('Native LAN print note:', err.message);
     }
+    if (window.location?.protocol === 'https:') {
+      return false;
+    }
   }
 
   // 2. Jalur Web Fetch Fallback
@@ -5379,6 +5386,9 @@ async function tryPrintViaLocalLan(bytes, overrideIp = null) {
       }
     } catch (err) {
       console.log('Native LAN drawer note:', err.message);
+    }
+    if (window.location?.protocol === 'https:') {
+      return false;
     }
   }
 
@@ -9137,6 +9147,9 @@ async function probeSingleHostIp(ip) {
       const isLive = window.AndroidBridge.probeLocalHost(ip, 8088, 250);
       if (isLive) return ip;
     } catch (_) {}
+    if (window.location?.protocol === 'https:') {
+      throw new Error('Unreachable: ' + ip);
+    }
   }
 
   // 2. Web Fetch Fallback
@@ -9362,9 +9375,9 @@ export function openHostQrPairingModal() {
     hostIp = '192.168.43.1';
   }
 
-  // Gunakan Canonical Production Web URL jika berjalan di APK (file:///android_asset/...)
+  // Gunakan Canonical Production Web URL jika berjalan di APK (file:// atau appassets.androidplatform.net)
   let baseUrl = window.location.origin + window.location.pathname;
-  if (!baseUrl || baseUrl.startsWith('file:') || baseUrl.startsWith('null') || baseUrl.includes('/android_asset/')) {
+  if (!baseUrl || baseUrl.startsWith('file:') || baseUrl.startsWith('null') || baseUrl.includes('/android_asset/') || window.location.hostname === 'appassets.androidplatform.net') {
     baseUrl = 'https://miezlearning.github.io/aristotle-pos/';
   }
 
