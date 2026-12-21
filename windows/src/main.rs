@@ -28,7 +28,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 use wry::{WebContext, WebViewBuilder};
 
 const APP_VERSION_NAME: &str = env!("CARGO_PKG_VERSION");
-const APP_VERSION_CODE: i32 = 175;
+const APP_VERSION_CODE: i32 = 176;
 const PRODUCTION_URL: &str = "https://miezlearning.github.io/aristotle-pos/";
 
 enum UserEvent {

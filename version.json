@@ -1,17 +1,17 @@
 {
-  "versionCode": 175,
-  "versionName": "1.2.126",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.126/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 176,
+  "versionName": "1.2.127",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.127/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Rapikan modal Pembayaran & tombol Uang Pas dengan state aktif tegas, ringkasan kembalian 4 status, kontras WCAG AA, dan tooltip rapi",
-    "Perbaiki kontras dialog konfirmasi (tombol putih di hijau/merah) dan perbaiki bug pindah Kasir Utama manual serta sinkronisasi printer realtime",
-    "Sederhanakan UI Printer & Struk: ganti Printer Lokal menjadi Printer di PC/HP Ini di paling atas, kartu 3 baris jelas, dan hilangkan informasi duplikat"
+    "Perketat keamanan Android APK terhadap deteksi false-positive Play Protect: migrasi WebView ke origin HTTPS resmi (WebViewAssetLoader) tanpa flag akses file:// berbahaya",
+    "Ganti izin cleartext global dengan network_security_config HTTPS-only serta komunikasi LAN printer port 8088 khusus IP privat via raw socket",
+    "Tingkatkan target SDK Android ke API 35 (Android 15) dengan dukungan edge-to-edge WindowInsets dan migrasi satu kali data toko (localStorage) otomatis"
   ],
-  "releaseDate": "2026-12-20"
+  "releaseDate": "2026-12-21"
 }
