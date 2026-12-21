@@ -1,17 +1,17 @@
 {
-  "versionCode": 177,
-  "versionName": "1.2.128",
-  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS.apk",
-  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Windows.exe",
-  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Windows.msi",
-  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Setup.exe",
-  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Windows-x86.exe",
-  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Windows-x86.msi",
-  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.128/Aristotle-POS-Setup-x86.exe",
+  "versionCode": 178,
+  "versionName": "1.2.129",
+  "apkUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS.apk",
+  "windowsUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Windows.exe",
+  "windowsMsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Windows.msi",
+  "windowsSetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Setup.exe",
+  "windowsX86Url": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Windows-x86.exe",
+  "windowsX86MsiUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Windows-x86.msi",
+  "windowsX86SetupUrl": "https://github.com/miezlearning/aristotle-pos/releases/download/v1.2.129/Aristotle-POS-Setup-x86.exe",
   "changelog": [
-    "Perketat logika fungsi printer (Struk, Dapur, Laci) dan status Dijeda di semua jalur cetak (Android, Windows, Browser, dan multi-device relay)",
-    "Pindahkan saklar Cetak Otomatis saat Transaksi ke Tab Printer & Jaringan dengan simpan instan otomatis serta peringatan 1 baris bila fungsi printer belum aktif",
-    "Perbaiki bug sinyal buka laci kasir ganda saat hanya cetak tiket dapur otomatis yang aktif"
+    "Perbarui tampilan katalog Kasir ramah lansia: filter kategori di atas, tombol tambah/kurang 44px, catatan 1 baris, dan keranjang penuh tanpa terpotong",
+    "Susun ulang Kelola Menu agar Daftar Menu langsung terlihat di atas dengan tombol teks jelas (Tersedia/Habis/Ubah) serta Reset Menu aman di menu lipat",
+    "Perjelas label navigasi samping dan bawah (termasuk ikon utilitas), perbaiki tampilan tablet 2 kolom, dan dukung tombol Escape untuk tutup modal catatan/qty/antrean"
   ],
-  "releaseDate": "2026-12-21"
+  "releaseDate": "2026-12-22"
 }
