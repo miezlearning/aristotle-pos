@@ -1035,42 +1035,31 @@ export async function completeTransaction() {
       console.warn('Notification trigger note:', e);
     }
 
-    // 1. Auto-Print Struk Kasir / Tiket Dapur & Buka Laci Kasir (Smart Guard: dukung lokal & relay Utama/Sekunder)
+    // 1. Auto-Print Struk / Tiket Dapur & Buka Laci Kasir (hanya jalan jika saklar otomatis ON & ada printer aktif dengan fungsi tersebut)
     const printerCfg = state.printerConfig || {};
     const isCash = !isQris;
-    const shouldKick = Boolean(printerCfg.autoKickDrawer !== false && isCash);
-    const hasPrinterReady = hasAnyPrintableTarget();
+    const canAutoReceipt = Boolean(printerCfg.autoPrint) && hasAnyPrintableTarget('receipt');
+    const canAutoKitchen = Boolean(printerCfg.autoPrintKitchen) && hasAnyPrintableTarget('kitchen');
+    const canAutoDrawer = Boolean(printerCfg.autoKickDrawer !== false && isCash) && hasAnyPrintableTarget('drawer');
 
-    if (hasPrinterReady) {
-      if (printerCfg.autoPrintKitchen && printerCfg.autoPrint) {
-        scheduleAutoPrintTask(async () => {
-          await printKitchenTicket(newTx, false);
-          printReceipt(newTx, shouldKick);
-        }, 0);
-      } else if (printerCfg.autoPrintKitchen) {
-        scheduleAutoPrintTask(async () => {
-          await printKitchenTicket(newTx, shouldKick);
-          if (shouldKick) {
-            kickCashDrawer();
-          }
-        }, 0);
-      } else if (printerCfg.autoPrint) {
-        scheduleAutoPrintTask(() => {
-          printReceipt(newTx, shouldKick);
-        }, 0);
-      } else if (shouldKick) {
-        scheduleAutoPrintTask(() => {
-          kickCashDrawer();
-        }, 0);
-      }
-    } else {
-      // Perangkat HP tanpa printer aktif: Lewati pencetakan agar tidak memicu Print Spooler Android
-      if (shouldKick) {
-        scheduleAutoPrintTask(() => kickCashDrawer(), 0);
-      }
-      if (printerCfg.autoPrint || printerCfg.autoPrintKitchen) {
-        console.log('Cetak otomatis dilewati: printer belum terhubung di perangkat HP ini.');
-      }
+    if (canAutoKitchen && canAutoReceipt) {
+      scheduleAutoPrintTask(async () => {
+        await printKitchenTicket(newTx, false, null, { silent: true });
+        await printReceipt(newTx, canAutoDrawer, null, null, { silent: true });
+      }, 0);
+    } else if (canAutoKitchen) {
+      scheduleAutoPrintTask(async () => {
+        // Kirim sinyal laci satu kali saja (tidak ganda)
+        await printKitchenTicket(newTx, canAutoDrawer, null, { silent: true });
+      }, 0);
+    } else if (canAutoReceipt) {
+      scheduleAutoPrintTask(() => {
+        printReceipt(newTx, canAutoDrawer, null, null, { silent: true });
+      }, 0);
+    } else if (canAutoDrawer) {
+      scheduleAutoPrintTask(() => {
+        kickCashDrawer(false, { silent: true });
+      }, 0);
     }
 
     if (state.orderQueues.length > 1) {
