@@ -3336,6 +3336,7 @@ const KasirApp = {
   printShiftZReport: printer.printShiftZReport,
   cancelActivePrint: printer.cancelActivePrint,
   kickCashDrawer: printer.kickCashDrawer,
+  saveDrawerPulseMode: printer.saveDrawerPulseMode,
   testDrawerPulseSequence: printer.testDrawerPulseSequence,
   checkDrawerLinkStatus: printer.checkDrawerLinkStatus,
   isLocalPrinterReady: printer.isLocalPrinterReady,

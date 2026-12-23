@@ -454,9 +454,10 @@ async function sendBytesToPrinterEntry(entry, bytes) {
 
 // Kipas berurutan ke semua printer berperan (BT bergantian / Windows spooler).
 async function fanOutBytesToEntries(entries, bytes, sessionId = null) {
+  const androidTransports = ['bluetooth', 'usb', 'serial', 'webusb'];
   const targets = (entries || []).filter(t => t && t.address && (
     (t.transport === 'winspool' && window.WindowsBridge)
-    || (t.transport === 'bluetooth' && window.AndroidBridge)
+    || (androidTransports.includes(t.transport) && window.AndroidBridge)
   ));
   let okCount = 0;
   const failed = [];
@@ -471,11 +472,15 @@ async function fanOutBytesToEntries(entries, bytes, sessionId = null) {
   return { okCount, total: targets.length, failed };
 }
 
-async function fanOutKickToDrawer() {
+async function fanOutKickToDrawer(pulseMode = null) {
   const targets = getPrintersByRole('drawer');
   if (targets.length === 0) return { okCount: 0, total: 0, failed: [] };
   let bytes = null;
-  try { bytes = buildOpenDrawerBytes(); } catch (_) { return { okCount: 0, total: targets.length, failed: targets.map(t => t.name || t.address) }; }
+  try {
+    bytes = buildOpenDrawerBytes(pulseMode, { standalone: true });
+  } catch (_) {
+    return { okCount: 0, total: targets.length, failed: targets.map(t => t.name || t.address) };
+  }
   return await fanOutBytesToEntries(targets, bytes);
 }
 
@@ -1547,38 +1552,75 @@ function appendEscPosFeedAndDrawer(commands, cfg, kickDrawer = false, cut80mm = 
 
 /**
  * Mode sinyal pembuka laci (disimpan di printerConfig.drawerPulseMode).
- * Dipangkas ke pulsa ESC p standar cepat (tanpa DLE DC4 800ms / BEL) agar tidak
- * menimbulkan jeda berdetik-detik di printer thermal Bluetooth/USB portabel.
+ * Mendukung 'auto', 'pin2', 'pin5', 'panjang', dan 'kompatibel' (DLE DC4 / BEL).
  */
+const VALID_DRAWER_PULSE_MODES = ['auto', 'pin2', 'pin5', 'panjang', 'kompatibel'];
+
 export function getDrawerPulseMode() {
   try {
     const sel = document.getElementById('printerDrawerPulseSelect');
     const modal = document.getElementById('printerConfigModal');
-    if (sel && modal && !modal.classList.contains('hidden') && sel.value) return sel.value;
+    if (sel && modal && !modal.classList.contains('hidden') && VALID_DRAWER_PULSE_MODES.includes(sel.value)) {
+      return sel.value;
+    }
   } catch (_) {}
   const saved = state.printerConfig?.drawerPulseMode;
-  return (saved === 'pin2' || saved === 'pin5' || saved === 'panjang') ? saved : 'auto';
+  return VALID_DRAWER_PULSE_MODES.includes(saved) ? saved : 'auto';
+}
+
+export function saveDrawerPulseMode(mode) {
+  const clean = VALID_DRAWER_PULSE_MODES.includes(mode) ? mode : 'auto';
+  savePrinterConfig({ drawerPulseMode: clean });
+  try { syncSavePrinterConfig(state.printerConfig); } catch (_) {}
+  const sel = document.getElementById('printerDrawerPulseSelect');
+  if (sel) {
+    sel.value = clean;
+    try { syncCustomSelect(sel); } catch (_) {}
+  }
+  const labels = {
+    auto: 'Otomatis',
+    pin2: 'Pin 2',
+    pin5: 'Pin 5',
+    panjang: 'Sinyal kuat',
+    kompatibel: 'Kompatibel (DLE DC4 / BEL)'
+  };
+  showToast(`Sinyal pembuka laci disimpan: ${labels[clean] || clean}.`, 'info', 2000);
+  return clean;
 }
 
 /**
- * Perintah ESC/POS murni untuk membuka laci kasir (Cash Drawer Kick)
- * Mengirim pulsa solenoid elektrik standar RJ11 Pin 2 / Pin 5 tanpa jeda panjang.
+ * Perintah ESC/POS murni untuk membuka laci kasir (Cash Drawer Kick).
+ * Jika options.standalone = true, diawali ESC @ agar parser printer bersih tanpa feed kertas.
  */
-export function buildOpenDrawerBytes(mode = null) {
-  const m = mode || getDrawerPulseMode();
-  const PIN2 = [0x1B, 0x70, 0x00, 0x19, 0x32];       // ESC p pin2: on 50ms, off 100ms
-  const PIN5 = [0x1B, 0x70, 0x01, 0x19, 0x32];       // ESC p pin5: on 50ms, off 100ms
-  const PIN2_LONG = [0x1B, 0x70, 0x00, 0x32, 0x4B];  // ESC p pin2: on 100ms, off 150ms (laci berat)
-  const PIN5_LONG = [0x1B, 0x70, 0x01, 0x32, 0x4B];  // ESC p pin5: on 100ms, off 150ms (laci berat)
-  if (m === 'pin2') return new Uint8Array(PIN2);
-  if (m === 'pin5') return new Uint8Array(PIN5);
-  if (m === 'panjang') return new Uint8Array([...PIN2_LONG, ...PIN5_LONG]);
-  return new Uint8Array([...PIN2, ...PIN5]);
+export function buildOpenDrawerBytes(mode = null, options = null) {
+  const m = VALID_DRAWER_PULSE_MODES.includes(mode) ? mode : getDrawerPulseMode();
+  const ESC_INIT = [0x1B, 0x40];
+  const PIN2 = [0x1B, 0x70, 0x00, 0x32, 0x7D];       // ESC p pin2: on 100ms, off 250ms
+  const PIN5 = [0x1B, 0x70, 0x01, 0x32, 0x7D];       // ESC p pin5: on 100ms, off 250ms
+  const PIN2_LONG = [0x1B, 0x70, 0x00, 0x64, 0xFA];  // ESC p pin2: on 200ms, off 500ms (laci berat)
+  const PIN5_LONG = [0x1B, 0x70, 0x01, 0x64, 0xFA];  // ESC p pin5: on 200ms, off 500ms (laci berat)
+  const ALT_COMPAT = [
+    0x1B, 0x70, 0x30, 0x32, 0xFA,                    // ESC p ASCII '0'
+    0x1B, 0x70, 0x31, 0x32, 0xFA,                    // ESC p ASCII '1'
+    0x10, 0x14, 0x01, 0x00, 0x04,                    // DLE DC4 real-time pin2 (400ms)
+    0x10, 0x14, 0x01, 0x01, 0x04,                    // DLE DC4 real-time pin5 (400ms)
+    0x07                                             // BEL
+  ];
+  let payload;
+  if (m === 'pin2') payload = [...PIN2];
+  else if (m === 'pin5') payload = [...PIN5];
+  else if (m === 'panjang') payload = [...PIN2_LONG, ...PIN5_LONG];
+  else if (m === 'kompatibel') payload = [...PIN2_LONG, ...PIN5_LONG, ...ALT_COMPAT];
+  else payload = [...PIN2, ...PIN5];
+  if (options?.standalone) {
+    return new Uint8Array([...ESC_INIT, ...payload]);
+  }
+  return new Uint8Array(payload);
 }
 
 /**
  * Status laci yang jujur (ditulis polos, tanpa bunga):
- * - Printer: hasil cek koneksi saat ini + jam periksa.
+ * - Printer: hasil cek koneksi saat ini + peran/jeda/jaringan.
  * - Laci: kabel laci tidak punya sensor, jadi yang dilaporkan adalah HASIL
  *   TES FISIK terakhir (jawaban pengguna), bukan tebakan aplikasi.
  */
@@ -1596,17 +1638,47 @@ export function renderDrawerStatus() {
   try {
     const printerEl = document.getElementById('drawerPrinterState');
     if (printerEl) {
+      const localList = getPrinterList();
       const drawerTargets = getPrintersByRole('drawer');
-      const pool = (drawerTargets.length > 0 ? drawerTargets : getPrinterList())
-        .filter(p => p && p.enabled && p.address);
+      const pool = drawerTargets.filter(p => p && p.enabled && p.address);
       const names = pool.map(p => p.name || 'Printer').filter(Boolean).slice(0, 2).join(', ');
-      const ok = isLocalPrinterReady();
-      if (pool.length === 0) {
-        printerEl.innerText = 'Belum ada printer';
-        printerEl.className = 'text-stone-500';
-      } else if (ok) {
+      const topo = getStorePrinterTopology();
+      const remoteDrawerNodes = [];
+      if (topo.primary && !topo.primary.isSelf && topo.primary.online && topo.primary.canPrint && nodeSupportsRole(topo.primary, 'drawer')) {
+        remoteDrawerNodes.push(topo.primary);
+      }
+      if (Array.isArray(topo.activeSecondaries)) {
+        for (const n of topo.activeSecondaries) {
+          if (n && !n.isSelf && nodeSupportsRole(n, 'drawer')) remoteDrawerNodes.push(n);
+        }
+      }
+      const remoteNames = remoteDrawerNodes.map(n => n.printerName || n.deviceName || 'Printer').filter(Boolean).slice(0, 2).join(', ');
+
+      if (localList.length > 0 && isLocalPrinterPaused()) {
+        printerEl.innerText = 'Dijeda di perangkat ini';
+        printerEl.className = 'text-amber-800';
+      } else if (localList.length > 0 && drawerTargets.length === 0) {
+        if (remoteDrawerNodes.length > 0) {
+          printerEl.innerText = `Terhubung lewat jaringan${remoteNames ? ` (${remoteNames})` : ''}`;
+          printerEl.className = 'text-emerald-700';
+        } else {
+          printerEl.innerText = 'Fungsi Laci nonaktif di printer lokal';
+          printerEl.className = 'text-amber-800';
+        }
+      } else if (pool.length > 0 && isLocalPrinterReady('drawer')) {
         printerEl.innerText = `Terhubung${names ? ` (${names})` : ''}`;
         printerEl.className = 'text-emerald-700';
+      } else if (remoteDrawerNodes.length > 0) {
+        printerEl.innerText = `Terhubung lewat jaringan${remoteNames ? ` (${remoteNames})` : ''}`;
+        printerEl.className = 'text-emerald-700';
+      } else if (pool.length === 0) {
+        if (localList.length === 0 && isLocalPrinterReady('drawer')) {
+          printerEl.innerText = 'Terhubung';
+          printerEl.className = 'text-emerald-700';
+        } else {
+          printerEl.innerText = 'Belum ada printer';
+          printerEl.className = 'text-stone-500';
+        }
       } else {
         const lastGood = lastGoodPrintText(pool);
         printerEl.innerText = lastGood
@@ -4451,7 +4523,7 @@ export function hasAnyPrintableTarget(roleFilter = null) {
 /**
  * Eksekusi Langsung Buka Laci Kasir secara lokal (hardware direct)
  */
-export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
+export async function executeDirectLocalKickDrawer({ silent = false, pulseMode = null } = {}) {
   const configuredList = getPrinterList();
   if (configuredList.length > 0 && getPrintersByRole('drawer').length === 0) {
     if (!silent) {
@@ -4465,33 +4537,37 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
     }
     return false;
   }
+  const bytes = buildOpenDrawerBytes(pulseMode, { standalone: true });
+
   // 0. Jalur Utama APK Native: kirim byte mode-terpilih lewat jalur cetak umum
-  // (satu pintu keluar untuk semua mode pulsa — tidak lagi tergantung isi
-  // hardcoded kickDrawer() native). Fallback ke kickDrawer() bila tidak ada.
+  // (satu pintu keluar untuk semua mode pulsa). Fallback ke kickDrawer() bila tidak ada.
   if (window.AndroidBridge) {
-    // Multi-printer: kick ke printer berperan 'drawer'. Kosong = jalur tunggal lama.
+    // Multi-printer: kick ke printer berperan 'drawer' (Bluetooth & USB OTG).
     const drawerTargets = getPrintersByRole('drawer');
     if (drawerTargets.length > 0) {
-      const res = await fanOutKickToDrawer();
+      const res = await fanOutKickToDrawer(pulseMode);
       if (res.okCount > 0) {
-        showToast(res.total > 1 ? `Sinyal terkirim ke ${res.okCount} laci. Cek laci.` : 'Sinyal terkirim. Cek laci.', 'success');
+        if (!silent) showToast(res.total > 1 ? `Sinyal terkirim ke ${res.okCount} laci. Cek laci.` : 'Sinyal terkirim. Cek laci.', 'success');
         return true;
       }
-      showToast('Gagal membuka laci: printer laci tidak merespons.', 'warning', 4000);
-      return false;
+      if (res.total > 0) {
+        const errMsg = lastNativeBluetoothError || 'Printer laci tidak merespons.';
+        if (!silent) showToast('Gagal membuka laci: ' + errMsg, 'warning', 4000);
+        return false;
+      }
     }
     try {
       const hasPrintPath = (typeof window.AndroidBridge.printBluetoothAsync === 'function')
         || (typeof window.AndroidBridge.printBluetooth === 'function');
       if (hasPrintPath) {
-        const ok = await sendNativeBluetoothDataAsync(buildOpenDrawerBytes());
+        const ok = await sendNativeBluetoothDataAsync(bytes);
         recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
         if (ok) {
-          showToast('Sinyal terkirim. Cek laci.', 'success');
+          if (!silent) showToast('Sinyal terkirim. Cek laci.', 'success');
           return true;
         }
         const errMsg = lastNativeBluetoothError || 'Printer Bluetooth tidak merespons.';
-        showToast('Gagal membuka laci: ' + errMsg + ' Coba Tes Buka Laci di Pengaturan Printer.', 'warning', 4000);
+        if (!silent) showToast('Gagal membuka laci: ' + errMsg + ' Coba Tes Buka Laci di Pengaturan Printer.', 'warning', 4000);
         return false;
       }
     } catch (e) {
@@ -4501,13 +4577,13 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
       const ok = await sendNativeKickDrawerAsync();
       recordPrintResult(state.printerConfig?.bluetoothAddress, ok);
       if (ok) {
-        showToast('Sinyal terkirim. Cek laci.', 'success');
+        if (!silent) showToast('Sinyal terkirim. Cek laci.', 'success');
         return true;
       } else {
         const errMsg = lastNativeKickDrawerError || 'Printer Bluetooth tidak merespons.';
-        showToast('Gagal membuka laci: ' + errMsg, 'warning', 3500);
+        if (!silent) showToast('Gagal membuka laci: ' + errMsg, 'warning', 3500);
 
-        if (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer')) {
+        if (!silent && (errMsg.toLowerCase().includes('belum dipilih') || errMsg.toLowerCase().includes('belum ada printer'))) {
           setTimeout(() => {
             connectBluetoothPrinter();
           }, 600);
@@ -4516,27 +4592,33 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
       }
     } catch (e) {
       console.warn('Native Android kick error:', e);
-      showToast('Gagal membuka laci: ' + (e.message || 'Kesalahan sistem'), 'warning', 3500);
+      if (!silent) showToast('Gagal membuka laci: ' + (e.message || 'Kesalahan sistem'), 'warning', 3500);
       return false;
     }
   }
 
   if (window.WindowsBridge) {
-    const winDrawerTargets = getPrintersByRole('drawer').filter(p => p.transport === 'winspool');
+    const allDrawerTargets = getPrintersByRole('drawer');
+    const winDrawerTargets = allDrawerTargets.filter(p => p.transport === 'winspool');
+    const hasOtherDrawerTargets = allDrawerTargets.some(p => p.transport !== 'winspool');
     if (winDrawerTargets.length > 0) {
-      const res = await fanOutBytesToEntries(winDrawerTargets, buildOpenDrawerBytes());
+      const res = await fanOutBytesToEntries(winDrawerTargets, bytes);
       if (res.okCount > 0) {
-        showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
+        if (!silent) showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
         return true;
+      }
+      if (!hasOtherDrawerTargets) {
+        if (!silent) showToast('Gagal membuka laci: ' + (lastNativeBluetoothError || 'Printer Windows tidak merespons.'), 'warning', 3500);
+        return false;
       }
     }
-    if (resolveDesktopPrintMethod(state.printerConfig?.printMethod) === 'winspool') {
-      const ok = await sendNativeWindowsRawDataAsync(buildOpenDrawerBytes());
+    if (configuredList.length === 0 && resolveDesktopPrintMethod(state.printerConfig?.printMethod) === 'winspool') {
+      const ok = await sendNativeWindowsRawDataAsync(bytes);
       if (ok) {
-        showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
+        if (!silent) showToast('Sinyal buka laci terkirim. Cek laci.', 'success');
         return true;
       }
-      showToast('Gagal membuka laci: ' + (lastNativeBluetoothError || 'Printer Windows tidak merespons.'), 'warning', 3500);
+      if (!silent) showToast('Gagal membuka laci: ' + (lastNativeBluetoothError || 'Printer Windows tidak merespons.'), 'warning', 3500);
       return false;
     }
   }
@@ -4548,7 +4630,6 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
   // 1. Mode RawBT (Khusus browser eksternal yang diinstal RawBT)
   if (method === 'rawbt') {
     try {
-      const bytes = buildOpenDrawerBytes();
       let binary = '';
       for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
       const b64 = window.btoa(binary);
@@ -4559,10 +4640,11 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
       document.body.appendChild(link);
       link.click();
       setTimeout(() => { try { link.remove(); } catch (_) {} }, 500);
-      showToast('Sinyal terkirim (RawBT). Cek laci.', 'success');
+      if (!silent) showToast('Sinyal terkirim (RawBT). Cek laci.', 'success');
       return true;
     } catch (e) {
       console.warn('RawBT kick error:', e);
+      if (!silent) showToast('Gagal membuka laci via RawBT: ' + (e.message || 'Kesalahan sistem'), 'warning', 3500);
       return false;
     }
   }
@@ -4570,23 +4652,25 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
   // 2. Mode USB (WebUSB / USB Serial)
   if (method === 'webusb') {
     try {
-      const bytes = buildOpenDrawerBytes();
       await sendWebUsbData(bytes);
-      showToast('Sinyal terkirim (WebUSB). Cek laci.', 'success');
+      if (!silent) showToast('Sinyal terkirim (WebUSB). Cek laci.', 'success');
       return true;
     } catch (e) {
       console.warn('WebUSB kick error:', e);
+      lastNativeBluetoothError = e.message || 'Gagal kirim sinyal ke WebUSB.';
+      if (!silent) showToast('Gagal membuka laci (WebUSB): ' + lastNativeBluetoothError, 'warning', 3500);
       return false;
     }
   }
   if (method === 'serial') {
     try {
-      const bytes = buildOpenDrawerBytes();
       await sendSerialData(bytes);
-      showToast('Sinyal terkirim (USB). Cek laci.', 'success');
+      if (!silent) showToast('Sinyal terkirim (USB). Cek laci.', 'success');
       return true;
     } catch (e) {
       console.warn('Serial kick error:', e);
+      lastNativeBluetoothError = e.message || 'Gagal kirim sinyal ke port USB Serial.';
+      if (!silent) showToast('Gagal membuka laci (USB Serial): ' + lastNativeBluetoothError, 'warning', 3500);
       return false;
     }
   }
@@ -4595,15 +4679,25 @@ export async function executeDirectLocalKickDrawer({ silent = false } = {}) {
   if (method === 'bluetooth') {
     if (bluetoothCharacteristic) {
       try {
-        const bytes = buildOpenDrawerBytes();
         await sendBluetoothData(bytes);
-        showToast('Sinyal terkirim (Bluetooth). Cek laci.', 'success');
+        if (!silent) showToast('Sinyal terkirim (Bluetooth). Cek laci.', 'success');
         return true;
       } catch (e) {
         console.warn('Bluetooth kick error:', e);
+        lastNativeBluetoothError = e.message || 'Gagal kirim sinyal ke Bluetooth.';
+        if (!silent) showToast('Gagal membuka laci (Bluetooth): ' + lastNativeBluetoothError, 'warning', 3500);
         return false;
       }
     }
+    lastNativeBluetoothError = 'Printer Bluetooth browser belum tersambung.';
+    if (!silent) showToast(lastNativeBluetoothError, 'warning', 3500);
+    return false;
+  }
+
+  if (method === 'browser') {
+    lastNativeBluetoothError = 'Mode Dialog Browser tidak bisa mengirim sinyal langsung ke laci. Gunakan Aplikasi Windows (.exe), WebUSB, Serial COM, atau Bluetooth.';
+    if (!silent) showToast(lastNativeBluetoothError, 'warning', 4500);
+    return false;
   }
 
   return false;
@@ -5470,6 +5564,7 @@ let isPrinterActionBusy = false;
 
 export async function kickCashDrawer(directOnly = false, options = null) {
   const silent = Boolean(options?.silent);
+  const pulseMode = options?.pulseMode || null;
   if (!silent) playClick('cash');
 
   // Dulu: perintah hangus bila printer sibuk (cetak struk + tendang laci
@@ -5486,12 +5581,13 @@ export async function kickCashDrawer(directOnly = false, options = null) {
 
   try {
     if (directOnly) {
-      return await enqueueLocalHardwareTask(() => executeDirectLocalKickDrawer({ silent }));
+      return await enqueueLocalHardwareTask(() => executeDirectLocalKickDrawer({ silent, pulseMode }));
     }
     return await dispatchPrintOperation({
       type: 'drawer',
       explicitTarget: null,
-      silent
+      silent,
+      pulseMode
     });
   } finally {
     isPrinterActionBusy = false;
@@ -5515,67 +5611,120 @@ export function waitForPrinterIdle(timeoutMs = 3500) {
 }
 
 /**
- * Tes Laci 3 mode berurutan (Pin 2 → Pin 5 → Pulsa Panjang), masing-masing
- * diberi jeda agar pengguna sempat melihat laci fisik.
+ * Tes Laci 4 mode berurutan (Pin 2 → Pin 5 → Sinyal kuat → Kompatibel),
+ * mendukung printer lokal maupun jaringan multi-device, dengan deteksi gagal jujur.
  */
-export async function testDrawerPulseSequence() {
+export async function testDrawerPulseSequence(options = null) {
   playClick('pop');
   if (isPrinterActionBusy) {
     showToast('Tunggu printer selesai dulu.', 'warning', 2500);
     return false;
   }
-  if (!isLocalPrinterReady()) {
-    showToast('Tes hanya dari perangkat yang tersambung ke printer.', 'warning', 3000);
+
+  const topo = getStorePrinterTopology();
+  const pref = topo.selectedTarget || 'auto';
+  const candidates = resolvePrintTargetCandidates(pref, topo, 'drawer');
+  const localList = getPrinterList();
+
+  if (candidates.length === 0) {
+    if (localList.length > 0 && isLocalPrinterPaused()) {
+      showToast('Printer sedang dijeda. Aktifkan kembali printer untuk tes laci.', 'warning', 3500);
+    } else if (localList.length > 0 && getPrintersByRole('drawer').length === 0) {
+      showToast('Fungsi Laci sedang nonaktif di printer. Aktifkan centang Laci pada kartu printer dulu.', 'warning', 3500);
+    } else {
+      showToast('Belum ada printer aktif dengan fungsi Laci. Sambungkan printer dulu.', 'warning', 3500);
+    }
     return false;
   }
-  const sel = document.getElementById('printerDrawerPulseSelect');
+
+  const primaryTarget = candidates[0];
   const modal = document.getElementById('printerConfigModal');
-  const selLive = sel && modal && !modal.classList.contains('hidden');
+  const modalOpen = Boolean(modal && !modal.classList.contains('hidden'));
+  if (primaryTarget.isSelf && !window.AndroidBridge && !window.WindowsBridge) {
+    const modalMethod = document.getElementById('printerMethodSelect')?.value;
+    const cfg = state.printerConfig || {};
+    const method = (modalMethod && modalOpen ? modalMethod : cfg.printMethod) || 'browser';
+    if (method === 'browser') {
+      showToast('Mode Dialog Browser tidak bisa mengirim sinyal langsung ke laci. Gunakan Aplikasi Windows (.exe), WebUSB, Serial COM, atau Bluetooth.', 'warning', 4500);
+      return false;
+    }
+  }
+
+  const sel = document.getElementById('printerDrawerPulseSelect');
+  const selLive = Boolean(sel && modalOpen);
   const originalMode = selLive ? sel.value : null;
+  const stepDelayMs = Number.isFinite(options?.stepDelayMs) ? Math.max(0, options.stepDelayMs) : 1800;
 
   isPrinterActionBusy = true;
+  let sentCount = 0;
   try {
     const steps = [
-      ['pin2', 'Pin 2'],
-      ['pin5', 'Pin 5'],
-      ['panjang', 'Sinyal kuat']
+      ['pin2', 'Pin 2 (100ms)'],
+      ['pin5', 'Pin 5 (100ms)'],
+      ['panjang', 'Sinyal kuat (200ms)'],
+      ['kompatibel', 'Kompatibel (DLE DC4 / BEL)']
     ];
     for (let i = 0; i < steps.length; i++) {
-      if (selLive) sel.value = steps[i][0];
-      showToast(`Tes ${i + 1} dari 3 (${steps[i][1]}). Lihat laci.`, 'info', 2400);
+      const [stepMode, stepLabel] = steps[i];
+      if (selLive) {
+        sel.value = stepMode;
+        try { syncCustomSelect(sel); } catch (_) {}
+      }
+      showToast(`Tes ${i + 1} dari ${steps.length}: ${stepLabel}. Lihat laci.`, 'info', 2200);
+      let ok = false;
       try {
-        await executeDirectLocalKickDrawer();
+        if (primaryTarget.isSelf) {
+          ok = await enqueueLocalHardwareTask(() => executeDirectLocalKickDrawer({ silent: true, pulseMode: stepMode }));
+        } else {
+          ok = await dispatchPrintOperation({ type: 'drawer', pulseMode: stepMode, silent: true });
+        }
       } catch (e) {
         console.warn('Drawer pulse test note:', e);
+        ok = false;
       }
-      await new Promise(r => setTimeout(r, 2000));
+      if (ok) sentCount++;
+      if (!ok && i === 0) break;
+      if (stepDelayMs > 0) {
+        const waitMs = i === steps.length - 1 ? Math.min(stepDelayMs, 1200) : stepDelayMs;
+        await new Promise(r => setTimeout(r, waitMs));
+      }
     }
-    if (selLive && originalMode) sel.value = originalMode;
-    let opened = false;
-    try {
-      opened = await showConfirmDialog({
-        title: 'Apakah laci terbuka?',
-        message: 'Lihat laci fisik. Terbuka di salah satu dari 3 tes tadi?',
-        confirmText: 'Ya, Terbuka',
-        confirmType: 'success',
-        icon: 'lock_open'
-      });
-    } catch (_) {
-      opened = false;
-    }
-    try {
-      savePrinterConfig({ drawerLastTest: { at: new Date().toISOString(), opened: Boolean(opened) } });
-    } catch (_) {}
-    renderDrawerStatus();
-    showToast(
-      opened ? 'Tersimpan: laci terbuka. Pilih sinyalnya lalu Simpan.' : 'Tersimpan: laci tidak terbuka. Cek kabel dan daya, lalu tes lagi.',
-      opened ? 'success' : 'warning',
-      4000
-    );
-    return true;
   } finally {
+    if (selLive && originalMode !== null) {
+      sel.value = originalMode;
+      try { syncCustomSelect(sel); } catch (_) {}
+    }
     isPrinterActionBusy = false;
   }
+
+  if (sentCount === 0) {
+    const detail = lastNativeBluetoothError || lastNativeKickDrawerError || 'Printer tidak merespons.';
+    showToast(`Gagal mengirim sinyal tes laci: ${detail}`, 'warning', 4500);
+    return false;
+  }
+
+  let opened = false;
+  try {
+    opened = await showConfirmDialog({
+      title: 'Apakah laci terbuka?',
+      message: 'Lihat laci fisik. Jika terbuka di tes 3 pilih Sinyal kuat, atau di tes 4 pilih Kompatibel.',
+      confirmText: 'Ya, Terbuka',
+      confirmType: 'success',
+      icon: 'lock_open'
+    });
+  } catch (_) {
+    opened = false;
+  }
+  try {
+    savePrinterConfig({ drawerLastTest: { at: new Date().toISOString(), opened: Boolean(opened) } });
+  } catch (_) {}
+  renderDrawerStatus();
+  showToast(
+    opened ? 'Tersimpan: laci terbuka. Pilih sinyalnya lalu Simpan.' : 'Tersimpan: laci tidak terbuka. Cek kabel RJ11 dan daya printer, lalu tes lagi.',
+    opened ? 'success' : 'warning',
+    4000
+  );
+  return true;
 }
 
 /**
@@ -5686,7 +5835,7 @@ function getLocalHardwareTransportLabel() {
 /**
  * Dispatcher Terpadu Lintas Perangkat (Utama <-> Sekunder, USB <-> Bluetooth, Anti-Jeda & Anti-Duplikat)
  */
-async function dispatchPrintOperation({ type, tx = null, shiftSummary = null, kickDrawer = false, forceMethod = null, explicitTarget = null, silent = false }) {
+async function dispatchPrintOperation({ type, tx = null, shiftSummary = null, kickDrawer = false, forceMethod = null, explicitTarget = null, silent = false, pulseMode = null }) {
   const topo = getStorePrinterTopology();
   const pref = explicitTarget || topo.selectedTarget || 'auto';
   const roleFilter = type === 'shift_z' ? 'receipt' : type;
@@ -5792,7 +5941,7 @@ async function dispatchPrintOperation({ type, tx = null, shiftSummary = null, ki
       const ok = await enqueueLocalHardwareTask(async () => {
         if (type === 'receipt') return await executeDirectLocalPrintReceipt(tx, kickDrawer, forceMethod, { silent });
         if (type === 'kitchen') return await executeDirectLocalKitchenTicket(tx, kickDrawer, { silent });
-        if (type === 'drawer') return await executeDirectLocalKickDrawer({ silent });
+        if (type === 'drawer') return await executeDirectLocalKickDrawer({ silent, pulseMode });
         if (type === 'shift_z') return await executeDirectLocalShiftZReport(shiftSummary);
         return false;
       });
@@ -5857,6 +6006,7 @@ async function dispatchPrintOperation({ type, tx = null, shiftSummary = null, ki
         useLegacyPending: Boolean(node.isLegacyHost),
         ttlMs: 90000
       };
+      if (type === 'drawer' || pulseMode) jobPayload.pulseMode = pulseMode || null;
       if (tx) jobPayload.tx = tx;
       if (shiftSummary) jobPayload.shiftSummary = shiftSummary;
 
@@ -6055,7 +6205,7 @@ export function setupRemotePrintHostListener() {
           if (!ok) throw new Error(lastNativeBluetoothError || `Cetak tiket dapur gagal di ${getDeviceName()}.`);
           showToast(`Mencetak tiket dapur dari [${job.createdByName || 'Staf'}]`, 'info', 2800);
         } else if (job.type === 'drawer') {
-          const ok = await executeDirectLocalKickDrawer();
+          const ok = await executeDirectLocalKickDrawer({ pulseMode: job.pulseMode || null });
           if (!ok) throw new Error(lastNativeKickDrawerError || lastNativeBluetoothError || `Buka laci gagal di ${getDeviceName()}.`);
           showToast(`Buka laci (perintah [${job.createdByName || 'Staf'}])`, 'info', 2800);
         } else if (job.type === 'shift_z' && job.shiftSummary) {
@@ -6851,7 +7001,10 @@ export function openPrinterConfigModal() {
   if (autoPrintCheckbox) autoPrintCheckbox.checked = !!cfg.autoPrint;
   if (autoPrintKitchenCheckbox) autoPrintKitchenCheckbox.checked = !!cfg.autoPrintKitchen;
   if (autoKickCheckbox) autoKickCheckbox.checked = cfg.autoKickDrawer !== false;
-  if (drawerPulseSelect) drawerPulseSelect.value = cfg.drawerPulseMode || 'auto';
+  if (drawerPulseSelect) {
+    drawerPulseSelect.value = cfg.drawerPulseMode || 'auto';
+    try { syncCustomSelect(drawerPulseSelect); } catch (_) {}
+  }
   renderDrawerStatus();
   if (showLogoCheckbox) showLogoCheckbox.checked = cfg.showLogo !== false;
 

@@ -3527,12 +3527,13 @@ Kopi susu 7k"
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
                       <div>
                         <label for="printerDrawerPulseSelect" class="block text-xs font-medium text-stone-700 mb-1">Sinyal pembuka laci</label>
-                        <select id="printerDrawerPulseSelect"
+                        <select id="printerDrawerPulseSelect" onchange="KasirApp.saveDrawerPulseMode(this.value)"
                           class="w-full min-h-[40px] px-3 py-2 rounded-xl bg-stone-50 border border-stone-300 focus:border-emerald-700 font-semibold text-stone-900 text-xs outline-none transition-colors">
                           <option value="auto">Otomatis</option>
                           <option value="pin2">Pin 2</option>
                           <option value="pin5">Pin 5</option>
                           <option value="panjang">Sinyal kuat (laci berat)</option>
+                          <option value="kompatibel">Kompatibel (DLE DC4 / BEL)</option>
                         </select>
                       </div>
                       <button type="button" onclick="KasirApp.testDrawerPulseSequence()"
