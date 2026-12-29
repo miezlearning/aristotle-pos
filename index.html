@@ -1981,213 +1981,199 @@
     <div id="viewSuperAdmin" class="hidden flex-1 flex-col gap-3 max-w-6xl mx-auto w-full pb-20 px-3 sm:px-4">
 
       <!-- Header -->
-      <div class="bg-white p-3 sm:p-4 rounded-2xl border border-stone-200 flex flex-col gap-3">
-        <!-- Baris 1: Navigasi, Judul, & Aksi Sistem -->
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <button type="button" onclick="switchView('pos')"
-              class="h-9 w-9 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition active:scale-95 shrink-0"
-              data-tooltip="Kembali ke Kasir">
-              <span class="material-symbols-rounded text-lg">arrow_back</span>
-            </button>
-            <div class="flex items-center gap-2 min-w-0">
-              <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                <span class="material-symbols-rounded text-base sm:text-lg">shield_person</span>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <h2 class="text-sm sm:text-base font-black text-stone-900 leading-tight truncate">Super Admin</h2>
-                  <span class="hidden xs:inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-stone-100 text-stone-600 border border-stone-200">HQ</span>
-                </div>
-                <p class="text-[11px] text-stone-500 truncate hidden xs:block">Pantau & kelola semua toko</p>
-              </div>
+      <div class="bg-white p-3 sm:p-4 rounded-2xl border border-stone-200 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button type="button" onclick="switchView('pos')" aria-label="Kembali ke Kasir" data-tooltip="Kembali ke Kasir"
+            class="h-11 w-11 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 flex items-center justify-center transition active:scale-95 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-lg" aria-hidden="true">arrow_back</span>
+          </button>
+          <div class="hidden sm:flex w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 items-center justify-center shrink-0">
+            <span class="material-symbols-rounded text-xl" aria-hidden="true">shield_person</span>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h2 class="text-base font-black text-stone-900 leading-tight truncate">Super Admin</h2>
+              <span class="hidden sm:inline-block px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0">HQ</span>
             </div>
+            <p id="saSyncMeta" class="text-[11px] text-stone-500 leading-snug">Memuat data toko mitra...</p>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
-            <button type="button" onclick="KasirApp.renderSuperAdminDashboard()" id="saRefreshBtn"
-              class="h-9 w-9 sm:w-auto sm:px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-200 transition active:scale-95"
-              data-tooltip="Segarkan data">
-              <span class="material-symbols-rounded text-base">sync</span>
-              <span class="hidden sm:inline">Refresh</span>
-            </button>
-            <button type="button" onclick="KasirApp.logoutSuperAdmin()"
-              class="h-9 w-9 sm:w-auto sm:px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-200 transition active:scale-95"
-              data-tooltip="Kunci Admin">
-              <span class="material-symbols-rounded text-base">lock</span>
-              <span class="hidden sm:inline">Kunci</span>
-            </button>
-          </div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="KasirApp.renderSuperAdminDashboard()" id="saRefreshBtn" aria-label="Segarkan data toko" data-tooltip="Segarkan data"
+            class="h-11 min-w-[44px] px-2 sm:px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-200 transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-lg" aria-hidden="true">sync</span>
+            <span class="hidden sm:inline">Segarkan</span>
+          </button>
+          <button type="button" onclick="KasirApp.logoutSuperAdmin()" aria-label="Kunci akses Super Admin" data-tooltip="Kunci Admin"
+            class="h-11 min-w-[44px] px-2 sm:px-3 rounded-xl bg-stone-50 hover:bg-stone-100 text-stone-700 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-200 transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+            <span class="material-symbols-rounded text-lg" aria-hidden="true">lock</span>
+            <span class="hidden sm:inline">Kunci</span>
+          </button>
         </div>
       </div>
 
-      <!-- Segmented Super Admin Tabs: Toko Mitra vs Generator Lisensi -->
-      <div class="flex items-center gap-1.5 p-1.5 bg-stone-200/60 rounded-2xl border border-stone-200/90 shadow-2xs">
-        <button type="button" id="saTabStoresBtn" onclick="window.KasirApp.switchSuperAdminTab('stores')"
-          class="flex-1 py-2.5 px-3 rounded-xl bg-white text-stone-900 font-extrabold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-2 transition cursor-pointer">
-          <span class="material-symbols-rounded text-base sm:text-lg text-stone-700">storefront</span>
-          <span>Monitoring Toko Mitra</span>
+      <!-- Tab Navigasi Super Admin: Toko Mitra vs Generator Lisensi -->
+      <div class="flex items-center gap-1.5 p-1.5 bg-stone-200/60 rounded-2xl border border-stone-200/90" role="tablist" aria-label="Menu Super Admin">
+        <button type="button" id="saTabStoresBtn" role="tab" aria-selected="true" aria-controls="saStoresTabContent" onclick="window.KasirApp.switchSuperAdminTab('stores')"
+          class="flex-1 min-h-[44px] px-3 rounded-xl bg-white text-stone-900 font-extrabold text-xs sm:text-sm shadow-xs flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+          <span class="material-symbols-rounded hidden sm:inline text-base sm:text-lg text-emerald-700" aria-hidden="true">storefront</span>
+          <span>Toko Mitra</span>
+          <span id="saTabStoresCount" class="px-1.5 py-0.5 rounded-full bg-stone-100 text-stone-700 text-[10px] font-black tabular-nums">0</span>
         </button>
-        <button type="button" id="saTabLicensesBtn" onclick="window.KasirApp.switchSuperAdminTab('licenses')"
-          class="flex-1 py-2.5 px-3 rounded-xl text-stone-500 hover:text-stone-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition cursor-pointer">
-          <span class="material-symbols-rounded text-base sm:text-lg text-amber-500">vpn_key</span>
-          <span>Generator & Lisensi</span>
+        <button type="button" id="saTabLicensesBtn" role="tab" aria-selected="false" aria-controls="saLicensesTabContent" onclick="window.KasirApp.switchSuperAdminTab('licenses')"
+          class="flex-1 min-h-[44px] px-3 rounded-xl text-stone-600 hover:text-stone-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+          <span class="material-symbols-rounded hidden sm:inline text-base sm:text-lg text-emerald-700" aria-hidden="true">vpn_key</span>
+          <span class="sm:hidden">Lisensi</span>
+          <span class="hidden sm:inline">Generator &amp; Lisensi</span>
         </button>
       </div>
 
-      <!-- ==================== TAB CONTENT: MONITORING TOKO MITRA ==================== -->
-      <div id="saStoresTabContent" class="flex flex-col gap-3">
-        <!-- Baris Pencarian Toko & Tombol Tambah Mitra -->
-        <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-stone-200/90 flex items-center gap-2 shadow-2xs">
+      <!-- ==================== TAB CONTENT: TOKO MITRA ==================== -->
+      <div id="saStoresTabContent" class="flex flex-col gap-3" role="tabpanel" aria-labelledby="saTabStoresBtn">
+        <!-- Pencarian Toko & Tombol Tambah Mitra -->
+        <div class="bg-white p-3 rounded-2xl border border-stone-200 flex items-center gap-2">
           <div class="relative flex-1 min-w-0">
-            <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none">search</span>
-            <input type="text" id="superAdminSearchInput" placeholder="Cari nama toko, ID, owner..." oninput="KasirApp.handleSuperAdminSearch(event)"
-              class="w-full h-10 pl-9 pr-8 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900 outline-none focus:border-stone-900 focus:bg-white transition placeholder:text-stone-400">
-            <button type="button" id="saSearchClearBtn" onclick="KasirApp.clearSuperAdminSearch()"
-              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1">
-              <span class="material-symbols-rounded text-sm">close</span>
+            <label for="superAdminSearchInput" class="sr-only">Cari toko mitra</label>
+            <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none" aria-hidden="true">search</span>
+            <input type="text" id="superAdminSearchInput" placeholder="Cari nama toko, ID, atau owner..." oninput="KasirApp.handleSuperAdminSearch(event)"
+              autocomplete="off"
+              class="w-full h-11 pl-10 pr-12 rounded-xl bg-stone-50 border border-stone-200 text-xs sm:text-sm text-stone-900 focus:border-emerald-700 focus:bg-white focus:ring-2 focus:ring-emerald-700/15 transition placeholder:text-stone-400 outline-none">
+            <button type="button" id="saSearchClearBtn" onclick="KasirApp.clearSuperAdminSearch()" aria-label="Hapus pencarian"
+              class="hidden absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 text-stone-500 hover:text-stone-900 flex items-center justify-center rounded-xl transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+              <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
             </button>
           </div>
           <button type="button" onclick="KasirApp.openSuperAdminAddStoreModal()" id="saAddStoreBtn"
-            class="h-10 px-3.5 sm:px-4 rounded-xl bg-stone-900 hover:bg-black text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0 whitespace-nowrap cursor-pointer"
-            data-tooltip="Tambah Toko">
-            <span class="material-symbols-rounded text-base text-emerald-400">add_business</span>
-            <span class="hidden sm:inline">+ Tambah Mitra</span>
-            <span class="sm:hidden">+ Mitra</span>
+            class="h-11 w-11 sm:w-auto px-0 sm:px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-xs transition active:scale-95 shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2"
+            aria-label="Tambah toko mitra baru" data-tooltip="Tambah Mitra">
+            <span class="material-symbols-rounded text-lg sm:text-base" aria-hidden="true">add_business</span>
+            <span class="hidden sm:inline">Tambah Mitra</span>
           </button>
         </div>
 
-        <!-- Ringkasan KPI (Mobile-Optimized 2x2 Grid) -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
-        <!-- 1. Total Toko -->
-        <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-stone-200 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider truncate">Total Toko</span>
-            <div class="w-6 h-6 rounded-lg bg-stone-100 text-stone-600 flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-sm">storefront</span>
+        <!-- Ringkasan Agregat Semua Toko -->
+        <section aria-label="Ringkasan semua toko" class="bg-white rounded-2xl border border-stone-200 grid grid-cols-2 sm:grid-cols-4 overflow-hidden">
+          <div class="p-3 sm:p-4 border-b sm:border-b-0 border-r border-stone-100 min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 truncate">Total Toko</p>
+            <p id="saStatTotalStores" class="text-xl sm:text-2xl font-black text-stone-900 tabular-nums leading-tight mt-1">0</p>
+            <p class="text-[10.5px] font-medium text-stone-500 truncate mt-0.5"><span id="saActiveStoresCount" class="font-bold text-emerald-700">0</span> ramai hari ini</p>
+          </div>
+          <div class="p-3 sm:p-4 border-b sm:border-b-0 sm:border-r border-stone-100 min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 truncate">Omzet Hari Ini</p>
+            <p id="saStatTotalRevenue" class="text-lg sm:text-2xl font-black text-emerald-700 tabular-nums leading-tight mt-1 truncate">Rp 0</p>
+            <p class="text-[10.5px] font-medium text-stone-500 truncate mt-0.5">Gabungan semua toko</p>
+          </div>
+          <div class="p-3 sm:p-4 border-r border-stone-100 min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 truncate">Struk Hari Ini</p>
+            <p id="saStatTotalTx" class="text-xl sm:text-2xl font-black text-stone-900 tabular-nums leading-tight mt-1">0</p>
+            <p class="text-[10.5px] font-medium text-stone-500 truncate mt-0.5">Transaksi selesai</p>
+          </div>
+          <div class="p-3 sm:p-4 min-w-0">
+            <p class="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 truncate">Rata-rata Struk</p>
+            <p id="saStatAvgTxValue" class="text-lg sm:text-2xl font-black text-stone-900 tabular-nums leading-tight mt-1 truncate">Rp 0</p>
+            <p class="text-[10.5px] font-medium text-stone-500 truncate mt-0.5">Per transaksi</p>
+          </div>
+        </section>
+
+      <!-- Pilih Toko + Panel Kelola (Master-Detail) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+
+        <!-- Panel Kiri: Daftar Toko -->
+        <div id="saListPane" class="lg:col-span-5 flex flex-col gap-2.5 min-w-0">
+
+          <!-- Filter, Urutan, & Mode Tampilan -->
+          <div class="bg-white p-2.5 rounded-2xl border border-stone-200 flex flex-col gap-2">
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter daftar toko">
+              <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('all')" data-sa-filter="all" aria-pressed="true"
+                class="sa-filter-btn min-h-[44px] px-3 rounded-xl font-bold bg-emerald-700 text-white border border-emerald-700 text-xs transition whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+                Semua <span id="saFilterAllCount" class="tabular-nums">0</span>
+              </button>
+              <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('active_today')" data-sa-filter="active_today" aria-pressed="false"
+                class="sa-filter-btn min-h-[44px] px-3 rounded-xl font-bold bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 text-xs transition whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                Ramai hari ini <span id="saFilterActiveCount" class="tabular-nums">0</span>
+              </button>
+              <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('current_store')" data-sa-filter="current_store" aria-pressed="false"
+                class="sa-filter-btn min-h-[44px] px-3 rounded-xl font-bold bg-white hover:bg-stone-50 text-stone-700 border border-stone-200 text-xs transition whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                Toko dibuka
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="saSortSelect" class="sr-only">Urutkan daftar toko</label>
+              <select id="saSortSelect" data-no-custom="true" onchange="KasirApp.setSuperAdminSort(this.value)"
+                class="h-11 flex-1 min-w-0 px-3 rounded-xl bg-stone-50 border border-stone-200 font-bold text-stone-700 text-xs sm:text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 cursor-pointer">
+                <option value="revenue_desc">Omzet tertinggi</option>
+                <option value="tx_desc">Transaksi terbanyak</option>
+                <option value="name_asc">Nama A-Z</option>
+                <option value="id_asc">ID toko</option>
+              </select>
+
+              <div class="flex items-center p-0.5 bg-stone-100 rounded-xl border border-stone-200 shrink-0" role="group" aria-label="Mode tampilan daftar">
+                <button type="button" id="saViewModeGridBtn" onclick="KasirApp.setSuperAdminViewMode('grid')" aria-label="Tampilan daftar" aria-pressed="true" data-tooltip="Tampilan daftar"
+                  class="h-11 w-11 rounded-xl bg-white text-emerald-700 shadow-xs transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                  <span class="material-symbols-rounded text-lg block" aria-hidden="true">list_alt</span>
+                </button>
+                <button type="button" id="saViewModeTableBtn" onclick="KasirApp.setSuperAdminViewMode('table')" aria-label="Tampilan tabel" aria-pressed="false" data-tooltip="Tampilan tabel"
+                  class="h-11 w-11 rounded-xl text-stone-500 hover:text-stone-900 transition flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                  <span class="material-symbols-rounded text-lg block" aria-hidden="true">table_rows</span>
+                </button>
+              </div>
             </div>
           </div>
-          <p id="saStatTotalStores" class="text-xl sm:text-2xl font-black text-stone-900 tabular-nums my-1 leading-tight">0</p>
-          <p class="text-[10.5px] font-medium text-stone-400 truncate"><span id="saActiveStoresCount" class="font-bold text-stone-600">0</span> aktif hari ini</p>
-        </div>
 
-        <!-- 2. Omzet Hari Ini -->
-        <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-stone-200 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider truncate">Omzet Hari Ini</span>
-            <div class="w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-sm">payments</span>
+          <!-- Daftar Toko (Mode Daftar) -->
+          <div id="superAdminStoreList" class="flex flex-col gap-2" role="list" aria-label="Daftar toko mitra">
+            <!-- Dirender oleh superadmin.js -->
+          </div>
+
+          <!-- Daftar Toko (Mode Tabel) -->
+          <div id="superAdminStoreTableContainer" class="hidden bg-white rounded-2xl border border-stone-200 overflow-hidden">
+            <div class="overflow-x-auto custom-scroll">
+              <table class="w-full text-left border-collapse text-xs min-w-[1040px]">
+                <thead>
+                  <tr class="bg-stone-50 border-b border-stone-200 text-[10px] font-extrabold uppercase tracking-wider text-stone-500">
+                    <th class="py-3 px-4">Toko</th>
+                    <th class="py-3 px-3">Paket</th>
+                    <th class="py-3 px-3">PIN</th>
+                    <th class="py-3 px-3">WhatsApp</th>
+                    <th class="py-3 px-3 text-right">Omzet</th>
+                    <th class="py-3 px-3 text-center">Struk</th>
+                    <th class="py-3 px-3 text-center">Menu</th>
+                    <th class="py-3 px-4 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="superAdminStoreTableBody" class="divide-y divide-stone-100">
+                  <!-- Dirender oleh superadmin.js -->
+                </tbody>
+              </table>
             </div>
           </div>
-          <p id="saStatTotalRevenue" class="text-lg sm:text-2xl font-black text-stone-900 tabular-nums my-1 leading-tight truncate">Rp 0</p>
-          <p class="text-[10.5px] font-medium text-stone-400 truncate">Semua toko</p>
+
+        </div><!-- End saListPane -->
+
+        <!-- Backdrop Panel Detail (Mobile) -->
+        <div id="saDetailBackdrop" onclick="window.KasirApp.closeSuperAdminStoreDetail()" class="hidden fixed inset-0 z-[44] bg-black/50 lg:hidden" aria-hidden="true"></div>
+
+        <!-- Panel Kanan: Detail & Aksi Toko Terpilih -->
+        <div id="saStoreDetailPanel" role="region" aria-label="Detail toko terpilih"
+          class="hidden lg:flex lg:sticky lg:top-4 lg:col-span-7 flex-col bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-xs">
+          <!-- Dirender oleh superadmin.js -->
         </div>
 
-        <!-- 3. Transaksi -->
-        <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-stone-200 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider truncate">Transaksi</span>
-            <div class="w-6 h-6 rounded-lg bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-sm">receipt_long</span>
-            </div>
-          </div>
-          <p id="saStatTotalTx" class="text-xl sm:text-2xl font-black text-stone-900 tabular-nums my-1 leading-tight">0</p>
-          <p class="text-[10.5px] font-medium text-stone-400 truncate">Struk hari ini</p>
-        </div>
-
-        <!-- 4. Rata-rata Struk -->
-        <div class="bg-white p-3 sm:p-3.5 rounded-2xl border border-stone-200 flex flex-col justify-between shadow-xs">
-          <div class="flex items-center justify-between gap-1.5">
-            <span class="text-[11px] font-bold text-stone-500 uppercase tracking-wider truncate">Rata-rata Struk</span>
-            <div class="w-6 h-6 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
-              <span class="material-symbols-rounded text-sm">trending_up</span>
-            </div>
-          </div>
-          <p id="saStatAvgTxValue" class="text-lg sm:text-2xl font-black text-stone-900 tabular-nums my-1 leading-tight truncate">Rp 0</p>
-          <p class="text-[10.5px] font-medium text-stone-400 truncate">Per transaksi</p>
-        </div>
-      </div>
-
-      <!-- Filter & Urutan -->
-      <div class="bg-white p-2.5 sm:p-3 rounded-2xl border border-stone-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div class="flex items-center gap-1.5 overflow-x-auto">
-          <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('all')" data-sa-filter="all"
-            class="sa-filter-btn px-3 py-1.5 rounded-lg font-bold bg-stone-900 text-white text-xs transition whitespace-nowrap shrink-0">
-            Semua (<span id="saFilterAllCount">0</span>)
-          </button>
-          <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('active_today')" data-sa-filter="active_today"
-            class="sa-filter-btn px-3 py-1.5 rounded-lg font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs transition whitespace-nowrap shrink-0">
-            Ada omzet (<span id="saFilterActiveCount">0</span>)
-          </button>
-          <button type="button" onclick="KasirApp.setSuperAdminStatusFilter('current_store')" data-sa-filter="current_store"
-            class="sa-filter-btn px-3 py-1.5 rounded-lg font-medium bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs transition whitespace-nowrap shrink-0">
-            Toko ini
-          </button>
-        </div>
-
-        <div class="flex items-center justify-between sm:justify-end gap-2 border-t border-stone-100 pt-2.5 sm:border-0 sm:pt-0 shrink-0">
-          <select id="saSortSelect" onchange="KasirApp.setSuperAdminSort(this.value)"
-            class="h-8 px-2 rounded-lg bg-stone-50 border border-stone-200 font-medium text-stone-700 text-xs outline-none focus:border-stone-900 cursor-pointer max-w-[180px]">
-            <option value="revenue_desc">Omzet tertinggi</option>
-            <option value="tx_desc">Transaksi terbanyak</option>
-            <option value="name_asc">Nama A-Z</option>
-            <option value="id_asc">ID toko</option>
-          </select>
-
-          <div class="flex items-center p-0.5 bg-stone-100 rounded-lg border border-stone-200">
-            <button type="button" id="saViewModeGridBtn" onclick="KasirApp.setSuperAdminViewMode('grid')"
-              class="p-1.5 rounded-md bg-white text-stone-900 shadow-sm transition"
-              data-tooltip="Tampilan kartu">
-              <span class="material-symbols-rounded text-lg block">grid_view</span>
-            </button>
-            <button type="button" id="saViewModeTableBtn" onclick="KasirApp.setSuperAdminViewMode('table')"
-              class="p-1.5 rounded-md text-stone-400 hover:text-stone-700 transition"
-              data-tooltip="Tampilan tabel">
-              <span class="material-symbols-rounded text-lg block">table_rows</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Daftar Toko: Kartu -->
-      <div id="superAdminStoreList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3">
-        <!-- Injected via superadmin.js -->
-      </div>
-
-      <!-- Daftar Toko: Tabel -->
-      <div id="superAdminStoreTableContainer" class="hidden bg-white rounded-2xl border border-stone-200 overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse text-xs min-w-[720px]">
-            <thead>
-              <tr class="bg-stone-50 border-b border-stone-200 text-[11px] font-bold text-stone-500">
-                <th class="py-2.5 px-4">Toko</th>
-                <th class="py-2.5 px-3">ID</th>
-                <th class="py-2.5 px-3">PIN</th>
-                <th class="py-2.5 px-3">WA</th>
-                <th class="py-2.5 px-3 text-right">Omzet</th>
-                <th class="py-2.5 px-3 text-center">Struk</th>
-                <th class="py-2.5 px-3 text-center">Menu</th>
-                <th class="py-2.5 px-4 text-right"></th>
-              </tr>
-            </thead>
-            <tbody id="superAdminStoreTableBody" class="divide-y divide-stone-100">
-              <!-- Injected via superadmin.js -->
-            </tbody>
-          </table>
-        </div>
-      </div>
+      </div><!-- End Master-Detail -->
       </div><!-- End saStoresTabContent -->
 
       <!-- ==================== TAB CONTENT: GENERATOR & LISENSI SAAS ==================== -->
-      <div id="saLicensesTabContent" class="hidden flex-col gap-4">
-        
+      <div id="saLicensesTabContent" class="hidden flex-col gap-3" role="tabpanel" aria-labelledby="saTabLicensesBtn">
+
         <!-- License Generator Card -->
-        <div class="bg-white rounded-3xl border border-stone-200/90 shadow-xs overflow-hidden">
-          
+        <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden">
+
           <!-- Header Generator -->
           <div class="p-4 sm:p-5 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
-                <span class="material-symbols-rounded text-lg">vpn_key</span>
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+                <span class="material-symbols-rounded text-xl" aria-hidden="true">vpn_key</span>
               </div>
               <div>
                 <h4 class="text-sm sm:text-base font-black text-stone-900">Generator Lisensi</h4>
@@ -2198,31 +2184,31 @@
 
           <!-- Formulir Generator -->
           <form id="saLicenseGenForm" onsubmit="window.KasirApp.handleGenerateLicenseSubmit(event)" class="p-4 sm:p-5 flex flex-col gap-4">
-            
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+
               <!-- Kolom Kiri: Data Toko Mitra -->
               <div class="flex flex-col gap-3.5 bg-stone-50/60 p-3.5 sm:p-4 rounded-2xl border border-stone-200/70">
                 <div class="flex items-center gap-2 pb-1.5 border-b border-stone-200/60">
-                  <span class="material-symbols-rounded text-stone-600 text-base">storefront</span>
+                  <span class="material-symbols-rounded text-stone-600 text-base" aria-hidden="true">storefront</span>
                   <h5 class="text-xs font-black uppercase tracking-wider text-stone-700">Data Toko Mitra</h5>
                 </div>
 
                 <div>
-                  <label class="block text-stone-800 font-extrabold mb-1 text-xs">Nama Toko / Mitra <span class="text-rose-500">*</span></label>
+                  <label for="saGenClientName" class="block text-stone-800 font-extrabold mb-1 text-xs">Nama Toko / Mitra <span class="text-rose-600" aria-hidden="true">*</span></label>
                   <div class="relative">
-                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none">storefront</span>
+                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none" aria-hidden="true">storefront</span>
                     <input type="text" id="saGenClientName" required placeholder="Contoh: Kedai Kopi Melati"
-                      class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 transition shadow-2xs">
+                      class="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 transition">
                   </div>
                 </div>
 
                 <div>
-                  <label class="block text-stone-800 font-extrabold mb-1 text-xs">Nomor WhatsApp <span class="text-rose-500">*</span></label>
+                  <label for="saGenClientPhone" class="block text-stone-800 font-extrabold mb-1 text-xs">Nomor WhatsApp <span class="text-rose-600" aria-hidden="true">*</span></label>
                   <div class="relative">
-                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none">phone_iphone</span>
+                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none" aria-hidden="true">phone_iphone</span>
                     <input type="tel" id="saGenClientPhone" required placeholder="Contoh: 081234567890"
-                      class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 transition shadow-2xs">
+                      class="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 transition">
                   </div>
                 </div>
               </div>
@@ -2230,25 +2216,27 @@
               <!-- Kolom Kanan: Paket & Catatan -->
               <div class="flex flex-col gap-3.5 bg-stone-50/60 p-3.5 sm:p-4 rounded-2xl border border-stone-200/70">
                 <div class="flex items-center gap-2 pb-1.5 border-b border-stone-200/60">
-                  <span class="material-symbols-rounded text-stone-600 text-base">receipt_long</span>
+                  <span class="material-symbols-rounded text-stone-600 text-base" aria-hidden="true">receipt_long</span>
                   <h5 class="text-xs font-black uppercase tracking-wider text-stone-700">Paket & Catatan</h5>
                 </div>
 
                 <div>
-                  <label class="block text-stone-800 font-extrabold mb-1 text-xs">Pilihan Paket <span class="text-rose-500">*</span></label>
-                  <select id="saGenTier"
-                    class="w-full px-3 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 transition shadow-2xs cursor-pointer">
+                  <label for="saGenTier" class="block text-stone-800 font-extrabold mb-1 text-xs">Pilihan Paket <span class="text-rose-600" aria-hidden="true">*</span></label>
+                  <select id="saGenTier" data-no-custom="true"
+                    class="w-full min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-bold text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 transition cursor-pointer">
                     <option value="LT">Lifetime Standar</option>
                     <option value="PR">Pro Lifetime (Multi-Kasir)</option>
+                    <option value="TR">Trial 7 Hari (mulai saat aktivasi)</option>
                   </select>
+                  <p class="text-[10.5px] text-stone-500 mt-1">Paket Trial 7 Hari dihitung sejak kode pertama kali diaktivasi di toko mitra.</p>
                 </div>
 
                 <div>
-                  <label class="block text-stone-800 font-extrabold mb-1 text-xs">Catatan Pembayaran (Opsional)</label>
+                  <label for="saGenNotes" class="block text-stone-800 font-extrabold mb-1 text-xs">Catatan Pembayaran (Opsional)</label>
                   <div class="relative">
-                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none">note_alt</span>
+                    <span class="material-symbols-rounded absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 text-lg pointer-events-none" aria-hidden="true">note_alt</span>
                     <input type="text" id="saGenNotes" placeholder="Contoh: Transfer BCA lunas"
-                      class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-medium text-stone-900 outline-none focus:border-stone-900 focus:ring-2 focus:ring-stone-900/10 transition shadow-2xs">
+                      class="w-full min-h-[44px] pl-9 pr-3.5 py-2.5 rounded-xl bg-white border border-stone-300 text-xs sm:text-sm font-medium text-stone-900 outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 transition">
                   </div>
                 </div>
               </div>
@@ -2258,40 +2246,40 @@
             <!-- Action Bar Submit Button -->
             <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2.5 border-t border-stone-100">
               <div class="text-xs text-stone-500 flex items-center gap-1.5">
-                <span class="material-symbols-rounded text-base text-stone-400">cloud_done</span>
+                <span class="material-symbols-rounded text-base text-stone-400" aria-hidden="true">cloud_done</span>
                 <span>Lisensi langsung aktif di cloud setelah diterbitkan.</span>
               </div>
 
               <button type="submit" id="saBtnGenerateLicense"
-                class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-black active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
-                <span class="material-symbols-rounded text-base">vpn_key</span>
+                class="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-extrabold text-xs sm:text-sm shadow-xs transition flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+                <span class="material-symbols-rounded text-base" aria-hidden="true">vpn_key</span>
                 <span>Terbitkan Lisensi</span>
               </button>
             </div>
           </form>
 
           <!-- Kotak Hasil Generate Baru -->
-          <div id="saGeneratedResultBox" class="hidden m-4 sm:m-5 mt-0 p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-stone-900 flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 animate-in zoom-in-95">
+          <div id="saGeneratedResultBox" role="status" class="hidden m-4 sm:m-5 mt-0 p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-stone-900 flex flex-col md:flex-row items-start md:items-center justify-between gap-3.5 animate-in zoom-in-95">
             <div class="flex items-center gap-3 min-w-0">
               <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-2xs">
-                <span class="material-symbols-rounded text-xl">check_circle</span>
+                <span class="material-symbols-rounded text-xl" aria-hidden="true">check_circle</span>
               </div>
               <div class="min-w-0">
-                <span class="text-[10px] uppercase font-black tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md border border-emerald-200">Lisensi Aktif</span>
-                <p id="saGeneratedKeyDisplay" class="font-mono font-black text-base sm:text-lg text-stone-900 tracking-wider select-all my-0.5">ARIS-XXXX-XXXX-XXXX-XXXX</p>
+                <span class="text-[10px] uppercase font-black tracking-wider text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200">Lisensi Aktif</span>
+                <p id="saGeneratedKeyDisplay" class="font-mono font-black text-base sm:text-lg text-stone-900 tracking-wider select-all my-0.5 break-all">ARIS-XXXX-XXXX-XXXX-XXXX</p>
                 <p id="saGeneratedClientDisplay" class="text-xs text-stone-600 truncate">Klien: Kedai Kopi Melati (08123...) • Paket: Lifetime Standar</p>
               </div>
             </div>
 
             <div class="flex items-center gap-2 w-full md:w-auto justify-end shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-emerald-200/60">
               <button type="button" onclick="window.KasirApp.copyGeneratedLicenseCode()"
-                class="flex-1 md:flex-initial px-3.5 py-2 rounded-xl bg-white hover:bg-stone-50 active:scale-95 text-stone-800 border border-stone-200 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs">
-                <span class="material-symbols-rounded text-base text-stone-600">content_copy</span>
+                class="flex-1 md:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-stone-50 active:scale-95 text-stone-800 border border-stone-200 font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                <span class="material-symbols-rounded text-base text-stone-600" aria-hidden="true">content_copy</span>
                 <span>Salin Kode</span>
               </button>
               <button type="button" onclick="window.KasirApp.shareGeneratedLicenseViaWA()"
-                class="flex-1 md:flex-initial px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-extrabold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs">
-                <span class="material-symbols-rounded text-base">chat</span>
+                class="flex-1 md:flex-initial min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white font-extrabold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+                <span class="material-symbols-rounded text-base" aria-hidden="true">chat</span>
                 <span>Kirim WhatsApp</span>
               </button>
             </div>
@@ -2300,26 +2288,26 @@
         </div>
 
         <!-- Tabel Daftar Seluruh Lisensi -->
-        <div class="bg-white rounded-3xl border border-stone-200/90 shadow-xs overflow-hidden">
+        <div class="bg-white rounded-2xl border border-stone-200 overflow-hidden">
           <div class="p-4 sm:p-5 flex items-center justify-between gap-3 border-b border-stone-100 bg-stone-50/60">
-            <div class="flex items-center gap-2.5">
-              <div class="w-9 h-9 rounded-xl bg-stone-100 text-stone-700 flex items-center justify-center shrink-0">
-                <span class="material-symbols-rounded text-lg">list_alt</span>
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-stone-100 text-stone-700 border border-stone-200 flex items-center justify-center shrink-0">
+                <span class="material-symbols-rounded text-xl" aria-hidden="true">list_alt</span>
               </div>
-              <div>
+              <div class="min-w-0">
                 <h4 class="text-sm sm:text-base font-black text-stone-900">Riwayat Lisensi Diterbitkan</h4>
-                <p class="text-xs text-stone-500 mt-0.5">Monitoring status klaim, toko terdaftar, dan pembekuan lisensi.</p>
+                <p class="text-xs text-stone-500 mt-0.5 truncate">Monitoring status klaim, toko terdaftar, dan pembekuan lisensi.</p>
               </div>
             </div>
             <button type="button" onclick="window.KasirApp.renderSuperAdminLicensesTable()"
-              class="px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-stone-800 border border-stone-200/90 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition active:scale-95 cursor-pointer">
-              <span class="material-symbols-rounded text-sm text-stone-500">sync</span>
-              <span>Segarkan</span>
+              class="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-stone-50 text-stone-800 border border-stone-200 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition active:scale-95 cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+              <span class="material-symbols-rounded text-base text-stone-500" aria-hidden="true">sync</span>
+              <span class="hidden sm:inline">Segarkan</span>
             </button>
           </div>
 
-          <div class="overflow-x-auto">
-            <table class="w-full text-left text-xs min-w-[760px]">
+          <div class="overflow-x-auto custom-scroll">
+            <table class="w-full text-left text-xs min-w-[880px]">
               <thead class="bg-stone-100/70 text-stone-600 uppercase font-black text-[10px] tracking-wider border-b border-stone-200/80">
                 <tr>
                   <th class="py-3 px-4">Kode Lisensi</th>
@@ -4899,7 +4887,7 @@ Kopi susu 7k"
           <button id="btnRegModeLicensed" type="button" onclick="window.KasirApp.switchRegisterMode('licensed')"
             class="flex-1 py-1.5 rounded-lg text-xs font-black transition bg-emerald-700 text-white shadow-2xs flex items-center justify-center gap-1 cursor-pointer">
             <span class="material-symbols-rounded text-sm">verified</span>
-            <span>Lisensi Resmi</span>
+            <span>Lisensi / Trial</span>
           </button>
           <button id="btnRegModeDemo" type="button" onclick="window.KasirApp.switchRegisterMode('demo')"
             class="flex-1 py-1.5 rounded-lg text-xs font-bold transition text-stone-600 hover:text-stone-900 flex items-center justify-center gap-1 cursor-pointer">
@@ -4931,15 +4919,15 @@ Kopi susu 7k"
           <!-- Input Kode Lisensi Resmi (Tampil saat mode Lisensi Resmi) -->
           <div id="regLicenseGroup">
             <div class="flex items-center justify-between mb-1">
-              <label class="block text-stone-700 font-bold text-xs">Kode Lisensi Resmi <span class="text-rose-500">*</span>:</label>
+              <label class="block text-stone-700 font-bold text-xs">Kode Lisensi / Trial <span class="text-rose-500">*</span>:</label>
               <a href="https://wa.me/6281345028895?text=Halo%20Admin%20Aristotle%20POS,%20saya%20ingin%20membeli%20kode%20lisensi%20toko%20resmi." target="_blank" class="text-[10.5px] font-bold text-emerald-700 hover:underline flex items-center gap-0.5">
                 <span class="material-symbols-rounded text-xs">support_agent</span>
-                <span>Beli Lisensi via WA</span>
+                <span>Beli / Minta Trial via WA</span>
               </a>
             </div>
             <input type="text" id="regLicenseKey" maxlength="24" placeholder="ARIS-XXXX-XXXX-XXXX-XXXX"
               class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-mono font-bold text-stone-900 text-center tracking-widest text-sm outline-none uppercase">
-            <p class="text-[10px] text-stone-500 mt-0.5">Kode unik 24 karakter sekali beli seumur hidup dari developer</p>
+            <p class="text-[10px] text-stone-500 mt-0.5">Kode 24 karakter dari developer: lisensi resmi seumur hidup atau trial 7 hari</p>
           </div>
 
           <!-- Banner Mode Demo (Tampil saat mode Coba Demo) -->
@@ -4949,7 +4937,7 @@ Kopi susu 7k"
               <span>Batasan Mode Demo UMKM:</span>
             </div>
             <p class="text-[11px] text-amber-800 leading-relaxed">
-              Mode demo dibatasi <strong>maksimal 25 transaksi</strong> & 10 menu produk. Struk kasir akan mencantumkan tanda air demo. Anda dapat meng-upgrade ke lisensi resmi kapan saja tanpa kehilangan data.
+              Mode demo dibatasi <strong>maksimal 25 transaksi</strong> & 10 menu produk. Struk kasir akan mencantumkan tanda air demo. Anda dapat meng-upgrade ke lisensi resmi kapan saja tanpa kehilangan data. Punya kode <strong>trial 7 hari</strong> dari developer? Pilih tab <strong>Lisensi / Trial</strong> di atas.
             </p>
           </div>
 
@@ -4996,8 +4984,8 @@ Kopi susu 7k"
       </div>
 
       <div>
-        <h3 class="text-base sm:text-lg font-black text-stone-900 leading-tight">Aktivasi Lisensi Resmi</h3>
-        <p class="text-xs text-stone-500 mt-1">Buka kuota transaksi & nikmati sistem Aristotle POS tanpa batas seumur hidup.</p>
+        <h3 class="text-base sm:text-lg font-black text-stone-900 leading-tight">Aktivasi Lisensi / Trial</h3>
+        <p class="text-xs text-stone-500 mt-1">Buka kuota transaksi tanpa batas dengan lisensi seumur hidup atau kode trial 7 hari.</p>
       </div>
 
       <form id="activateLicenseForm" onsubmit="window.KasirApp.handleActivateLicenseSubmit(event)" class="flex flex-col gap-3 text-left">
@@ -5018,10 +5006,11 @@ Kopi susu 7k"
               <span class="material-symbols-rounded text-lg">content_copy</span>
             </button>
           </div>
+          <p id="installedLicenseMeta" class="hidden text-[10px] font-bold text-sky-800 leading-snug"></p>
           <p class="text-[10px] text-stone-500 leading-snug">Hanya bagikan ke support resmi. Jangan umbar di grup/chat.</p>
         </div>
         <div>
-          <label class="block text-stone-700 font-bold mb-1 text-xs">Masukkan Kode Lisensi Toko:</label>
+          <label class="block text-stone-700 font-bold mb-1 text-xs">Masukkan Kode Lisensi / Trial Toko:</label>
           <input type="text" id="activateLicenseKeyInput" required maxlength="24" placeholder="ARIS-XXXX-XXXX-XXXX-XXXX"
             class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-600 font-mono font-bold text-center tracking-widest text-sm text-stone-900 outline-none uppercase">
           <p class="text-[10px] text-stone-400 mt-1 text-center">Format 24 karakter dengan tanda strip (-)</p>
@@ -5056,8 +5045,8 @@ Kopi susu 7k"
       </div>
 
       <div>
-        <h3 class="text-base sm:text-lg font-black text-stone-900 leading-tight">Batas Kuota Demo Tercapai</h3>
-        <p class="text-xs text-stone-600 mt-1 leading-relaxed">Anda telah mencapai batas <strong class="text-stone-900">25 transaksi</strong> mode demo. Untuk melanjutkan transaksi tanpa batas dan mencetak struk resmi, silakan aktifkan lisensi resmi.</p>
+        <h3 id="quotaLimitTitle" class="text-base sm:text-lg font-black text-stone-900 leading-tight">Batas Kuota Demo Tercapai</h3>
+        <p id="quotaLimitDesc" class="text-xs text-stone-600 mt-1 leading-relaxed">Anda telah mencapai batas <strong class="text-stone-900">25 transaksi</strong> mode demo. Untuk melanjutkan transaksi tanpa batas dan mencetak struk resmi, silakan aktifkan lisensi resmi.</p>
       </div>
 
       <div class="p-3.5 rounded-2xl bg-stone-50 border border-stone-200 text-left text-xs text-stone-800 flex flex-col gap-1.5">
@@ -5080,7 +5069,7 @@ Kopi susu 7k"
           <span>Aktivasi Kode Lisensi</span>
         </button>
 
-        <a href="https://wa.me/6281345028895?text=Halo%20Admin%20Aristotle%20POS,%20kuota%20demo%20toko%20saya%20sudah%20habis%20(25/25).%20Saya%20ingin%20membeli%20lisensi%20resmi." target="_blank"
+        <a id="quotaLimitWaBtn" href="https://wa.me/6281345028895?text=Halo%20Admin%20Aristotle%20POS,%20kuota%20demo%20toko%20saya%20sudah%20habis%20(25/25).%20Saya%20ingin%20membeli%20lisensi%20resmi." target="_blank"
           class="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs sm:text-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5">
           <span class="material-symbols-rounded text-base">chat</span>
           <span>Hubungi via WhatsApp</span>
@@ -5133,39 +5122,48 @@ Kopi susu 7k"
     </div>
   </div>
 
-  <!-- ==================== SUPER ADMIN AUTHENTICATION GATE MODAL (MATERIAL DESIGN 3) ==================== -->
+  <!-- ==================== SUPER ADMIN AUTHENTICATION GATE MODAL ==================== -->
   <div id="superAdminAuthModal"
-    class="fixed inset-0 z-50 bg-black/60 hidden flex items-center justify-center p-4">
+    class="fixed inset-0 z-50 bg-black/60 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="superAdminAuthTitle">
     <div
-      class="bg-white w-full max-w-sm rounded-[28px] shadow-2xl border border-stone-200 p-6 flex flex-col gap-4 text-center animate-in zoom-in-95">
-      <div class="w-14 h-14 bg-amber-100 text-amber-900 rounded-2xl flex items-center justify-center mx-auto border border-amber-300 shadow-sm">
-        <span class="material-symbols-rounded text-3xl">admin_panel_settings</span>
+      class="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200 overflow-hidden flex flex-col my-auto animate-in zoom-in-95">
+      <div class="p-4 flex items-center gap-3 border-b border-stone-200">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">shield_person</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h3 id="superAdminAuthTitle" class="font-extrabold text-stone-900 text-base leading-tight truncate">Autentikasi Tim Teknis</h3>
+          <p class="text-xs text-stone-500 truncate mt-0.5">Masukkan passkey Super Admin</p>
+        </div>
+        <button type="button" onclick="window.KasirApp.closeSuperAdminAuthModal()" aria-label="Tutup" data-tooltip="Tutup"
+          class="w-11 h-11 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition shrink-0 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+          <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
+        </button>
       </div>
 
-      <div>
-        <h3 class="text-lg font-black text-stone-900">Autentikasi Tim Teknis</h3>
-        <p class="text-stone-500 text-xs mt-1 leading-relaxed">Masukkan passkey Super Admin untuk membuka portal monitoring seluruh UMKM</p>
-      </div>
-
-      <form id="superAdminAuthForm" onsubmit="window.KasirApp.handleSuperAdminAuthSubmit(event)" class="flex flex-col gap-3">
+      <form id="superAdminAuthForm" onsubmit="window.KasirApp.handleSuperAdminAuthSubmit(event)" class="p-4 flex flex-col gap-3.5">
+        <p class="text-xs text-stone-500 leading-relaxed">Portal ini dipakai tim teknis untuk memantau toko mitra, mengelola PIN, dan menerbitkan lisensi.</p>
         <div class="relative">
-          <input type="password" id="superAdminPasskeyInput" autofocus placeholder="Masukkan Passkey..." required
-            class="w-full pl-4 pr-12 py-3 rounded-2xl bg-stone-100 border-2 border-stone-200 focus:bg-white focus:border-amber-600 font-mono font-bold text-stone-900 text-center tracking-wider text-base outline-none transition">
+          <label for="superAdminPasskeyInput" class="sr-only">Passkey Super Admin</label>
+          <input type="password" id="superAdminPasskeyInput" placeholder="Masukkan Passkey..." required
+            autocomplete="current-password"
+            class="w-full min-h-[48px] pl-4 pr-12 py-3 rounded-2xl bg-stone-100 border-2 border-stone-200 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-bold text-stone-900 text-center tracking-wider text-base outline-none transition">
           <button type="button" onclick="window.KasirApp.togglePasskeyVisibility(this)"
-            class="absolute right-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-xl text-stone-400 hover:text-stone-700 hover:bg-stone-200/60 active:scale-95 flex items-center justify-center transition cursor-pointer select-none"
+            class="absolute right-1 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl text-stone-500 hover:text-stone-800 hover:bg-stone-200/60 active:scale-95 flex items-center justify-center transition cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
             data-tooltip="Lihat Passkey" aria-label="Lihat Passkey">
-            <span id="superAdminPasskeyEyeIcon" class="material-symbols-rounded text-xl">visibility</span>
+            <span id="superAdminPasskeyEyeIcon" class="material-symbols-rounded text-xl" aria-hidden="true">visibility</span>
           </button>
         </div>
 
-        <div class="grid grid-cols-2 gap-2 pt-1">
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
           <button type="button" onclick="window.KasirApp.closeSuperAdminAuthModal()"
-            class="py-3 px-4 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer">
+            class="min-h-[44px] py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
             Batal
           </button>
           <button type="submit"
-            class="py-3 px-4 rounded-full bg-amber-600 hover:bg-amber-700 text-white font-black text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1 cursor-pointer">
-            <span class="material-symbols-rounded text-base">verified_user</span>
+            class="min-h-[44px] py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-black text-xs transition active:scale-95 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">verified_user</span>
             <span>Verifikasi</span>
           </button>
         </div>
@@ -5173,57 +5171,59 @@ Kopi susu 7k"
     </div>
   </div>
 
-  <!-- ==================== MODAL: M3 SUPER ADMIN CHANGE PIN ==================== -->
+  <!-- ==================== MODAL: SUPER ADMIN CHANGE PIN ==================== -->
   <div id="superAdminChangePinModal"
-    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="saPinModalTitle">
     <div
-      class="bg-white w-full sm:max-w-sm rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col animate-in zoom-in-95">
-      
-      <!-- M3 Tonal Header -->
-      <div class="p-6 pb-3 text-center flex flex-col items-center gap-2">
-        <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-900 border border-amber-200 flex items-center justify-center shadow-xs">
-          <span class="material-symbols-rounded text-2xl">pin</span>
+      class="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col my-auto animate-in zoom-in-95">
+
+      <!-- Header -->
+      <div class="p-4 flex items-center gap-3 border-b border-stone-200">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">pin</span>
         </div>
-        <div>
-          <h3 class="text-base sm:text-lg font-black text-stone-900 leading-tight">Ubah PIN Toko</h3>
-          <div class="flex items-center justify-center gap-1.5 mt-1">
-            <span id="saPinModalStoreName" class="font-bold text-stone-700 text-xs truncate max-w-[180px]">Nama Toko</span>
-            <span id="saPinModalStoreId" class="px-2 py-0.5 rounded-md bg-stone-100 text-stone-600 font-mono text-[10px] font-bold border border-stone-200">id_toko</span>
-          </div>
+        <div class="min-w-0 flex-1">
+          <h4 id="saPinModalTitle" class="font-extrabold text-stone-900 text-base leading-tight truncate">Ubah PIN Toko</h4>
+          <p class="text-xs text-stone-500 truncate mt-0.5">
+            <span id="saPinModalStoreName" class="font-bold text-stone-600">Nama Toko</span> • <span id="saPinModalStoreId" class="font-mono">id_toko</span>
+          </p>
         </div>
+        <button type="button" onclick="KasirApp.closeSuperAdminChangePinModal()" aria-label="Tutup" data-tooltip="Tutup"
+          class="w-11 h-11 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition shrink-0 cursor-pointer active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+          <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
+        </button>
       </div>
 
-      <!-- M3 Form Body -->
-      <form id="superAdminChangePinForm" onsubmit="KasirApp.handleSuperAdminChangePinSubmit(event)" class="p-6 pt-2 flex flex-col gap-4">
+      <!-- Form Body -->
+      <form id="superAdminChangePinForm" onsubmit="KasirApp.handleSuperAdminChangePinSubmit(event)" class="p-4 flex flex-col gap-3.5">
         <input type="hidden" id="saPinTargetStoreId" value="">
-        
+
         <div class="flex flex-col gap-1.5">
-          <label class="text-xs font-black text-stone-700">PIN / Sandi Baru Toko:</label>
-          <div class="relative">
-            <input type="text" id="saNewPinInput" required maxlength="32" placeholder="Minimal 6 karakter"
-              class="w-full px-4 py-3 rounded-2xl bg-stone-50 border-2 border-stone-200 focus:border-amber-600 font-mono font-bold text-center text-lg tracking-wider text-stone-900 outline-none transition">
-          </div>
+          <label for="saNewPinInput" class="text-xs font-bold text-stone-800">PIN / Sandi Baru Toko</label>
+          <input type="text" id="saNewPinInput" required maxlength="32" placeholder="Minimal 6 karakter" autocomplete="off"
+            class="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-stone-50 border-2 border-stone-200 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-bold text-center text-lg tracking-wider text-stone-900 outline-none transition">
           <!-- Quick Presets -->
-          <div class="flex items-center justify-center gap-2 mt-1">
-            <span class="text-[10px] text-stone-400 font-bold">Preset:</span>
-            <button type="button" onclick="document.getElementById('saNewPinInput').value = '123456'"
-              class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition">123456</button>
-            <button type="button" onclick="document.getElementById('saNewPinInput').value = '000000'"
-              class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition">000000</button>
-            <button type="button" onclick="document.getElementById('saNewPinInput').value = '202600'"
-              class="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition">202600</button>
+          <div class="flex items-center justify-center gap-2 mt-1 flex-wrap">
+            <span class="text-[10px] text-stone-400 font-bold uppercase tracking-wider">Preset</span>
+            <button type="button" onclick="document.getElementById('saNewPinInput').value = '123456'; document.getElementById('saNewPinInput').focus()"
+              class="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">123456</button>
+            <button type="button" onclick="document.getElementById('saNewPinInput').value = '000000'; document.getElementById('saNewPinInput').focus()"
+              class="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">000000</button>
+            <button type="button" onclick="document.getElementById('saNewPinInput').value = '202600'; document.getElementById('saNewPinInput').focus()"
+              class="min-h-[44px] px-3 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-mono font-bold text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">202600</button>
           </div>
         </div>
 
-        <!-- M3 Action Buttons -->
+        <!-- Action Buttons -->
         <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-stone-100">
           <button type="button" onclick="KasirApp.closeSuperAdminChangePinModal()"
-            class="py-3 px-4 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-700 font-extrabold text-xs transition active:scale-95">
+            class="min-h-[44px] py-3 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
             Batal
           </button>
           <button type="submit"
-            class="py-3 px-4 rounded-full bg-amber-600 hover:bg-amber-700 text-white font-extrabold text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">check</span>
+            class="min-h-[44px] py-3 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs transition active:scale-95 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">check</span>
             <span>Simpan PIN</span>
           </button>
         </div>
@@ -5232,90 +5232,88 @@ Kopi susu 7k"
     </div>
   </div>
 
-  <!-- ==================== MODAL: M3 SUPER ADMIN ADD STORE ==================== -->
+  <!-- ==================== MODAL: SUPER ADMIN ADD STORE ==================== -->
   <div id="superAdminAddStoreModal"
-    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="saAddStoreTitle">
     <div
-      class="bg-white w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col my-auto animate-in zoom-in-95">
-      
+      class="bg-white w-full sm:max-w-[460px] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-in zoom-in-95">
+
       <!-- Header -->
-      <div class="p-5 pb-3 border-b border-stone-100 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-800 border border-emerald-200 flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-xl">add_business</span>
-          </div>
-          <div>
-            <h3 class="text-base font-extrabold text-stone-900 leading-tight">Tambah Mitra UMKM Baru</h3>
-            <p class="text-[11px] text-stone-500">Daftarkan toko baru langsung ke sistem cloud</p>
-          </div>
+      <div class="p-4 flex items-center gap-3 border-b border-stone-200 shrink-0">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">add_business</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 id="saAddStoreTitle" class="font-extrabold text-stone-900 text-base leading-tight truncate">Tambah Mitra Baru</h4>
+          <p class="text-xs text-stone-500 truncate mt-0.5">Daftarkan toko baru ke sistem cloud</p>
         </div>
         <button type="button" onclick="KasirApp.closeSuperAdminAddStoreModal()"
-          class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition cursor-pointer active:scale-95" data-tooltip="Tutup" aria-label="Tutup">
-          <span class="material-symbols-rounded text-base">close</span>
+          class="w-11 h-11 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" data-tooltip="Tutup" aria-label="Tutup">
+          <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
         </button>
       </div>
 
       <!-- Form -->
-      <form id="superAdminAddStoreForm" onsubmit="KasirApp.handleSuperAdminAddStoreSubmit(event)" class="p-5 flex flex-col gap-3.5 max-h-[75vh] overflow-y-auto">
+      <form id="superAdminAddStoreForm" onsubmit="KasirApp.handleSuperAdminAddStoreSubmit(event)" class="p-4 flex flex-col gap-3.5 overflow-y-auto custom-scrollbar">
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Nama Usaha / Toko <span class="text-rose-500">*</span></label>
-          <input type="text" id="saAddStoreName" required placeholder="Contoh: Kopi Kenangan Senopati"
+          <label for="saAddStoreName" class="block text-xs font-bold text-stone-800 mb-1">Nama Usaha / Toko <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <input type="text" id="saAddStoreName" required placeholder="Contoh: Kopi Melati Senopati"
             oninput="KasirApp.handleSuperAdminStoreNameInput(this.value)"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-bold text-stone-900 text-sm outline-none transition">
+            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-bold text-stone-900 text-sm outline-none transition">
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">ID Toko (Slug Unik) <span class="text-rose-500">*</span></label>
-          <input type="text" id="saAddStoreId" required placeholder="kopi_kenangan_senopati"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-stone-100 border border-stone-300 focus:bg-white focus:border-stone-900 font-mono font-bold text-stone-800 text-xs outline-none transition">
-          <p class="text-[10px] text-stone-400 mt-1">Digunakan untuk login cepat dan URL direktori toko</p>
+          <label for="saAddStoreId" class="block text-xs font-bold text-stone-800 mb-1">ID Toko (Slug Unik) <span class="text-rose-600" aria-hidden="true">*</span></label>
+          <input type="text" id="saAddStoreId" required placeholder="kopi_melati_senopati" autocomplete="off"
+            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-100 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-bold text-stone-800 text-xs outline-none transition">
+          <p class="text-[10.5px] text-stone-500 mt-1">Dipakai untuk login cepat dan tautan toko.</p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Nama Pemilik / Kasir <span class="text-rose-500">*</span></label>
+            <label for="saAddOwnerName" class="block text-xs font-bold text-stone-800 mb-1">Nama Pemilik / Kasir <span class="text-rose-600" aria-hidden="true">*</span></label>
             <input type="text" id="saAddOwnerName" required placeholder="Ibu Siti / Mas Budi"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-medium text-stone-900 text-xs outline-none transition">
           </div>
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Nomor WhatsApp <span class="text-rose-500">*</span></label>
+            <label for="saAddPhone" class="block text-xs font-bold text-stone-800 mb-1">Nomor WhatsApp <span class="text-rose-600" aria-hidden="true">*</span></label>
             <input type="tel" id="saAddPhone" required placeholder="081234567890"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-mono font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-medium text-stone-900 text-xs outline-none transition">
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Kota / Lokasi</label>
+            <label for="saAddCity" class="block text-xs font-bold text-stone-800 mb-1">Kota / Lokasi</label>
             <input type="text" id="saAddCity" value="Indonesia" placeholder="Misal: Jakarta / Bandung"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-medium text-stone-900 text-xs outline-none transition">
           </div>
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">PIN / Sandi Toko <span class="text-rose-500">*</span></label>
-            <input type="text" id="saAddPin" maxlength="32" value="123456" required placeholder="123456"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-mono font-bold text-center text-stone-900 text-xs tracking-wider outline-none transition">
+            <label for="saAddPin" class="block text-xs font-bold text-stone-800 mb-1">PIN / Sandi Toko <span class="text-rose-600" aria-hidden="true">*</span></label>
+            <input type="text" id="saAddPin" maxlength="32" value="123456" required placeholder="123456" autocomplete="off"
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-bold text-center text-stone-900 text-xs tracking-wider outline-none transition">
           </div>
         </div>
 
-        <div class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center gap-2.5 cursor-pointer"
-          onclick="document.getElementById('saAddIncludeMenu').checked = !document.getElementById('saAddIncludeMenu').checked">
-          <input type="checkbox" id="saAddIncludeMenu" checked onclick="event.stopPropagation()"
-            class="w-4 h-4 rounded text-emerald-700 accent-emerald-700">
-          <div class="text-[11px] select-none">
-            <span class="font-bold text-emerald-950">Sertakan Menu Contoh (Starter Pack)</span>
-            <p class="text-emerald-800 text-[10px]">Menambahkan 15 menu default agar kasir langsung siap digunakan</p>
-          </div>
-        </div>
+        <label for="saAddIncludeMenu" class="p-3 min-h-[44px] bg-emerald-50/70 border border-emerald-200 rounded-xl flex items-center gap-2.5 cursor-pointer">
+          <input type="checkbox" id="saAddIncludeMenu" checked
+            class="w-5 h-5 rounded accent-emerald-700 shrink-0">
+          <span class="text-[11px] select-none min-w-0">
+            <span class="block font-bold text-emerald-950">Sertakan Menu Contoh (Starter Pack)</span>
+            <span class="block text-emerald-800 text-[10.5px]">Menambahkan 15 menu default agar kasir langsung siap digunakan</span>
+          </span>
+        </label>
 
         <!-- Action Buttons -->
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-stone-100">
+        <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-stone-100">
           <button type="button" onclick="KasirApp.closeSuperAdminAddStoreModal()"
-            class="py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95">
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
             Batal
           </button>
           <button type="submit" id="saAddStoreSubmitBtn"
-            class="py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">save</span>
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs transition active:scale-95 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">save</span>
             <span>Simpan Mitra</span>
           </button>
         </div>
@@ -5323,82 +5321,81 @@ Kopi susu 7k"
     </div>
   </div>
 
-  <!-- ==================== MODAL: M3 SUPER ADMIN EDIT STORE ==================== -->
+  <!-- ==================== MODAL: SUPER ADMIN EDIT STORE ==================== -->
   <div id="superAdminEditStoreModal"
-    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
+    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="dialog" aria-modal="true" aria-labelledby="saEditStoreTitle">
     <div
-      class="bg-white w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col my-auto animate-in zoom-in-95">
-      
+      class="bg-white w-full sm:max-w-[460px] rounded-t-3xl sm:rounded-3xl shadow-2xl border border-stone-200/90 overflow-hidden flex flex-col my-auto max-h-[92vh] sm:max-h-[88vh] animate-in zoom-in-95">
+
       <!-- Header -->
-      <div class="p-5 pb-3 border-b border-stone-100 flex items-center justify-between">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-2xl bg-stone-100 text-stone-800 border border-stone-200 flex items-center justify-center shrink-0">
-            <span class="material-symbols-rounded text-xl">edit_square</span>
-          </div>
-          <div>
-            <h3 class="text-base font-extrabold text-stone-900 leading-tight">Edit Profil Mitra UMKM</h3>
-            <p class="text-[11px] text-stone-500">Perbarui identitas toko & kontak pengelola</p>
-          </div>
+      <div class="p-4 flex items-center gap-3 border-b border-stone-200 shrink-0">
+        <div class="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">edit_square</span>
+        </div>
+        <div class="min-w-0 flex-1">
+          <h4 id="saEditStoreTitle" class="font-extrabold text-stone-900 text-base leading-tight truncate">Edit Profil Mitra</h4>
+          <p class="text-xs text-stone-500 truncate mt-0.5">Perbarui identitas toko & kontak pengelola</p>
         </div>
         <button type="button" onclick="KasirApp.closeSuperAdminEditStoreModal()"
-          class="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition cursor-pointer active:scale-95" data-tooltip="Tutup" aria-label="Tutup">
-          <span class="material-symbols-rounded text-base">close</span>
+          class="w-11 h-11 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-500 flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700" data-tooltip="Tutup" aria-label="Tutup">
+          <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
         </button>
       </div>
 
       <!-- Form -->
-      <form id="superAdminEditStoreForm" onsubmit="KasirApp.handleSuperAdminEditStoreSubmit(event)" class="p-5 flex flex-col gap-3.5 max-h-[75vh] overflow-y-auto">
+      <form id="superAdminEditStoreForm" onsubmit="KasirApp.handleSuperAdminEditStoreSubmit(event)" class="p-4 flex flex-col gap-3.5 overflow-y-auto custom-scrollbar">
         <input type="hidden" id="saEditStoreTargetId">
 
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">ID Toko (Terkunci)</label>
-          <div class="px-3.5 py-2 rounded-xl bg-stone-100 border border-stone-200 font-mono font-bold text-stone-600 text-xs flex items-center justify-between">
-            <span id="saEditStoreIdBadge">-</span>
-            <span class="text-[10px] text-stone-400 font-normal">ID tidak dapat diubah</span>
+          <span class="block text-xs font-bold text-stone-800 mb-1">ID Toko (Terkunci)</span>
+          <div class="min-h-[44px] px-3.5 py-2 rounded-xl bg-stone-100 border border-stone-200 font-mono font-bold text-stone-600 text-xs flex items-center justify-between gap-2">
+            <span id="saEditStoreIdBadge" class="truncate">-</span>
+            <span class="text-[10px] text-stone-500 font-normal shrink-0">ID tidak dapat diubah</span>
           </div>
         </div>
 
         <div>
-          <label class="block text-xs font-bold text-stone-700 mb-1">Nama Usaha / Toko <span class="text-rose-500">*</span></label>
+          <label for="saEditStoreName" class="block text-xs font-bold text-stone-800 mb-1">Nama Usaha / Toko <span class="text-rose-600" aria-hidden="true">*</span></label>
           <input type="text" id="saEditStoreName" required placeholder="Nama Toko"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-bold text-stone-900 text-sm outline-none transition">
+            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-bold text-stone-900 text-sm outline-none transition">
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Nama Pemilik / Kasir <span class="text-rose-500">*</span></label>
+            <label for="saEditOwnerName" class="block text-xs font-bold text-stone-800 mb-1">Nama Pemilik / Kasir <span class="text-rose-600" aria-hidden="true">*</span></label>
             <input type="text" id="saEditOwnerName" required placeholder="Nama Pemilik"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-medium text-stone-900 text-xs outline-none transition">
           </div>
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Nomor WhatsApp</label>
+            <label for="saEditPhone" class="block text-xs font-bold text-stone-800 mb-1">Nomor WhatsApp</label>
             <input type="tel" id="saEditPhone" placeholder="081234567890"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-mono font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-medium text-stone-900 text-xs outline-none transition">
           </div>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">Kota / Lokasi</label>
+            <label for="saEditCity" class="block text-xs font-bold text-stone-800 mb-1">Kota / Lokasi</label>
             <input type="text" id="saEditCity" placeholder="Kota"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-medium text-stone-900 text-xs outline-none transition">
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-medium text-stone-900 text-xs outline-none transition">
           </div>
           <div>
-            <label class="block text-xs font-bold text-stone-700 mb-1">PIN / Sandi Toko</label>
-            <input type="text" id="saEditPin" maxlength="32" placeholder="123456"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-stone-900 font-mono font-bold text-center text-stone-900 text-xs tracking-wider outline-none transition">
+            <label for="saEditPin" class="block text-xs font-bold text-stone-800 mb-1">PIN / Sandi Toko</label>
+            <input type="text" id="saEditPin" maxlength="32" placeholder="123456" autocomplete="off"
+              class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-stone-50 border border-stone-300 focus:bg-white focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/15 font-mono font-bold text-center text-stone-900 text-xs tracking-wider outline-none transition">
           </div>
         </div>
 
         <!-- Action Buttons -->
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-stone-100">
+        <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-stone-100">
           <button type="button" onclick="KasirApp.closeSuperAdminEditStoreModal()"
-            class="py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95">
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
             Batal
           </button>
           <button type="submit" id="saEditStoreSubmitBtn"
-            class="py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white font-extrabold text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">check</span>
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs transition active:scale-95 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">check</span>
             <span>Simpan Perubahan</span>
           </button>
         </div>
@@ -5406,64 +5403,69 @@ Kopi susu 7k"
     </div>
   </div>
 
-  <!-- ==================== MODAL: M3 SUPER ADMIN DELETE STORE ==================== -->
+  <!-- ==================== MODAL: SUPER ADMIN DELETE STORE ==================== -->
   <div id="superAdminDeleteStoreModal"
-    class="fixed inset-0 z-50 bg-black/50 hidden flex items-center justify-center p-4">
+    class="fixed inset-0 z-50 bg-black/50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto"
+    role="alertdialog" aria-modal="true" aria-labelledby="saDeleteStoreTitle" aria-describedby="saDeleteStoreDesc">
     <div
-      class="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-red-200 overflow-hidden flex flex-col animate-in zoom-in-95">
-      
+      class="bg-white w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl shadow-2xl border border-rose-200 overflow-hidden flex flex-col my-auto animate-in zoom-in-95">
+
       <!-- Danger Header -->
-      <div class="bg-red-50 p-6 pb-4 border-b border-red-100 text-center flex flex-col items-center gap-2">
-        <div class="w-12 h-12 rounded-2xl bg-red-100 text-red-600 border border-red-200 flex items-center justify-center shadow-xs">
-          <span class="material-symbols-rounded text-2xl">delete_forever</span>
+      <div class="p-4 flex items-center gap-3 border-b border-rose-100 bg-rose-50">
+        <div class="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center shrink-0">
+          <span class="material-symbols-rounded text-2xl" aria-hidden="true">delete_forever</span>
         </div>
-        <div>
-          <h3 class="text-base font-black text-stone-900">Hapus Toko Mitra?</h3>
-          <p class="text-stone-500 text-xs mt-0.5">Tindakan ini tidak dapat dibatalkan</p>
+        <div class="min-w-0 flex-1">
+          <h4 id="saDeleteStoreTitle" class="font-extrabold text-stone-900 text-base leading-tight truncate">Hapus Toko Mitra?</h4>
+          <p class="text-xs text-stone-500 truncate mt-0.5">Tindakan ini tidak dapat dibatalkan</p>
         </div>
+        <button type="button" onclick="KasirApp.closeSuperAdminDeleteStoreModal()" aria-label="Tutup" data-tooltip="Tutup"
+          class="w-11 h-11 rounded-full bg-white hover:bg-stone-100 text-stone-500 flex items-center justify-center transition cursor-pointer active:scale-95 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
+          <span class="material-symbols-rounded text-lg" aria-hidden="true">close</span>
+        </button>
       </div>
 
       <!-- Content -->
-      <div class="p-5 flex flex-col gap-3.5">
+      <div class="p-4 flex flex-col gap-3.5">
         <input type="hidden" id="saDeleteTargetStoreId">
 
-        <div class="bg-stone-50 p-3 rounded-2xl border border-stone-200 text-xs flex flex-col gap-1.5">
-          <div class="flex justify-between items-center">
-            <span class="text-stone-500 font-medium">Nama Toko:</span>
-            <span id="saDeleteStoreName" class="font-extrabold text-stone-900 truncate max-w-[180px]">-</span>
+        <div class="bg-stone-50 p-3 rounded-2xl border border-stone-200 text-xs flex flex-col gap-2">
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-stone-500 font-medium shrink-0">Nama Toko</span>
+            <span id="saDeleteStoreName" class="font-extrabold text-stone-900 truncate max-w-[190px]">-</span>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-stone-500 font-medium">ID Toko:</span>
-            <span id="saDeleteStoreIdBadge" class="font-mono font-bold text-stone-700 bg-stone-200/70 px-1.5 py-0.5 rounded">-</span>
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-stone-500 font-medium shrink-0">ID Toko</span>
+            <span id="saDeleteStoreIdBadge" class="font-mono font-bold text-stone-700 bg-stone-200/70 px-1.5 py-0.5 rounded truncate max-w-[190px]">-</span>
           </div>
-          <div class="flex justify-between items-center">
-            <span class="text-stone-500 font-medium">Omzet Hari Ini:</span>
-            <span id="saDeleteStoreRevenue" class="font-bold text-stone-900">-</span>
+          <div class="flex justify-between items-center gap-2">
+            <span class="text-stone-500 font-medium shrink-0">Omzet Hari Ini</span>
+            <span id="saDeleteStoreRevenue" class="font-bold text-stone-900 truncate max-w-[190px]">-</span>
           </div>
         </div>
 
-        <p class="text-[11px] text-stone-600 leading-relaxed">
-          Toko ini akan dihapus permanen dari direktori cloud registry dan daftar perangkat.
+        <p id="saDeleteStoreDesc" class="text-[11px] text-stone-600 leading-relaxed">
+          Toko ini akan dihapus permanen dari direktori cloud dan daftar perangkat.
         </p>
 
         <!-- Safety Guard Checkbox -->
-        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-red-50/70 border border-red-200 cursor-pointer select-none">
+        <label for="saDeleteConfirmCheck" class="flex items-start gap-2.5 p-3 min-h-[44px] rounded-xl bg-rose-50/70 border border-rose-200 cursor-pointer select-none">
           <input type="checkbox" id="saDeleteConfirmCheck" onchange="KasirApp.toggleSuperAdminDeleteConfirmCheck()"
-            class="w-4 h-4 mt-0.5 rounded text-red-600 accent-red-600 shrink-0">
-          <span class="text-[11px] text-red-950 font-bold leading-tight">
+            class="w-5 h-5 mt-0.5 rounded accent-rose-600 shrink-0">
+          <span class="text-[11px] text-rose-950 font-bold leading-tight">
             Saya mengerti dan setuju menghapus toko mitra ini secara permanen
           </span>
         </label>
 
         <!-- Action Buttons -->
-        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-stone-100">
+        <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-stone-100">
           <button type="button" onclick="KasirApp.closeSuperAdminDeleteStoreModal()"
-            class="py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95">
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-xs transition active:scale-95 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
             Batal
           </button>
           <button type="button" id="saConfirmDeleteBtn" disabled onclick="KasirApp.confirmSuperAdminDeleteStore()"
-            class="py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:bg-stone-200 disabled:text-stone-400 disabled:cursor-not-allowed text-white font-black text-xs transition active:scale-95 shadow-sm flex items-center justify-center gap-1.5">
-            <span class="material-symbols-rounded text-base">delete</span>
+            class="min-h-[44px] py-2.5 px-4 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:bg-stone-200 disabled:text-stone-500 disabled:cursor-not-allowed text-white font-extrabold text-xs transition active:scale-95 shadow-xs flex items-center justify-center gap-1.5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2">
+            <span class="material-symbols-rounded text-base" aria-hidden="true">delete</span>
             <span>Hapus Toko</span>
           </button>
         </div>
@@ -5486,7 +5488,7 @@ Kopi susu 7k"
           <div>
             <div class="flex items-center gap-2">
               <h3 class="text-base font-black tracking-tight" id="updateModalTitle">Pembaruan Aplikasi Tersedia!</h3>
-              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.130</span>
+              <span id="updateModalVersionBadge" class="px-2 py-0.5 rounded-full bg-amber-400 text-stone-900 font-black text-[10px] tracking-wide shadow-sm">v1.2.131</span>
             </div>
             <p id="updateModalCurrentVersion" class="text-emerald-100 text-xs mt-0.5">Versi Anda saat ini: v1.1.3</p>
           </div>
@@ -5655,7 +5657,7 @@ Kopi susu 7k"
     <button id="btnNavPosDesktop"></button>
     <button id="btnNavReportDesktop"></button>
     <button id="btnNavAdminDesktop"></button>
-    <span id="appVersionBadge" class="hidden">v1.2.130</span>
+    <span id="appVersionBadge" class="hidden">v1.2.131</span>
   </div>
 
   <!-- Main JavaScript App Module -->

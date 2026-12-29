@@ -14,6 +14,59 @@ import { hashSha256 } from '../utils.js';
 const LICENSE_SECRET_SALT = 'ARISTOTLE_POS_CORE_SAAS_LIC_SALT_2026_MIEZ_99X';
 export const DEMO_MAX_TRANSACTIONS = 25;
 export const DEMO_MAX_PRODUCTS = 10;
+export const TRIAL_DAYS = 7;
+export const TRIAL_TIER = 'TRIAL_7D';
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Mapping kode tier pada blok pertama lisensi ke nama tier internal.
+ * LT = Lifetime Standar, PR = Pro Lifetime, TR = Trial 7 Hari.
+ */
+export function getLicenseTierFromCode(tierCode) {
+  const code = String(tierCode || '').toUpperCase();
+  if (code === 'PR') return 'PRO_LIFETIME';
+  if (code === 'TR') return TRIAL_TIER;
+  return 'LIFETIME_STANDARD';
+}
+
+export function isTrialLicenseTier(tier) {
+  return tier === TRIAL_TIER;
+}
+
+/**
+ * Hitung sisa hari trial (dibulatkan ke atas). Null jika tidak ada tanggal kedaluwarsa valid.
+ */
+export function getTrialDaysLeft(expiresAt, nowMs = Date.now()) {
+  const expMs = Date.parse(expiresAt || '');
+  if (!Number.isFinite(expMs)) return null;
+  if (expMs <= nowMs) return 0;
+  return Math.ceil((expMs - nowMs) / MS_PER_DAY);
+}
+
+/**
+ * Tentukan waktu kedaluwarsa lisensi.
+ * - `expiresAt` yang sudah tersimpan di cloud selalu menang (agar klaim ulang tidak mereset trial).
+ * - Jika belum ada, hitung dari `durationDays` / `trialDays` sejak `startIso` (waktu klaim pertama).
+ * - Tier TRIAL_7D tanpa durasi eksplisit otomatis memakai TRIAL_DAYS.
+ * - Lisensi lifetime murni mengembalikan null.
+ */
+export function resolveLicenseExpiry(licenseData, startIso = new Date().toISOString()) {
+  if (!licenseData) return null;
+  if (licenseData.expiresAt) {
+    const expMs = Date.parse(licenseData.expiresAt);
+    if (Number.isFinite(expMs)) return new Date(expMs).toISOString();
+  }
+  const startMs = Date.parse(startIso);
+  const baseMs = Number.isFinite(startMs) ? startMs : Date.now();
+  const durationDays = Number(licenseData.durationDays || licenseData.trialDays || 0);
+  if (Number.isFinite(durationDays) && durationDays > 0) {
+    return new Date(baseMs + durationDays * MS_PER_DAY).toISOString();
+  }
+  if (licenseData.tier === TRIAL_TIER) {
+    return new Date(baseMs + TRIAL_DAYS * MS_PER_DAY).toISOString();
+  }
+  return null;
+}
 
 /**
  * Generate a unique, persistent Device Fingerprint for anti-demo reset abuse
@@ -59,10 +112,10 @@ export async function calculateLicenseChecksum(payload) {
  * Format: ARIS-[TIER][RANDOM]-[BLOCK2]-[BLOCK3]-[CHECKSUM]
  * Contoh: ARIS-LT8F-92B1-4C70-E82A
  * 
- * @param {string} tier - 'LT' (Lifetime Standard) atau 'PR' (Lifetime Pro Multi-Cashier)
+ * @param {string} tier - 'LT' (Lifetime Standard), 'PR' (Lifetime Pro Multi-Cashier), atau 'TR' (Trial 7 Hari)
  */
 export async function generateOfficialLicenseKey(tier = 'LT') {
-  const safeTier = (tier === 'PR' ? 'PR' : 'LT').toUpperCase();
+  const safeTier = (tier === 'PR' ? 'PR' : (tier === 'TR' ? 'TR' : 'LT')).toUpperCase();
   
   const randChars = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
   const getRandBlock = (len) => {
@@ -124,17 +177,36 @@ export async function validateLicenseChecksumAlgorithm(licenseKey) {
   }
 
   const tierCode = block1.substring(0, 2);
-  const tier = tierCode === 'PR' ? 'PRO_LIFETIME' : 'LIFETIME_STANDARD';
+  const tier = getLicenseTierFromCode(tierCode);
 
   return {
     valid: true,
     tier,
+    isTrial: tier === TRIAL_TIER,
     cleanKey
   };
 }
 
+function buildDemoLicenseStatus(extra = {}) {
+  return {
+    isDemo: true,
+    isLicensed: false,
+    tier: 'DEMO',
+    licenseKey: null,
+    activatedAt: null,
+    expiresAt: null,
+    isTrial: false,
+    trialDaysLeft: null,
+    expired: false,
+    expiredTrial: false,
+    pendingSync: false,
+    ...extra
+  };
+}
+
 /**
- * Cek apakah toko berstatus Akun Demo atau Berlisensi Resmi
+ * Cek apakah toko berstatus Akun Demo, Trial 7 Hari, atau Berlisensi Resmi.
+ * Trial yang sudah melewati `expiresAt` otomatis dianggap Demo (berlaku juga offline).
  */
 export function getStoreLicenseStatus(storeId) {
   if (!storeId) return { isDemo: false, isLicensed: false };
@@ -144,35 +216,45 @@ export function getStoreLicenseStatus(storeId) {
   
   try {
     const raw = localStorage.getItem(storageKey);
-    if (!raw) {
-      return {
-        isDemo: true,
-        isLicensed: false,
-        tier: 'DEMO',
-        licenseKey: null,
-        pendingSync: false
-      };
-    }
+    if (!raw) return buildDemoLicenseStatus();
     const data = JSON.parse(raw);
     if (data && data.isLicensed && data.licenseKey) {
+      const expMs = data.expiresAt ? Date.parse(data.expiresAt) : NaN;
+      const hasExpiry = Number.isFinite(expMs);
+      const isExpired = hasExpiry && Date.now() >= expMs;
+
+      if (isExpired) {
+        return buildDemoLicenseStatus({
+          expiresAt: new Date(expMs).toISOString(),
+          expired: true,
+          expiredTrial: data.tier === TRIAL_TIER
+        });
+      }
+
+      const isTrial = data.tier === TRIAL_TIER || hasExpiry;
       return {
         isDemo: false,
         isLicensed: true,
         tier: data.tier || 'LIFETIME_STANDARD',
         licenseKey: data.licenseKey,
         activatedAt: data.activatedAt,
+        expiresAt: hasExpiry ? new Date(expMs).toISOString() : null,
+        isTrial,
+        trialDaysLeft: hasExpiry ? getTrialDaysLeft(data.expiresAt) : null,
+        expired: false,
+        expiredTrial: false,
         pendingSync: Boolean(data.pendingSync)
       };
     }
+    // Cache demo: pertahankan jejak bila trial sebelumnya sudah berakhir.
+    return buildDemoLicenseStatus({
+      expiresAt: data && data.expiresAt ? data.expiresAt : null,
+      expired: Boolean(data && data.expiredTrial),
+      expiredTrial: Boolean(data && data.expiredTrial)
+    });
   } catch (_) {}
 
-  return {
-    isDemo: true,
-    isLicensed: false,
-    tier: 'DEMO',
-    licenseKey: null,
-    pendingSync: false
-  };
+  return buildDemoLicenseStatus();
 }
 
 /**
@@ -188,6 +270,8 @@ export function setStoreLicenseLocal(storeId, licenseInfo) {
       tier: licenseInfo.tier || 'LIFETIME_STANDARD',
       licenseKey: licenseInfo.licenseKey || null,
       activatedAt: licenseInfo.activatedAt || new Date().toISOString(),
+      expiresAt: licenseInfo.expiresAt || null,
+      expiredTrial: Boolean(licenseInfo.expiredTrial),
       registeredAt: licenseInfo.registeredAt || null,
       // Standar industri offline-first: aktivasi yang terjadi saat offline
       // WAJIB diverifikasi ulang ke cloud saat online pertama kali.

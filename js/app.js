@@ -77,7 +77,9 @@ import {
   setStoreLicenseLocal, 
   validateLicenseChecksumAlgorithm, 
   checkDemoTransactionLimit, 
-  getOrCreateDeviceFingerprint 
+  getOrCreateDeviceFingerprint,
+  DEMO_MAX_TRANSACTIONS,
+  TRIAL_TIER
 } from './modules/license.js';
 
 let pendingTargetView = null;
@@ -98,6 +100,11 @@ export function switchView(viewName) {
     pendingTargetView = viewName;
     openPinSecurityModal(viewName);
     return;
+  }
+
+  // Bersihkan pilihan toko & bottom sheet Super Admin saat keluar dari halaman tersebut
+  if (viewName !== 'superadmin' && typeof superadmin.resetSuperAdminStoreDetail === 'function') {
+    superadmin.resetSuperAdminStoreDetail();
   }
 
   const viewPos = document.getElementById('viewPos');
@@ -128,9 +135,31 @@ export function switchView(viewName) {
   // Anime.js disingkirkan — blok di bawah ini satu-satunya pemakainya.
   const activeView = views.find(v => v.name === viewName);
   if (activeView && activeView.el) {
-    activeView.el.classList.remove('hidden');
-    void activeView.el.offsetWidth; // paksa reflow agar animasi mengulang
-    activeView.el.classList.add('view-page-enter');
+    const el = activeView.el;
+    el.classList.remove('hidden');
+    void el.offsetWidth; // paksa reflow agar animasi mengulang
+    el.classList.add('view-page-enter');
+    // Lepas kelas animasi setelah selesai. Tanpa ini, will-change/transform sisa
+    // animasi menjebak keturunan position: fixed (mis. bottom sheet Super Admin)
+    // di dalam kotak view, bukan viewport.
+    if (el._viewEnterTimer) clearTimeout(el._viewEnterTimer);
+    if (el._viewEnterHandler) el.removeEventListener('animationend', el._viewEnterHandler);
+    const clearEnterClass = () => {
+      el.classList.remove('view-page-enter');
+      if (el._viewEnterTimer) {
+        clearTimeout(el._viewEnterTimer);
+        el._viewEnterTimer = null;
+      }
+      if (el._viewEnterHandler) {
+        el.removeEventListener('animationend', el._viewEnterHandler);
+        el._viewEnterHandler = null;
+      }
+    };
+    el._viewEnterHandler = (ev) => {
+      if (ev.target === el) clearEnterClass();
+    };
+    el.addEventListener('animationend', el._viewEnterHandler);
+    el._viewEnterTimer = setTimeout(clearEnterClass, 400);
   }
 
   state.currentView = viewName;
@@ -337,20 +366,47 @@ export function updateStoreLicenseUI() {
 
   if (!licenseBox) return;
 
+  const btnActivateHtml = (iconName, label) =>
+    `<span class="material-symbols-rounded text-sm">${iconName}</span><span>${label}</span>`;
+
   if (status.isLicensed) {
-    if (iconContainer) iconContainer.className = 'w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-200/70';
-    if (icon) icon.textContent = 'verified';
+    const isTrial = status.isTrial || status.tier === TRIAL_TIER;
+    if (iconContainer) {
+      iconContainer.className = isTrial
+        ? 'w-7 h-7 rounded-lg bg-sky-100 text-sky-800 flex items-center justify-center shrink-0 border border-sky-200/70'
+        : 'w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0 border border-emerald-200/70';
+    }
+    if (icon) icon.textContent = isTrial ? 'hourglass_top' : 'verified';
     if (badge) {
-      badge.className = 'px-1.5 py-px rounded-md bg-emerald-100 text-emerald-950 text-[10px] font-black truncate max-w-[110px]';
-      badge.textContent = status.tier === 'PRO_LIFETIME' ? 'Pro Lifetime' : 'Lifetime';
+      badge.className = isTrial
+        ? 'px-1.5 py-px rounded-md bg-sky-100 text-sky-950 text-[10px] font-black truncate max-w-[110px]'
+        : 'px-1.5 py-px rounded-md bg-emerald-100 text-emerald-950 text-[10px] font-black truncate max-w-[110px]';
+      badge.textContent = isTrial ? 'Trial' : (status.tier === 'PRO_LIFETIME' ? 'Pro Lifetime' : 'Lifetime');
     }
     if (sub) {
-      sub.textContent = 'Aktif • verifikasi otomatis';
+      if (isTrial) {
+        const expLabel = status.expiresAt
+          ? new Date(status.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+          : '';
+        const daysLeft = status.trialDaysLeft != null ? status.trialDaysLeft : 0;
+        sub.textContent = `Sisa ${daysLeft} hari${expLabel ? ' • s/d ' + expLabel : ''}`;
+      } else {
+        sub.textContent = 'Aktif • verifikasi otomatis';
+      }
     }
-    if (btnActivate) { btnActivate.classList.add('hidden'); btnActivate.classList.remove('flex'); }
+    if (btnActivate) {
+      if (isTrial) {
+        btnActivate.innerHTML = btnActivateHtml('workspace_premium', 'Upgrade');
+        btnActivate.classList.remove('hidden');
+        btnActivate.classList.add('flex');
+      } else {
+        btnActivate.classList.add('hidden');
+        btnActivate.classList.remove('flex');
+      }
+    }
   } else {
     const currentTx = (state.transactions || []).length;
-    const remaining = Math.max(0, 25 - currentTx);
+    const remaining = Math.max(0, DEMO_MAX_TRANSACTIONS - currentTx);
     if (iconContainer) iconContainer.className = 'w-7 h-7 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 border border-amber-200/70';
     if (icon) icon.textContent = 'science';
     if (badge) {
@@ -358,9 +414,15 @@ export function updateStoreLicenseUI() {
       badge.textContent = 'Demo';
     }
     if (sub) {
-      sub.textContent = `Sisa: ${remaining}/25 transaksi`;
+      sub.textContent = status.expiredTrial
+        ? `Trial berakhir • Sisa ${remaining}/${DEMO_MAX_TRANSACTIONS} tx`
+        : `Sisa: ${remaining}/${DEMO_MAX_TRANSACTIONS} transaksi`;
     }
-    if (btnActivate) { btnActivate.classList.remove('hidden'); btnActivate.classList.add('flex'); }
+    if (btnActivate) {
+      btnActivate.innerHTML = btnActivateHtml('vpn_key', 'Aktivasi');
+      btnActivate.classList.remove('hidden');
+      btnActivate.classList.add('flex');
+    }
   }
 }
 
@@ -863,7 +925,7 @@ export function switchRegisterMode(mode) {
     if (licenseGroup) licenseGroup.classList.remove('hidden');
     if (demoNotice) demoNotice.classList.add('hidden');
     if (submitIcon) submitIcon.textContent = 'verified';
-    if (submitText) submitText.textContent = 'Daftar & Aktivasi Lisensi Resmi';
+    if (submitText) submitText.textContent = 'Daftar & Aktivasi Kode Lisensi';
   } else {
     if (btnLicensed) {
       btnLicensed.className = 'flex-1 py-1.5 rounded-lg text-xs font-bold transition text-stone-600 hover:text-stone-900 flex items-center justify-center gap-1 cursor-pointer';
@@ -905,6 +967,7 @@ export async function handleStoreRegisterSubmit(e) {
   }
 
   let claimTier = 'LIFETIME_STANDARD';
+  let claimExpiresAt = null;
   let claimWasOffline = false;
 
   if (currentRegisterMode === 'licensed') {
@@ -937,6 +1000,7 @@ export async function handleStoreRegisterSubmit(e) {
         return;
       }
       claimTier = claimResult.tier || 'LIFETIME_STANDARD';
+      claimExpiresAt = claimResult.expiresAt || null;
       claimWasOffline = Boolean(claimResult.isOfflineValidated);
     } catch (verErr) {
       showToast('Koneksi verifikasi gagal: ' + verErr.message, 'error');
@@ -982,6 +1046,7 @@ export async function handleStoreRegisterSubmit(e) {
         tier: claimTier,
         licenseKey: licenseKey,
         activatedAt: new Date().toISOString(),
+        expiresAt: claimExpiresAt,
         pendingSync: claimWasOffline
       });
     } else {
@@ -1026,7 +1091,14 @@ export async function handleStoreRegisterSubmit(e) {
   });
 
   if (currentRegisterMode === 'licensed') {
-    showToast(`Toko [${storeName}] berhasil diaktifkan dengan Lisensi Resmi Sekali Beli!`, 'success', 5000);
+    if (claimTier === TRIAL_TIER) {
+      const expLabel = claimExpiresAt
+        ? new Date(claimExpiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+        : '';
+      showToast(`Toko [${storeName}] aktif dengan Trial 7 Hari${expLabel ? ' sampai ' + expLabel : ''}.`, 'success', 6000);
+    } else {
+      showToast(`Toko [${storeName}] berhasil diaktifkan dengan Lisensi Resmi Sekali Beli!`, 'success', 5000);
+    }
   } else {
     showToast(`Toko [${storeName}] dibuka dalam Mode Demo (Maksimal 25 Transaksi).`, 'info', 5000);
   }
@@ -1068,14 +1140,31 @@ export function renderInstalledLicenseBox() {
     return;
   }
 
+  const meta = document.getElementById('installedLicenseMeta');
   const status = state.storeId ? getStoreLicenseStatus(state.storeId) : null;
   if (status && status.isLicensed && status.licenseKey) {
     keyText.textContent = '••••-••••-••••-••••';
     keyText.dataset.revealed = '0';
     if (eyeIcon) eyeIcon.textContent = 'visibility';
+    if (meta) {
+      if (status.isTrial) {
+        const expLabel = status.expiresAt
+          ? new Date(status.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+          : '';
+        meta.textContent = `Trial 7 Hari • Sisa ${status.trialDaysLeft != null ? status.trialDaysLeft : 0} hari${expLabel ? ' (s/d ' + expLabel + ')' : ''}`;
+        meta.classList.remove('hidden');
+      } else {
+        meta.textContent = '';
+        meta.classList.add('hidden');
+      }
+    }
     box.classList.remove('hidden');
     box.classList.add('flex');
   } else {
+    if (meta) {
+      meta.textContent = '';
+      meta.classList.add('hidden');
+    }
     box.classList.add('hidden');
     box.classList.remove('flex');
   }
@@ -1206,12 +1295,20 @@ export async function handleActivateLicenseSubmit(e) {
       tier: claimRes.tier || 'LIFETIME_STANDARD',
       licenseKey: licenseKey,
       activatedAt: new Date().toISOString(),
+      expiresAt: claimRes.expiresAt || null,
       pendingSync: Boolean(claimRes.isOfflineValidated)
     });
 
     closeActivateLicenseModal();
     updateStoreLicenseUI();
-    showToast('🎉 Selamat! Lisensi Resmi Berhasil Diaktifkan Seumur Hidup. Transaksi kini tanpa batas!', 'success', 6000);
+    if (claimRes.tier === TRIAL_TIER) {
+      const expLabel = claimRes.expiresAt
+        ? new Date(claimRes.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
+        : '';
+      showToast(`Trial 7 Hari aktif${expLabel ? ' sampai ' + expLabel : ''}. Semua fitur terbuka; setelahnya kembali ke Mode Demo.`, 'success', 6000);
+    } else {
+      showToast('🎉 Selamat! Lisensi Resmi Berhasil Diaktifkan Seumur Hidup. Transaksi kini tanpa batas!', 'success', 6000);
+    }
   } catch (err) {
     console.error('Activation error:', err);
     showToast('Terjadi kesalahan aktivasi: ' + err.message, 'error');
@@ -1229,7 +1326,30 @@ export async function handleActivateLicenseSubmit(e) {
 export function openQuotaLimitModal() {
   playClick('error');
   const modal = document.getElementById('quotaLimitModal');
-  if (modal) modal.classList.remove('hidden');
+  if (!modal) return;
+
+  const status = state.storeId ? getStoreLicenseStatus(state.storeId) : null;
+  const titleEl = document.getElementById('quotaLimitTitle');
+  const descEl = document.getElementById('quotaLimitDesc');
+  const waBtn = document.getElementById('quotaLimitWaBtn');
+  if (status && status.expiredTrial) {
+    if (titleEl) titleEl.textContent = 'Masa Trial 7 Hari Berakhir';
+    if (descEl) {
+      descEl.innerHTML = 'Masa trial 7 hari untuk toko ini sudah berakhir. Data dan laporan tetap tersimpan, namun transaksi baru dikunci hingga lisensi resmi diaktifkan.';
+    }
+    if (waBtn) {
+      waBtn.href = `https://wa.me/6281345028895?text=${encodeURIComponent('Halo Admin Aristotle POS, masa trial 7 hari toko saya sudah berakhir. Saya ingin membeli lisensi resmi.')}`;
+    }
+  } else {
+    if (titleEl) titleEl.textContent = 'Batas Kuota Demo Tercapai';
+    if (descEl) {
+      descEl.innerHTML = `Anda telah mencapai batas <strong class="text-stone-900">${DEMO_MAX_TRANSACTIONS} transaksi</strong> mode demo. Untuk melanjutkan transaksi tanpa batas dan mencetak struk resmi, silakan aktifkan lisensi resmi.`;
+    }
+    if (waBtn) {
+      waBtn.href = `https://wa.me/6281345028895?text=${encodeURIComponent('Halo Admin Aristotle POS, kuota demo toko saya sudah habis (25/25). Saya ingin membeli lisensi resmi.')}`;
+    }
+  }
+  modal.classList.remove('hidden');
 }
 
 export function closeQuotaLimitModal() {
@@ -1419,9 +1539,15 @@ export function syncLicenseAfterSession(storeId) {
       try { updateStoreLicenseUI(); } catch (_) {}
       if (!res) return res;
       if (res.changed === 'restored') {
-        showToast('Lisensi Lifetime dipulihkan dari cloud. Transaksi tanpa batas aktif kembali.', 'success', 4500);
+        if (res.tier === TRIAL_TIER) {
+          showToast('Lisensi Trial 7 Hari dipulihkan dari cloud.', 'success', 4500);
+        } else {
+          showToast('Lisensi Lifetime dipulihkan dari cloud. Transaksi tanpa batas aktif kembali.', 'success', 4500);
+        }
       } else if (res.changed === 'pending-verified') {
         showToast('Aktivasi offline terverifikasi ke server. Lisensi resmi aktif.', 'success', 4500);
+      } else if (res.changed === 'expired') {
+        showToast(res.note || 'Masa trial 7 hari telah berakhir. Aplikasi kembali ke Mode Demo.', 'warning', 6500);
       } else if (res.changed === 'revoked') {
         showToast('Lisensi toko ini telah dibekukan. Aplikasi kembali ke Mode Demo.', 'danger', 6000);
       } else if (res.changed === 'rejected') {
@@ -3109,6 +3235,13 @@ export function handleAppBackPress() {
     return dismissModalElement(topModal);
   }
 
+  // A2. Tutup bottom sheet detail toko Super Admin jika sedang terbuka
+  const saDetailBackdrop = document.getElementById('saDetailBackdrop');
+  if (saDetailBackdrop && !saDetailBackdrop.classList.contains('hidden')) {
+    superadmin.closeSuperAdminStoreDetail();
+    return true;
+  }
+
   // B. Jika tidak ada modal yang terbuka, periksa apakah berada di tab selain Kasir Utama (pos)
   const viewPos = document.getElementById('viewPos');
   const isPosVisible = viewPos && !viewPos.classList.contains('hidden');
@@ -3243,6 +3376,11 @@ const KasirApp = {
   closeSuperAdminDeleteStoreModal: superadmin.closeSuperAdminDeleteStoreModal,
   toggleSuperAdminDeleteConfirmCheck: superadmin.toggleSuperAdminDeleteConfirmCheck,
   confirmSuperAdminDeleteStore: superadmin.confirmSuperAdminDeleteStore,
+  selectSuperAdminStore: superadmin.selectSuperAdminStore,
+  closeSuperAdminStoreDetail: superadmin.closeSuperAdminStoreDetail,
+  useStoreForLicense: superadmin.useStoreForLicense,
+  copyStoreId: superadmin.copyStoreId,
+  shareLicenseRowViaWA: superadmin.shareLicenseRowViaWA,
 
   // POS & Queue Modals
   renderOrderQueueTabs: pos.renderOrderQueueTabs,

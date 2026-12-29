@@ -205,6 +205,7 @@ Masalah di screenshot → perbaikan baku:
 - Badge: selalu `max-w-[90px]~[110px] truncate`, maks 1–2 kata (`Aktif`, `Demo`, `Lifetime`, `Cek Izin`). Jangan tulis kalimat di badge.
 - Switch: on/off SELALU switch (`w-11 h-6` untuk tombol, `w-9 h-5` untuk toggle list). Checkbox asli tetap dipakai sebagai `<input type="checkbox" class="switch-input sr-only">` + `<span class="switch-track">` agar JS `.checked` tidak rusak tapi visual konsisten (lihat `css/style.css` bagian 10).
 - JS yang me-render ulang class (contoh: `updatePinButtonUI`, `updateStoreLicenseUI`, `updateNotificationUiState`, `updateHeaderRoleBadgeUI`) WAJIB memakai kelas compact yang sama — jangan kembalikan ke `p-3.5`/`w-10` lama.
+- Super Admin tab Toko Mitra memakai pola master-detail: daftar toko di kiri dan panel kelola sticky di kanan mulai `lg` (≥1024px), sedangkan di mobile panel muncul sebagai bottom sheet dengan backdrop. Pilih toko cukup satu klik; tombol buka kasir berdiri terpisah di baris. Mode tabel dan tabel lisensi menggulir horizontal di dalam kontainernya sendiri, bukan menggeser halaman. Pindah tab/menutup sheet wajib mengembalikan fokus dan melepas kunci scroll body.
 
 ## 13. Aturan Lisensi (logic — standar industri)
 - Sumber kebenaran entitlement = cloud (`stores_registry/{storeId}` + `licenses/{key}`). Cache lokal (`kasir_{id}_license_v1`) hanya untuk mode offline.
@@ -216,6 +217,7 @@ Masalah di screenshot → perbaikan baku:
 - Lisensi terikat storeId di cloud, BUKAN per device — HP staf dalam satu toko berbagi entitlement yang sama secara sah. Yang dilarang = key yang sama dipakai tokoId berbeda (ditolak `claimedByStoreId`, baik saat aktivasi maupun restore).
 - Bedakan vonis definitif vs gagal teknis: `revoked` / dipakai-toko-lain / tak-terdaftar (`definitive: true`) DITEGAKKAN saat online; gagal jaringan/izin = fail-open (percaya cache). Jangan pernah menukar keduanya.
 - Kuota demo dihitung dari `(state.transactions || []).length` dan ditegakkan DUA kali: saat modal bayar dibuka DAN saat commit (`completeTransaction`). Jangan pakai field yang tidak ada di `state`.
+- Trial 7 hari = tier `TRIAL_7D` (kode `TR`), `expiresAt` dihitung dari klaim pertama (`durationDays: 7`) dan disimpan di dokumen lisensi, `stores_registry`, serta cache lokal. Saat `expiresAt` lewat, trial kembali ke Demo (bukti positif, bukan downgrade karena offline); kode trial yang sudah kedaluwarsa ditolak saat klaim. Data transaksi tidak dihapus.
 - QRIS tanpa bukti bayar tidak boleh jadi omzet: tanpa payload terpasang = tolak + arahkan setup; dengan payload = wajib dialog konfirmasi dana masuk.
 - Semua mutasi destruktif (hapus transaksi/riwayat, simpan/hapus/import menu) + diskon = Owner-only. Proteksi di level fungsi, bukan cuma sembunyikan tombol (konsol = pintu belakang).
 - Anti brute-force berlaku di SEMUA jalur PIN (login toko, PIN kasir per-ID, PIN Owner) memakai tabel `PIN_SECURITY_CONFIG` yang sama. Kunci kasir terpisah dari kunci Owner.

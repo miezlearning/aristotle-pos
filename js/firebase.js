@@ -35,7 +35,7 @@ import {
 import { DEFAULT_PRODUCTS, getStorageKeys, MASTER_DEV_HASH, DEFAULT_PRINTER_CONFIG } from './config.js';
 import { state, currentStorageKeys, updateUIStoreBranding, getSavedStoresList, removeStoreFromDevice, registerStoreOnDevice, PIN_SECURITY_CONFIG } from './state.js';
 import { showToast, hashSha256 } from './utils.js';
-import { getStoreLicenseStatus, setStoreLicenseLocal, getOrCreateDeviceFingerprint } from './modules/license.js';
+import { getStoreLicenseStatus, setStoreLicenseLocal, getOrCreateDeviceFingerprint, resolveLicenseExpiry, TRIAL_TIER } from './modules/license.js';
 import { putProductPhoto, getCachedPhoto } from './modules/photos.js';
 
 // Konfigurasi dimuat DINAMIS: file absen (artefak basi / inject gagal) = mode
@@ -1672,15 +1672,23 @@ export async function fetchAllStoresForSuperAdmin() {
   // 1. Tambahkan toko lokal dari perangkat
   const localStores = getSavedStoresList();
   localStores.forEach(s => {
+    // Cache lisensi lokal hanya fallback untuk toko yang belum ada di registry cloud.
+    // licenseKey sengaja tidak diteruskan ke UI (aturan design.md bagian 13).
+    const localLicense = getStoreLicenseStatus(s.id);
+    const hasLocalLicense = Boolean(localLicense && localLicense.isLicensed);
     knownStoreMap.set(s.id, {
       id: s.id,
       name: s.name,
       ownerName: s.ownerName || 'Owner',
       phone: s.phone || '',
+      city: s.city || '',
       pin: '123456',
       todayRevenue: 0,
       todayTxCount: 0,
-      productCount: 0
+      productCount: 0,
+      licenseStatus: hasLocalLicense ? 'licensed' : 'demo',
+      licenseTier: hasLocalLicense ? (localLicense.tier || 'LIFETIME_STANDARD') : null,
+      licenseExpiresAt: hasLocalLicense ? (localLicense.expiresAt || null) : null
     });
   });
 
@@ -1691,15 +1699,21 @@ export async function fetchAllStoresForSuperAdmin() {
       const regSnap = await getDocs(collection(db, 'stores_registry'));
       regSnap.forEach(d => {
         const data = d.data();
+        const fallback = knownStoreMap.get(d.id) || {};
+        const useLocalLicense = data.licenseStatus === undefined && fallback.licenseStatus === 'licensed';
         knownStoreMap.set(d.id, {
           id: d.id,
           name: data.name || d.id,
           ownerName: data.ownerName || 'Owner',
           phone: data.phone || '',
+          city: data.city || fallback.city || '',
           pin: data.pin || '123456',
           todayRevenue: 0,
           todayTxCount: 0,
-          productCount: 0
+          productCount: 0,
+          licenseStatus: data.licenseStatus === 'licensed' || useLocalLicense ? 'licensed' : 'demo',
+          licenseTier: data.licenseTier || (useLocalLicense ? fallback.licenseTier : null) || null,
+          licenseExpiresAt: data.licenseExpiresAt || (useLocalLicense ? fallback.licenseExpiresAt : null) || null
         });
       });
 
@@ -2574,9 +2588,16 @@ export async function superAdminGenerateLicense(licenseData) {
       return { success: false, message: 'Kode lisensi ini sudah pernah dibuat sebelumnya' };
     }
 
+    const tier = licenseData.tier || 'LIFETIME_STANDARD';
+    const durationDays = Number(licenseData.durationDays || 0) > 0
+      ? Number(licenseData.durationDays)
+      : (tier === TRIAL_TIER ? 7 : null);
     const docData = {
       licenseKey: key,
-      tier: licenseData.tier || 'LIFETIME_STANDARD',
+      tier,
+      durationDays,
+      // Untuk trial: expiresAt dihitung saat klaim pertama agar 7 hari mulai dari aktivasi.
+      expiresAt: null,
       clientName: licenseData.clientName || 'UMKM Mitra',
       clientPhone: licenseData.clientPhone || '',
       notes: licenseData.notes || '',
@@ -2696,11 +2717,29 @@ export async function verifyAndClaimLicense(licenseKey, storeId, deviceFingerpri
     }
 
     const claimTime = new Date().toISOString();
+    const tier = licData.tier || 'LIFETIME_STANDARD';
+    const alreadyOwnedByStore = licData.status === 'claimed' && licData.claimedByStoreId === cleanId;
+    const claimStartedAt = alreadyOwnedByStore && licData.claimedAt ? licData.claimedAt : claimTime;
+    const expiresAt = resolveLicenseExpiry(licData, claimStartedAt);
+
+    // Tolak kode yang masa berlakunya sudah habis (mis. trial yang belum sempat dipakai).
+    if (expiresAt && Date.parse(expiresAt) <= getSyncedNowMs()) {
+      return {
+        success: false,
+        definitive: true,
+        expired: true,
+        message: tier === TRIAL_TIER
+          ? 'Masa trial 7 hari untuk kode ini sudah berakhir. Minta kode lisensi resmi untuk melanjutkan.'
+          : 'Masa berlaku kode lisensi ini sudah berakhir.'
+      };
+    }
+
     await setDoc(licRef, {
       status: 'claimed',
       claimedByStoreId: cleanId,
       claimedAt: licData.claimedAt || claimTime,
       claimedDevice: deviceFingerprint || null,
+      expiresAt: expiresAt || null,
       updatedAt: claimTime
     }, { merge: true });
 
@@ -2708,7 +2747,8 @@ export async function verifyAndClaimLicense(licenseKey, storeId, deviceFingerpri
     await setDoc(regRef, {
       licenseStatus: 'licensed',
       licenseKey: key,
-      licenseTier: licData.tier || 'LIFETIME_STANDARD',
+      licenseTier: tier,
+      licenseExpiresAt: expiresAt || null,
       licensedAt: claimTime,
       updatedAt: claimTime
     }, { merge: true });
@@ -2717,8 +2757,9 @@ export async function verifyAndClaimLicense(licenseKey, storeId, deviceFingerpri
     await setDoc(confRef, {
       license: {
         isLicensed: true,
-        tier: licData.tier || 'LIFETIME_STANDARD',
+        tier,
         licenseKey: key,
+        expiresAt: expiresAt || null,
         activatedAt: claimTime
       },
       updatedAt: claimTime
@@ -2726,8 +2767,9 @@ export async function verifyAndClaimLicense(licenseKey, storeId, deviceFingerpri
 
     return {
       success: true,
-      tier: licData.tier || 'LIFETIME_STANDARD',
+      tier,
       licenseKey: key,
+      expiresAt: expiresAt || null,
       clientName: licData.clientName
     };
   } catch (err) {
@@ -2786,8 +2828,10 @@ export async function restoreStoreLicenseFromCloud(storeId) {
     // gagal baca teknis = fail-open.
     if (reg.licenseStatus === 'licensed' && reg.licenseKey) {
       const key = String(reg.licenseKey).trim().toUpperCase();
-      let verdict = 'ok'; // 'ok' | 'revoked' | 'rejected'
+      let verdict = 'ok'; // 'ok' | 'revoked' | 'rejected' | 'expired'
       let verdictNote = '';
+      let cloudTier = reg.licenseTier || 'LIFETIME_STANDARD';
+      let cloudExpiresAt = reg.licenseExpiresAt || null;
       try {
         const licSnap = await getDoc(doc(db, 'licenses', key));
         // Bacaan SUKSES tapi dokumen tidak ada = kunci tidak terdaftar (vonis,
@@ -2797,16 +2841,38 @@ export async function restoreStoreLicenseFromCloud(storeId) {
           verdictNote = 'Kode lisensi tidak terdaftar di sistem pusat. Hubungi developer bila ini lisensi resmi.';
         } else if (licSnap.data()) {
           const ld = licSnap.data();
+          if (ld.tier) cloudTier = ld.tier;
+          // Kedaluwarsa dihitung dari dokumen lisensi (sumber kebenaran), fallback registry.
+          const resolvedExpiry = resolveLicenseExpiry(ld, ld.claimedAt || reg.licensedAt || new Date().toISOString());
+          if (resolvedExpiry) cloudExpiresAt = resolvedExpiry;
           if (ld.status === 'revoked') {
             verdict = 'revoked';
           } else if (ld.claimedByStoreId && ld.claimedByStoreId !== cleanId) {
             verdict = 'rejected';
             verdictNote = `Kode lisensi ini terdaftar untuk toko lain (${ld.claimedByStoreId}). Setiap toko wajib memiliki lisensi unik tersendiri.`;
+          } else if (cloudExpiresAt && Date.parse(cloudExpiresAt) <= getSyncedNowMs()) {
+            verdict = 'expired';
+            verdictNote = cloudTier === TRIAL_TIER
+              ? 'Masa trial 7 hari telah berakhir. Data tetap aman — aktifkan lisensi resmi untuk transaksi tanpa batas.'
+              : 'Masa berlaku lisensi telah berakhir. Aktifkan lisensi resmi untuk melanjutkan.';
           }
         }
       } catch (_) { /* gagal verifikasi = jangan hukum user */ }
 
-      // (3) Kill-switch: hanya atas vonis positif (revoked / dipakai toko lain).
+      // (3a) Trial / lisensi berjangka habis: bukti positif dari cloud → kembali ke Demo.
+      if (verdict === 'expired') {
+        try {
+          setStoreLicenseLocal(cleanId, {
+            isLicensed: false, tier: 'DEMO',
+            expiresAt: cloudExpiresAt,
+            expiredTrial: cloudTier === TRIAL_TIER,
+            registeredAt: new Date().toISOString(), pendingSync: false
+          });
+        } catch (_) {}
+        return { ok: true, offline: false, changed: local.isLicensed ? 'expired' : null, note: verdictNote, tier: 'DEMO' };
+      }
+
+      // (3b) Kill-switch: hanya atas vonis positif (revoked / dipakai toko lain).
       if (verdict === 'revoked' || verdict === 'rejected') {
         if (local.isLicensed) {
           try {
@@ -2824,13 +2890,14 @@ export async function restoreStoreLicenseFromCloud(storeId) {
       try {
         setStoreLicenseLocal(cleanId, {
           isLicensed: true,
-          tier: reg.licenseTier || 'LIFETIME_STANDARD',
+          tier: cloudTier,
           licenseKey: key,
           activatedAt: (sameKey && local.activatedAt) ? local.activatedAt : new Date().toISOString(),
+          expiresAt: cloudExpiresAt || null,
           pendingSync: false
         });
       } catch (_) {}
-      return { ok: true, offline: false, changed: sameKey ? null : 'restored', tier: reg.licenseTier || 'LIFETIME_STANDARD' };
+      return { ok: true, offline: false, changed: sameKey ? null : 'restored', tier: cloudTier };
     }
 
     // (5) Aktivasi offline yang belum pernah terverifikasi → verifikasi sekarang.
@@ -2848,6 +2915,7 @@ export async function restoreStoreLicenseFromCloud(storeId) {
               tier: re.tier || 'LIFETIME_STANDARD',
               licenseKey: local.licenseKey,
               activatedAt: local.activatedAt || new Date().toISOString(),
+              expiresAt: re.expiresAt || null,
               pendingSync: false
             });
           } catch (_) {}
@@ -2857,10 +2925,11 @@ export async function restoreStoreLicenseFromCloud(storeId) {
           try {
             setStoreLicenseLocal(cleanId, {
               isLicensed: false, tier: 'DEMO',
+              expiredTrial: Boolean(re.expired),
               registeredAt: new Date().toISOString(), pendingSync: false
             });
           } catch (_) {}
-          return { ok: true, offline: false, changed: 'rejected', note: re.message || '', tier: 'DEMO' };
+          return { ok: true, offline: false, changed: re.expired ? 'expired' : 'rejected', note: re.message || '', tier: 'DEMO' };
         }
       } catch (_) {}
       // Verifikasi gagal karena teknis (bukan vonis) → tetap fail-open.
